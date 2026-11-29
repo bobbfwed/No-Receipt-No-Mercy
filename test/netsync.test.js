@@ -541,6 +541,14 @@ test('on a take-over, a player who had already dropped out keeps his original gr
 
 // ---------------------------------------------------------------- the owner's relay
 
+test('the owner\'s relay is filled in and tried first (0.4.02)', () => {
+  // Same-wifi play depends on it. If someone blanks or half-fills src/net/relay.js this says so,
+  // rather than the game quietly going back to the free relays that are often down.
+  assert.equal(relayProblem(RELAY), null);
+  assert.equal(ICE_SERVERS[0], OWN_RELAY);
+  assert.ok(OWN_RELAY.urls.length >= 1 && OWN_RELAY.urls.every((u) => /^turns?:/.test(u)));
+});
+
 test('the owner\'s relay is used when it is filled in, and nothing changes when it is not', () => {
   if (relayProblem(RELAY)) assert.equal(OWN_RELAY, null);
   else assert.ok(OWN_RELAY && ICE_SERVERS[0] === OWN_RELAY, 'tried first');

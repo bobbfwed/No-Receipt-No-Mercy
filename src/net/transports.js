@@ -231,7 +231,8 @@ export const ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
   // The relays the PeerJS project runs for its users. Free, and not always up: when they are
   // down, two players on the same wifi, or behind strict routers, cannot connect without a
-  // relay of the owner's own (src/net/relay.js), which is added below when it is filled in.
+  // relay of the owner's own (src/net/relay.js), which is put ahead of these below when it is
+  // filled in (it has been since 0.4.02). These stay as a spare.
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
 ];
 
@@ -265,6 +266,15 @@ export function relayProblem(r) {
   return null;
 }
 const PEER_OPTIONS = { config: { iceServers: ICE_SERVERS } };
+
+/**
+ * Test only (the page option &relay=only): every online connection made after this goes through
+ * a relay or not at all, so a check on one computer proves the relay carries a whole game.
+ * Without it, two browsers on one computer reach each other directly and the relay is never used.
+ */
+export function forceRelayOnly() {
+  PEER_OPTIONS.config.iceTransportPolicy = 'relay';
+}
 
 /** A five-letter room code without letters that are easy to confuse. */
 export function makeRoomCode() {
@@ -321,8 +331,11 @@ export function joinOnline(code, timeoutMs = 20000) {
     const fail = (text) => { if (!done) { done = true; peer.destroy(); reject(new Error(text)); } };
     // Two different failures look the same from outside, so say which it was.
     let asked = false; // true once the broker has been asked to put us through to the host
+    // With a relay of our own, sharing a wifi is no longer the likely cause, so do not blame it.
     const timer = setTimeout(() => fail(asked
-      ? 'Found the room, but your browser and the host\'s could not reach each other. This usually means you are both on the same wifi, or one of you is behind a strict firewall or VPN. Try from a different network (a phone on mobile data, for example).'
+      ? (OWN_RELAY
+        ? 'Found the room, but your browser and the host\'s could not reach each other, even through the relay. A strict firewall or VPN on one side is the usual cause. Try from a different network (a phone on mobile data, for example).'
+        : 'Found the room, but your browser and the host\'s could not reach each other. This usually means you are both on the same wifi, or one of you is behind a strict firewall or VPN. Try from a different network (a phone on mobile data, for example).')
       : 'Timed out reaching the matchmaking service. Check your internet connection and try again.'), timeoutMs);
     peer.on('open', () => {
       asked = true;

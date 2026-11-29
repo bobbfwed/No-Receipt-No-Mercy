@@ -14,6 +14,8 @@
 //   ?join=ABCDE                   an invite link: opens the menu with the room code filled in
 //   ?online=host&code=ABCDE       test only: host online with a fixed room code
 //   ?online=join&code=ABCDE       test only: join online straight away
+//   &relay=only                   test only: online connections go through a relay or not at all,
+//                                 which proves on one computer that the relay carries a game
 //   &autostart=1                  test only: open the doors whenever a build phase starts
 //   &holiday=xmas                 test only: play as if it were that holiday (a key of HOLIDAYS),
 //                                 or &holiday=none for no holiday, whatever today's date
@@ -36,7 +38,7 @@ import { showError } from './ui/errors.js';
 import { holidayFor } from './content/holidays.js';
 import { HostSession, ClientSession } from './net/session.js';
 import { createDirector } from './content/director.js';
-import { hostOnline, joinOnline, hostLocal, joinLocal, makeRoomCode } from './net/transports.js';
+import { hostOnline, joinOnline, hostLocal, joinLocal, makeRoomCode, forceRelayOnly } from './net/transports.js';
 import { applyDemoLayout, createGame, MAP_DESIGNS, MAP_SIZES } from './sim/index.js';
 import { loadName, saveName } from './ui/dom.js';
 import { showMenu } from './ui/menu.js';
@@ -53,6 +55,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 const q = new URLSearchParams(location.search);
 const flag = (k) => q.has(k) && q.get(k) !== '0' && q.get(k) !== 'false';
 const num = (k) => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : undefined);
+if (q.get('relay') === 'only') forceRelayOnly();
 
 const opts = {
   name: (q.get('name') || '').trim().slice(0, 14),

@@ -33,8 +33,12 @@
 // details. Use the provider's own limits (a monthly cap) so nobody can run up a bill on you, and
 // do not reuse a password you use anywhere else.
 
+// Filled in for 0.4.02: the owner's free account with ExpressTURN (expressturn.com). Its free plan
+// offers one server on port 3478 only, reached both ways a browser can try (UDP first, TCP for
+// networks that block UDP). The username and password are the ones its dashboard shows for the
+// relay; they are not the login to the account.
 export const RELAY = {
-  urls: [],
-  username: '',
-  credential: '',
+  urls: ['turn:free.expressturn.com:3478', 'turn:free.expressturn.com:3478?transport=tcp'],
+  username: '000000002111429644',
+  credential: 'QPOb5LI6ymObLx9riR6npebv3yg=',
 };
