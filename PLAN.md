@@ -114,7 +114,7 @@ Seven more lessons, "The difficult customers": teenagers, Karens, the shoppers w
 - The host no longer sends the whole game several times a second. It sends ten small messages a second (the commands players gave and a checksum); every player's browser replays them. Measured on a busy three-player game: about 130 KB a second per player before, about 2.8 KB after (47 times less). A full copy goes out only when someone joins or leaves, when a checksum does not match, or every ten seconds as a safety net. Large messages are split so they can never exceed what a connection carries; the old scheme probably dropped online players once the game state passed 16 KB.
 - Players other than the host see the game about a tenth of a second behind him (measured: 67 to 133 ms in one browser, plus the network's own delay online). It was about a quarter of a second in the first version; the owner asked for 100 to 150 ms, so the host now sends thirty small messages a second instead of ten, which costs about 3.4 KB a second per player instead of 2.8 (still about 38 times less than before the rework).
 - A dropped player keeps his money for 90 seconds of real time, the same at any game speed (owner's rule), before it is shared out.
-- `src/net/relay.js` is ready for a relay's address, username and password. Empty until the owner has an account.
+- `src/net/relay.js` is ready for a relay's address, username and password. Empty until the owner has an account. (Filled in with ExpressTURN in 0.4.02; see "Version 0.4.02" below.)
 - Checked with a Firefox host and an Edge player through the real internet broker: 422 checksum comparisons over about 50 seconds with sprinklers and a forklift firing, no mismatches. Also checked Edge to Edge. Not checked: phones as players under the new scheme, and long games.
 
 ## Save and resume (built)
@@ -152,6 +152,8 @@ Going round again (owner's request, built in 0.2.13, not yet played by a person)
 
 ## Known problem: two players on the same wifi may not connect online
 Found by the owner on 2026-11-15: joining failed from the host's own wifi and worked from another network. Reproduced on 2026-11-15 with a computer hosting and an Android phone joining on the same network: the join found the room and then timed out. Two browsers on one network have to reach each other by their local addresses (which browsers hide, and some networks do not pass) or through a relay server. The game only has the free relays the PeerJS project runs, and on the day they did not answer (`tools/net-check.html` shows this). Players in different houses are not affected unless one is behind a strict router, VPN or office firewall. The fix is a relay of our own: an account with a TURN provider (several have a free allowance), with its address and password added to `ICE_SERVERS` in `src/net/transports.js`. The password would be readable by anyone, as the game is a public static site.
+
+**Done in 0.4.02 (2026-11-29):** the owner opened a free ExpressTURN account and its relay is in `src/net/relay.js` (one server, `free.expressturn.com`, port 3478 only, over UDP and TCP; the plan advertises 1000 GB a month). The game tries it first and keeps the PeerJS relays as a spare. The password being readable by anyone was accepted by the owner (free account, no card). Not yet checked on two real devices on one wifi; see "Version 0.4.02" below.
 
 Also not done: the host sends the whole game state in one message; on the largest maps with very big crowds that could exceed what a browser connection carries in one message. Splitting large updates would remove the risk.
 
@@ -723,6 +725,23 @@ The owner played 0.4.00 and sent these, most of them one at a time while the wor
 ### Balance after 0.4.01 (`node tools/balance.mjs --table`, eight seeds, average sales event lost in, nothing retuned)
 - Normal, one player: nothing 3.0, floor 7.9, honest 10.1, keen 14.3 (was 12.3). Keen's gain, step by step: 12.6 after tape went and reinforcing came, 13.9 after the doubled Bin pay and parts replacing belts, 14.3 after wire walled off ordinary shoppers.
 - Hard: 6.5 / 7.4 (was 7.8) / 8.4. Two players: 7.6 / 11.6 / 12.6, unchanged.
+
+## Version 0.4.02: a relay of our own for players on the same network (built 2026-11-29, not yet tried on two real devices)
+
+The owner opened a free account with ExpressTURN (expressturn.com) and its relay is filled in in `src/net/relay.js`: one server, `free.expressturn.com`, port 3478 only, over UDP and TCP; the free plan advertises 1000 GB a month. The game tries it first; the PeerJS project's free relays stay in the list as a spare. Nothing else about connecting changed (the same five-letter room codes and invite links, the same public site, no program to run), and mixed groups work the same way. The join error now says, when it fails with the relay in place, that a strict firewall or VPN is the usual cause. A new test-only page option, `&relay=only` (`forceRelayOnly()` in `src/net/transports.js`, called from `src/main.js`), makes every online connection go through a relay or not at all, so one computer can prove the relay carries a whole game. Checked: automated tests and a browser check on one computer.
+
+### Decisions made on the owner's behalf in 0.4.02
+- ExpressTURN over Metered: Metered's free plan is 500 MB a month, against 1000 GB.
+- Cloudflare's relay ruled out: it needs a server of ours to issue short-lived passwords, and the game has no server.
+- The PeerJS relays are kept as a spare behind the new one.
+- The `&relay=only` option was added, since without it two browsers on one computer never use the relay.
+- The relay's username and password are readable by anyone, as the game is a public static site (accepted by the owner; no card is on the account). They are not written in any document.
+
+### Open in 0.4.02
+- The owner will check two real devices on one wifi (a phone and a computer). `tools/net-check.html` lists "your relay" and says whether it answered. Until then same-network play is expected to work, not proven.
+- The free plan only offers port 3478, so a network that blocks all but web ports (some offices, hotels, school networks) can still fail.
+- The free plan's terms could change; the same file takes any other provider's details.
+- Workaround that always existed: the trouble only came when the host and a joiner shared a network, so a player in a different house can host.
 
 ## Ideas for later (not started)
 - Fewer gym bros in the middle of the game. The owner lost his first Normal game to them in sales events 12 and 13 (2026-11-16) and asked for this to be kept as a possible change only: the durability upgrades and half-price rebuilding added in 0.2 may make it unnecessary. Revisit after playing 0.2.
