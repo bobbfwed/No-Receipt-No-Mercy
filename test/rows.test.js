@@ -10,6 +10,7 @@ import {
 import { checksum, HostSession, ClientSession } from '../src/net/session.js';
 import { memoryPair } from '../src/net/transports.js';
 import { writeSave, readSave } from '../src/ui/save.js';
+import { jammedBelt } from '../src/content/director.js';
 
 const { sub: SUB, gap: GAP, step: STEP, end: END } = BACK;
 const MID = SUB / 2;
@@ -485,4 +486,143 @@ test('a game from before 0.4.03 loads and runs: its belts get an empty second ro
   steve._onMessage({ t: 'welcome', me: 1, n: 0, s: make() });
   assert.deepEqual(steve.state.back[idx(s, 4, 5)].it2, []);
   assert.deepEqual(steve.state.back[idx(s, 9, 5)].b2, []);
+});
+
+// ---------------------------------------------------------------------------------------------
+// Gaps a review found (0.4.03 follow-up): tests only.
+
+test('the near row, worked out by hand, for a belt running north and one running west, a feeder on each side', () => {
+  // Travelling north, a belt's left is the west side and its right the east side. Travelling west,
+  // its left is the south side and its right the north side. Each case: the belt being fed, where
+  // the feeder stands, which way the feeder faces (into the belt), and the row expected.
+  const cases = [
+    { d: N, at: [10, 6], from: [9, 6], face: E, row: 'it', what: 'north-running, fed from the west (its left)' },
+    { d: N, at: [10, 6], from: [11, 6], face: W, row: 'it2', what: 'north-running, fed from the east (its right)' },
+    { d: W, at: [10, 6], from: [10, 7], face: N, row: 'it', what: 'west-running, fed from the south (its left)' },
+    { d: W, at: [10, 6], from: [10, 5], face: S, row: 'it2', what: 'west-running, fed from the north (its right)' },
+  ];
+  for (const c of cases) {
+    for (const feeder of ['still', 'conv']) {
+      const s = blank();
+      // A line through the tile, so it is fed from behind too: a merge, not a corner.
+      if (c.d === N) col(s, 10, 3, 10, N); else row(s, 3, 14, 6, W);
+      assert.equal(beltShape(s, idx(s, ...c.at)), 0, `${c.what}: a straight belt`);
+      const p = lay(s, ...c.from, feeder, c.face);
+      if (feeder === 'still') p.out = 31; else p.it2 = [31, END]; // (the feeder's own row does not matter)
+      run(s, 1);
+      const far = c.row === 'it' ? 'it2' : 'it';
+      assert.deepEqual(at(s, ...c.at)[c.row], [31, MID], `${c.what}, from a ${feeder}`);
+      assert.deepEqual(at(s, ...c.at)[far], [], `${c.what}, from a ${feeder}: nothing on the far row`);
+    }
+  }
+});
+
+test('Overpass: each lane\'s two rows take turns into a machine, and one lane\'s turn never disturbs the other\'s', () => {
+  // Lane a runs east into a Spite Still, lane b south into another; nothing feeds either, so each
+  // lane runs the way it leads out. Each Still is full (two waiting) and starts one now, so from
+  // then on it has room for exactly one junk at a time: which row gives it shows whose turn it was.
+  for (const late of ['a', 'b']) {
+    const s = blank();
+    const o = lay(s, 10, 7, 'over');
+    const ma = lay(s, 11, 7, 'still', E), mb = lay(s, 10, 8, 'still', S);
+    lay(s, 12, 7, 'bin'); lay(s, 10, 9, 'bin');
+    for (const key of ['a', 'a2', 'b', 'b2']) o[key] = full(JUNK);
+    ma.n = mb.n = 2;
+    // One Still a second behind the other, so the two lanes hand over on different ticks, each way round.
+    (late === 'a' ? ma : mb).t = TICK_HZ;
+    const seq = { a: [], b: [] };
+    let was = { a: o.a.length, a2: o.a2.length, b: o.b.length, b2: o.b2.length };
+    for (let t = 0; t < 14 * TICK_HZ; t++) {
+      stepBack(s);
+      for (const lane of ['a', 'b']) {
+        const l = was[lane] - o[lane].length, r = was[`${lane}2`] - o[`${lane}2`].length;
+        assert.ok(l + r <= 2, 'one junk a tick at most');
+        assert.ok(!(l && r), `${lane}: room for one, so never both rows in one tick`);
+        if (l) seq[lane].push('L');
+        if (r) seq[lane].push('R');
+      }
+      was = { a: o.a.length, a2: o.a2.length, b: o.b.length, b2: o.b2.length };
+    }
+    for (const lane of ['a', 'b']) {
+      assert.ok(seq[lane].length >= 5, `${lane}: ${seq[lane]}`);
+      assert.deepEqual(seq[lane], seq[lane].map((_, k) => (k % 2 ? 'R' : 'L')), `lane ${lane} (lane ${late} a second late): left, right, left, right`);
+    }
+  }
+});
+
+test('a part that is not a belt, directly behind an Overpass lane, loads its roomier row', () => {
+  for (const k of ['still', 'split']) {
+    for (const [a, a2, onto] of [
+      [[], [], 'a'], [[99, 100], [], 'a2'], [[], [99, 100], 'a'],
+      [[99, 100], [98, 150], 'a2'], [[99, 150], [98, 100], 'a'], [[99, 120], [98, 120], 'a'],
+    ]) {
+      const s = blank();
+      const p = lay(s, 8, 7, k, E);
+      if (k === 'still') p.out = 31; else p.h = 31;
+      const o = lay(s, 9, 7, 'over'); // its east-west lane runs east: the part behind it sends that way
+      o.a = a.slice();
+      o.a2 = a2.slice();
+      run(s, 1);
+      assert.deepEqual(o[onto].slice(-2), [31, 0], `${k} behind, ${JSON.stringify([a, a2])}: onto ${onto}`);
+      assert.deepEqual([o.b, o.b2], [[], []], 'nothing on the other lane');
+    }
+  }
+});
+
+test('a client given an old-shape state by the lobby message or a full copy fills in the rows, and sums as the host does', () => {
+  const s = blank();
+  row(s, 3, 8, 5, E);
+  lay(s, 9, 5, 'over');
+  lay(s, 10, 5, 'bin');
+  at(s, 4, 5).it = [11, 150, 12, 40];
+  at(s, 6, 5).it2 = [13, 100];
+  const host = new HostSession({ name: 'Dave', state: s });
+  const [a, b] = memoryPair();
+  host.accept(a);
+  const steve = new ClientSession(b, 'Steve');
+  const me = steve.me;
+  assert.ok(me > 0, 'joined');
+  /** The host's state as a 0.4.02 browser would have it: no second rows (the items there moved off first). */
+  const oldCopy = () => {
+    const c = JSON.parse(JSON.stringify(host.state));
+    c.back[idx(c, 6, 5)].it2 = [];
+    return oldBack(c);
+  };
+  host.state.back[idx(s, 6, 5)].it2 = [];
+  for (const [path, msg] of [
+    ['lobby', (st) => ({ t: 'lobby', me, n: steve._n, s: st })],
+    ['full copy', (st) => ({ t: 'snap', n: steve._n, s: st })],
+  ]) {
+    const old = oldCopy();
+    assert.equal(old.back[idx(s, 4, 5)].it2, undefined, `${path}: sent in the old shape`);
+    steve._onMessage(msg(old));
+    steve._stepOnce(false); // (a full copy waits in the queue until the client works through it)
+    const back = steve.state.back;
+    assert.equal(steve.state, old, `${path}: taken on`);
+    for (const p of back) if (p && p.k === 'conv') assert.ok(Array.isArray(p.it2), `${path}: every belt has its right row`);
+    assert.deepEqual([back[idx(s, 9, 5)].a2, back[idx(s, 9, 5)].b2], [[], []], `${path}: the Overpass too`);
+    assert.equal(checksum(steve.state), checksum(host.state), `${path}: sums as the host's`);
+    // And both play on alike.
+    const twin = JSON.parse(JSON.stringify(host.state));
+    for (let t = 0; t < 120; t++) { stepBack(twin); stepBack(steve.state); }
+    assert.equal(checksum(steve.state), checksum(twin), `${path}: and plays on as the host's would`);
+  }
+});
+
+test('the director calls a belt jammed when only its right row is jammed solid', () => {
+  const s = blank();
+  const p = lay(s, 5, 5, 'conv', E); // runs into bare floor at 6,5
+  p.o = 0;
+  p.it = [1, 220];
+  p.it2 = [1, 220, 1, 140, 1, 60];
+  assert.equal(jammedBelt(s), 0, 'the right row is full against nothing');
+  p.it2 = [1, 220];
+  assert.equal(jammedBelt(s), -1, 'neither row full');
+  p.it = [1, 220, 1, 140, 1, 60];
+  assert.equal(jammedBelt(s), 0, 'the left row on its own, as before');
+  // Into a bin, a full right row is only waiting.
+  p.it = [1, 220];
+  p.it2 = [1, 220, 1, 140, 1, 60];
+  lay(s, 6, 5, 'bin');
+  assert.equal(jammedBelt(s), -1);
 });
