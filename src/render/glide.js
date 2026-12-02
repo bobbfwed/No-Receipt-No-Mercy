@@ -9,8 +9,8 @@
 // curve onto the way it went; out of a Returns Drop's chute or a machine's front onto a belt; off a
 // belt's end into a machine or a Rebrander. Those glides move at about belt speed, linearly, and
 // last as long as their path needs (len), so an item never lurches or vanishes.
-// The detection compares each visible belt's items with the same belt a tick or two before
-// (matchLane); the records are a small fixed pool reused for ever (createGlides), so nothing is
+// The detection compares each row of each visible belt (0.4.03: a belt has two) with the same row a
+// tick or two before (matchLane); the records are a small fixed pool reused for ever (createGlides), so nothing is
 // allocated per frame. Everything here is pure (tested in Node).
 
 /** How long a glide lasts, in ticks of game time (so it stands still while paused). */
@@ -57,15 +57,18 @@ export function matchLane(prev, off, prevN, now, dt, step, out) {
 
 /**
  * A pool of glide records. A record: { on, kind (0 onto a belt, 1 into a Dumbwaiter, Bin or
- * machine, 2 into a Splitter's hand), tile, code, pos (where on the belt it landed, for finding it
- * again), x0, y0 (where it came from, world pixels), x1, y1 (where a sink or a hold ends), t0 (game
- * time it began, in ticks), len (its length in ticks; 0 for the kind's own), cx, cy and curve (a
- * point it bends round, when curve is 1), lin (1: moves at an even speed rather than easing in),
- * late (1: drawn over the parts, as it is crossing one) }.
+ * machine, 2 into a Splitter's hand), tile, row (0.4.03: the belt's row it landed on, 0 left or 1
+ * right), code, pos (where on the belt it landed, for finding it again), x0, y0 (where it came from,
+ * world pixels), x1, y1 (where a sink or a hold ends), t0 (game time it began, in ticks), len (its
+ * length in ticks; 0 for the kind's own), cx, cy and curve (a point it bends round, when curve is
+ * 1), lin (1: moves at an even speed rather than easing in), late (1: drawn over the parts, as it is
+ * crossing one), sc (0.4.03: the item's size where it starts, 1 the full size; items on belts are
+ * drawn smaller since a belt has two rows, so one coming out of a machine or a hand shrinks on the
+ * way) }.
  */
 export function createGlides(size = 48) {
   const pool = [];
-  for (let k = 0; k < size; k++) pool.push({ on: false, kind: 0, tile: -1, code: 0, pos: 0, x0: 0, y0: 0, x1: 0, y1: 0, t0: 0, len: 0, cx: 0, cy: 0, curve: 0, lin: 0, late: 0 });
+  for (let k = 0; k < size; k++) pool.push({ on: false, kind: 0, tile: -1, row: 0, code: 0, pos: 0, x0: 0, y0: 0, x1: 0, y1: 0, t0: 0, len: 0, cx: 0, cy: 0, curve: 0, lin: 0, late: 0, sc: 1 });
   let next = 0;
   return {
     pool,
@@ -85,7 +88,7 @@ export function createGlides(size = 48) {
       }
       r.on = true;
       r.t0 = t0;
-      r.len = 0; r.curve = 0; r.lin = 0; r.late = 0;
+      r.len = 0; r.curve = 0; r.lin = 0; r.late = 0; r.row = 0; r.sc = 1;
       return r;
     },
     /** Switches off every record finished by game time `t` (in ticks); also any from the future (a reload). */
@@ -98,12 +101,13 @@ export function createGlides(size = 48) {
     /** Switches every record off (a new game or map). */
     clear() { for (const r of pool) r.on = false; },
     /**
-     * The glide for an item of `code` on belt tile `tile` that is now at position `pos`, or null.
-     * A record matches if its item could have moved from where it landed to `pos` in the time since.
+     * The glide for an item of `code` on row `row` of belt tile `tile` that is now at position
+     * `pos`, or null. A record matches if its item could have moved from where it landed to `pos`
+     * in the time since (on the same row: an item never changes row on a tile).
      */
-    find(tile, code, pos, t, step) {
+    find(tile, code, pos, t, step, row = 0) {
       for (const r of pool) {
-        if (!r.on || r.kind !== 0 || r.tile !== tile || r.code !== code) continue;
+        if (!r.on || r.kind !== 0 || r.tile !== tile || r.code !== code || r.row !== row) continue;
         if (pos >= r.pos - 1 && pos <= r.pos + step * (t - r.t0 + 1) + 1) return r;
       }
       return null;

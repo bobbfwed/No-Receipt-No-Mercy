@@ -30,10 +30,15 @@ export const DEMO_LAYOUT = [
 
 /**
  * The Back (0.4) under the demo store: a working supply chain feeding the demo's security.
- *   Spite: the Returns Drop at 10,2 drops junk down a belt into a Spite Still at 10,5, whose Bottled
- *   Spite runs east along row 5 past two Unpaid Interns (12,4 and 14,4), each lifting it up to the
- *   Dumbwaiter of the Pepper Sprinkler above him, to a Splitter at 16,5: straight on into a
- *   Clearance Bin, and right, down column 16 over an Overpass, into another bin.
+ *   Spite and Cord (0.4.03: one belt loaded from both sides, so both its rows show): the Returns
+ *   Drop at 10,2 drops junk down a belt into a Splitter at 10,4, which deals it to a Spite Still at
+ *   11,4 (its left), a Barb Bender at 9,4 (its right), and down a belt round the corner at 10,6
+ *   into a Cord Spooler at 11,6. The Still stands on the north side of the belt along row 5 and
+ *   the Spooler on its south side, so Bottled Spite rides the belt's left row and Extension Cord
+ *   its right row, east past two Unpaid Interns (12,4 and 14,4), each taking off either row
+ *   whatever the Pepper Sprinkler above him has room for and lifting it up to its Dumbwaiter, to a
+ *   Splitter at 16,5: straight on into a Clearance Bin, and right, down column 16 over an
+ *   Overpass, into another bin.
  *   Cola: the drop at 20,12 feeds a Cola Cannery at 19,12, then two Rebranders in a row (Name Brand,
  *   then Premium), and a belt west along row 9, under that Overpass, that ends pointing straight
  *   into the Dumbwaiter of the Forklift Turret at 9,8.
@@ -44,7 +49,8 @@ export const DEMO_LAYOUT = [
  * Nothing in it sits on a Dumbwaiter (the security buildings' tiles).
  */
 export const DEMO_BACK = [
-  ['conv', 10, 3, S], ['split', 10, 4, S], ['still', 10, 5, E],
+  ['conv', 10, 3, S], ['split', 10, 4, S], ['still', 11, 4, S],
+  ['conv', 10, 5, S], ['conv', 10, 6, E], ['spooler', 11, 6, N],
   ['bender', 9, 4, S], ['conv', 9, 5, S], ['conv', 9, 6, S], ['conv', 9, 7, S],
   ['conv', 11, 5, E], ['conv', 12, 5, E], ['conv', 13, 5, E], ['conv', 14, 5, E], ['conv', 15, 5, E],
   ['intern', 12, 4, N], ['intern', 14, 4, N],
@@ -82,14 +88,19 @@ const DEMO_WIRE = [[9, 8, N], [25, 8, S]];
 const DEMO_CRATES = [[6, 4, 1], [6, 5, 2], [6, 6, 3], [6, 7, 4], [6, 8, 5], [6, 9, 6], [6, 10, 7], [6, 11, 8]];
 
 /**
- * A ring of belts in the top left corner of The Back carrying one of each of the five supplies at
- * each of the four tiers, round and round, so how they look can be judged before anything in the
- * a Rebrander can raise them that far. Clockwise from 1,1; two items a tile.
+ * A ring of belts in the top left corner of The Back carrying one of each of the four supplies at
+ * each of the four tiers, round and round, so how they look can be judged before a Rebrander can
+ * raise them that far. Clockwise from 1,1. (0.4.03) Two tiers of one supply side by side on each of
+ * the first eight tiles, the lower on the left row and the higher on the right, so both rows show
+ * and the rows can be seen keeping apart round the corners (the left row on the outside: the ring
+ * turns right). (Until 0.4.03 it also carried Duct Tape, gone since 0.4.01, which drew nothing.)
  */
 const SHOWCASE = [
   [1, 1, E], [2, 1, E], [3, 1, E], [4, 1, S], [4, 2, S], [4, 3, S],
   [4, 4, W], [3, 4, W], [2, 4, W], [1, 4, N], [1, 3, N], [1, 2, N],
 ];
+/** The supply types the ring shows: Bottled Spite, Rage Cola, Extension Cord, Razor Wire. */
+const SHOWCASE_TYPES = [1, 2, 3, 5];
 
 /**
  * Builds the demo's Back for a player: its Returns Drops where the map's would be (the bare default
@@ -115,12 +126,11 @@ export function applyDemoBack(state, pid = 0) {
   for (const [k, x, y, d] of DEMO_BACK) place(k, x, y, d);
   for (const [x, y, d] of SHOWCASE) place('conv', x, y, d);
   let n = 0;
-  for (const [x, y] of SHOWCASE.slice(0, 10)) {
+  for (const [x, y] of SHOWCASE.slice(0, 8)) {
     const b = state.back[y * state.w + x];
     if (!b || b.k !== 'conv') continue;
-    for (const pos of [200, 80]) {
-      const type = 1 + ((n / 4) | 0), tier = 1 + (n % 4);
-      b.it.push(10 * type + tier, pos);
+    for (const row of [b.it, b.it2]) {
+      row.push(10 * SHOWCASE_TYPES[n >> 2] + 1 + (n & 3), 160);
       n++;
     }
   }

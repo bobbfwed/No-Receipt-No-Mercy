@@ -20,6 +20,20 @@
     demo=1         instead: the original small store with the ?demo=1 layout (no scripted team)
     merge=1        with demo=1: a Cord Spooler at 13,6 feeding the Spite belt along row 5 from the
                    side (kept supplied with junk by hand), so items join a belt from the side
+    rows=1         (0.4.03) instead: the original small store, empty, with a Back laid out to check
+                   a belt's two rows (machines kept supplied with junk by hand), every case at once:
+                   y 1-4: an east belt fed by a Spite Still on its north side (Spite on the north row)
+                     and a Cola Cannery on its south side (Cola on the south row), an Unpaid Intern
+                     south of it (6,3) taking from both rows onto a belt beside him (6,4) into a bin;
+                   y 5-11: the same two-sided feed along row 6, round a right-hand corner at 10,6
+                     and down column 10 into a bin;
+                   y 9: a belt east (12-18) with a belt joining from the north at 13,9 (Cord, onto
+                     the north row) and from the south at 16,9 (Cola, onto the south row);
+                   x 21-28: an east line (row 5) and a south line (column 24) fed from behind,
+                     crossing on an Overpass at 24,5; a Splitter at 24,8 dealing to belts east and
+                     west and on south, each into a bin
+                   Good views: cam=5,3,72 (two-sided feed, Intern), cam=10,7,72 (corner),
+                   cam=15,9.5,72 (merges), cam=24,6.5,72 (Overpass, Splitter)
     floor=1        look at The Back (0 the shop floor)
     cam=x,y,zoom   centre on tile x,y at zoom CSS pixels a tile (fit: the whole store)
     tool=sprinkler hold a building (on the shop floor, The Back shows more strongly)
@@ -42,14 +56,41 @@ const { createGame, addPlayer, applyCommand, applyDemoLayout, step, TICK_HZ } = 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
 const players = num('players', 1), until = num('until', 6), ticks = num('t', 600);
-const demo = q.get('demo') === '1';
+const rows = q.get('rows') === '1';
+const demo = q.get('demo') === '1' || rows;
 const s = demo
   ? createGame({ seed: num('seed', 7) })
   : createGame({ seed: num('seed', 11), map: { design: q.get('design') || 'warehouse', size: q.get('size') || 'm' }, settings: { waves: 30 }, cards: false });
 for (let i = 0; i < players; i++) addPlayer(s, ['Bobb', 'Tusker', 'Phantasm', 'P4'][i]);
 if (s.phase === 'cards') { s.phase = 'build'; delete s.dealT; }
 let spool = null;
-if (demo) {
+/** The machines kept supplied with junk by hand (rows=1). */
+const fed = [];
+if (rows) {
+  // (0.4.03) The two rows' test layout (see rows=1 above). Directions: 0 east, 1 south, 2 west, 3 north.
+  s.players[0].cash += 5000;
+  const put = (k, x, y, d = 0) => {
+    const r = applyCommand(s, 0, { c: 'place', k, x, y, d, f: 1 });
+    if (!r.ok) console.warn('rows: ' + k + ' at ' + x + ',' + y + ': ' + r.why);
+    else if (s.back[y * s.w + x].n !== undefined) fed.push(s.back[y * s.w + x]);
+  };
+  const run = (x0, y0, x1, y1, d) => { for (let x = x0, y = y0; ; x += Math.sign(x1 - x0), y += Math.sign(y1 - y0)) { put('conv', x, y, d); if (x === x1 && y === y1) break; } };
+  // Two-sided feed and the Intern.
+  run(2, 2, 7, 2, 0); put('bin', 8, 2);
+  put('still', 3, 1, 1); put('cannery', 4, 3, 3);
+  put('intern', 6, 3, 1); put('conv', 6, 4, 0); put('bin', 7, 4);
+  // The same round a right-hand corner.
+  run(2, 6, 9, 6, 0); put('conv', 10, 6, 1); run(10, 7, 10, 9, 1); put('bin', 10, 10);
+  put('still', 3, 5, 1); put('cannery', 4, 7, 3);
+  // Merges from both sides.
+  run(12, 9, 18, 9, 0); put('bin', 19, 9);
+  put('spooler', 13, 4, 1); run(13, 5, 13, 8, 1);
+  put('cannery', 16, 14, 3); run(16, 13, 16, 10, 3);
+  // Overpass and Splitter, fed from behind.
+  put('still', 24, 1, 1); run(24, 2, 24, 7, 1); put('split', 24, 8, 1); put('conv', 24, 9, 1); put('bin', 24, 10);
+  put('conv', 25, 8, 0); put('bin', 26, 8); put('conv', 23, 8, 2); put('bin', 22, 8);
+  put('cannery', 21, 5, 0); run(22, 5, 27, 5, 0); put('over', 24, 5); put('bin', 28, 5);
+} else if (demo) {
   applyDemoLayout(s, 0);
   if (q.get('merge') === '1') {
     s.players[0].cash += 100;
@@ -65,6 +106,7 @@ const play = () => {
   if (bot && s.tick % 15 === 0) bot.shop();
   if (s.refunds >= s.refundLimit - 2) s.refundLimit += 10;
   if (spool && spool.n < 2) spool.n = 2;
+  for (const m of fed) if (m.n < 2) m.n = 2;
   for (const e of step(s)) fx.push(e);
 };
 if (demo) for (let k = 0; k < ticks; k++) play();

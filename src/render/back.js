@@ -29,6 +29,19 @@ const SUB = BACK.sub, GAP = BACK.gap, STEP = BACK.step, END = BACK.end;
 const SPEED = (STEP * TICK_HZ) / SUB;
 /** Sprite box for an item, in world pixels (items are about 14 across, a tier ring 23). */
 const ITEM = 24;
+/**
+ * (0.4.03) A belt has two rows: each runs this far from the belt's centre line, the left row to the
+ * left of the way it travels and the right row to the right, on straights and round corners (an
+ * inner and an outer curve). The belt's surface is 26 across and its rails 5 more each side.
+ */
+const ROW_OFF = 7.5;
+/**
+ * (0.4.03) Items riding a belt (and a Splitter's hand) are drawn at this size, so a branded item's
+ * ring (23 across at full size, 15 at this) is no wider than its row: two rows side by side never
+ * overlap, and the ring reaches no further out than the rail. Items held up in an Intern's hand or
+ * waiting at a machine's front stay full size, and grow or shrink on the way between.
+ */
+const BELT_K = 0.65;
 /** Sprite box for a part: a tile plus room for the Returns Drop's duct and the intern's head. */
 const PART = 80;
 /** Chevron steps per chevron spacing, as in the belt sprites (buildings.js). */
@@ -141,8 +154,31 @@ const ART = [
 /** The supply types there are (0.4.01: 4, Duct Tape, is gone). */
 const SUPPLY_TYPES = [1, 2, 3, 5];
 
+/** (0.4.03) Each item's colour as a dot (see paintDot), by supply type (0 is junk). */
+const DOT = [C.cardboard, C.red, C.green, C.orange, null, '#8b5cf6'];
+/** Item codes from here on are an item's dot (code + DOTS): the same item, zoomed out. */
+const DOTS = 100;
+/**
+ * Below this zoom (CSS pixels a tile, where the belts' chevrons turn bold) an item on a belt is
+ * drawn as a dot: a disc in its supply's colour (cardboard for junk), ringed bronze, silver or gold
+ * for its brand like the item itself. A shrunken drawing of a bottle is a smudge at a few pixels;
+ * a red dot with a gold ring still says Platinum Spite.
+ */
+const DOT_ZOOM = 28;
+
+/** Draws item `code`'s dot centred on (0, 0), as big as the item's tier ring (see DOT_ZOOM). */
+function paintDot(g, code) {
+  const ring = TIER_RING[itemTier(code)];
+  g.beginPath(); g.arc(0, 0, ring ? 9.5 : 9, 0, TAU);
+  g.lineWidth = ring ? 4.5 : 3; g.strokeStyle = INK; g.stroke();
+  if (ring) { g.lineWidth = 2.6; g.strokeStyle = ring; g.stroke(); }
+  g.beginPath(); g.arc(0, 0, ring ? 7.4 : 8, 0, TAU);
+  g.fillStyle = DOT[itemType(code)] || C.cardboard; g.fill();
+}
+
 /** Draws item `code` centred on (0, 0) in a sprite painter: its tier ring, then the item. */
 function paintItem(g, code) {
+  if (code >= DOTS) { paintDot(g, code - DOTS); return; }
   const ring = TIER_RING[itemTier(code)];
   if (ring) {
     g.beginPath(); g.arc(0, 0.5, 9, 0, TAU);
@@ -250,35 +286,43 @@ function paintSplitPlate(g, d) {
 
 /**
  * Overpass: the bridge carrying the north-south lane over the east-west one, running in direction
- * d (1 south or 3 north), its chevrons at animation step `step`. A narrower belt between raised,
+ * d (1 south or 3 north), its chevrons at animation step `step`. A belt between raised,
  * hazard-striped walls, with its shadow on the belt below, so the lower lane shows on both sides.
+ * (0.4.03: its belt is wide enough for two rows, ROW_OFF either side of a seam, like any belt's;
+ * the walls are thinner to make room.)
  */
 function paintBridge(g, d, step) {
+  const BW = 12.5, WALL = 4, OUT = BW + WALL;
   g.save();
   g.translate(4, 6);
   g.rotate(ROT[d]);
   g.fillStyle = 'rgba(0,0,0,0.55)';
-  g.fillRect(-18, -13, 38, 26);
+  g.fillRect(-18, -OUT, 38, 2 * OUT);
   g.restore();
   g.save();
   g.rotate(ROT[d]);
   g.fillStyle = C.belt;
-  g.fillRect(-HALF, -7, T, 14);
+  g.fillRect(-HALF, -BW, T, 2 * BW);
   g.save();
-  g.beginPath(); g.rect(-HALF, -7, T, 14); g.clip();
+  g.beginPath(); g.rect(-HALF, -BW, T, 2 * BW); g.clip();
+  g.beginPath(); g.moveTo(-HALF, 0); g.lineTo(HALF, 0);
+  g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 1.4; g.stroke();
   g.beginPath();
   const phase = (step * SP) / PHASES;
   for (let k = -1; k <= 3; k++) {
     const px = -HALF + k * SP + phase;
-    g.moveTo(px - 3.5, -5); g.lineTo(px + 2, 0); g.lineTo(px - 3.5, 5);
+    g.moveTo(px - 4.5, -7); g.lineTo(px + 2, 0); g.lineTo(px - 4.5, 7);
   }
-  g.strokeStyle = C.chevron; g.lineWidth = 2.8; g.lineJoin = 'miter'; g.stroke();
+  g.strokeStyle = C.chevron; g.lineWidth = 3; g.lineJoin = 'miter'; g.stroke();
   g.restore();
-  hazard(g, -HALF, -13, T, 6, 4);
-  hazard(g, -HALF, 7, T, 6, 4);
+  hazard(g, -HALF, -OUT, T, WALL, 4);
+  hazard(g, -HALF, BW, T, WALL, 4);
   g.beginPath();
-  g.moveTo(-HALF, -13); g.lineTo(HALF, -13); g.moveTo(-HALF, 13); g.lineTo(HALF, 13);
+  g.moveTo(-HALF, -OUT); g.lineTo(HALF, -OUT); g.moveTo(-HALF, OUT); g.lineTo(HALF, OUT);
   g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke();
+  g.beginPath();
+  g.moveTo(-HALF, -BW); g.lineTo(HALF, -BW); g.moveTo(-HALF, BW); g.lineTo(HALF, BW);
+  g.lineWidth = 1; g.stroke();
   g.restore();
 }
 
@@ -546,18 +590,23 @@ const smooth = (u) => u * u * (3 - 2 * u);
  * lies; then he grabs it, swings it up and over, and holds it out over the tile in front.
  * Only the rules' own numbers (the item and the hold time left) decide f, so it looks the same on
  * every screen, and the item ends exactly where a glide into a Dumbwaiter or onto a belt begins.
+ * (0.4.03) `ox, oy`: where the item lay on the belt behind him (from the tile's middle), on
+ * whichever of its two rows he took it from: while he reaches back it is pulled off that spot to
+ * the belt's edge, where he grabs it. Left out, it lies at the edge already. `k` is the size to
+ * draw it at: a belt's item size until he lifts it, full size in his hand.
  */
-export function internPose(d, f) {
+export function internPose(d, f, ox, oy) {
   const [px, py] = PICK[d], [fx, fy] = HAND[d];
   if (f < 0.2) {
     const u = smooth(f / 0.2);
-    return { hx: fx + (px - fx) * u, hy: fy + (py - fy) * u - 5 * Math.sin(u * Math.PI), ix: px, iy: py };
+    const sx = ox === undefined ? px : ox, sy = oy === undefined ? py : oy;
+    return { hx: fx + (px - fx) * u, hy: fy + (py - fy) * u - 5 * Math.sin(u * Math.PI), ix: sx + (px - sx) * u, iy: sy + (py - sy) * u, k: BELT_K };
   }
-  if (f < 0.3) return { hx: px, hy: py, ix: px, iy: py - 2 * ((f - 0.2) / 0.1) };
+  if (f < 0.3) return { hx: px, hy: py, ix: px, iy: py - 2 * ((f - 0.2) / 0.1), k: BELT_K };
   const u = smooth(Math.min(1, (f - 0.3) / 0.55)), arc = Math.sin(u * Math.PI);
   // Swung up and over; facing up or down the screen, round his right side, not through his head.
   const x = px + (fx - px) * u + (d & 1 ? 11 * arc : 0), y = py - 2 + (fy - py + 2) * u - (d & 1 ? 3 : 9) * arc;
-  return { hx: x, hy: y, ix: x, iy: y };
+  return { hx: x, hy: y, ix: x, iy: y, k: BELT_K + (1 - BELT_K) * u };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -597,19 +646,46 @@ function sendsInto(s, j, dir) {
 }
 
 /**
- * How far the front item of a lane heading in direction dir into tile j may get this tick, as in
- * back.js (frontCap): into a lane it joins as if from behind, up to GAP behind that lane's last
- * item (one STEP on when that lane is empty); otherwise END, where it waits to be handed over.
+ * How far the front item of row `row` (0 left, 1 right) of a lane heading in direction dir into
+ * tile j may get this tick, as in back.js (frontCap): into a lane it joins as if from behind, onto
+ * the same row (0.4.03), up to GAP behind that row's last item (one STEP on when that row is empty);
+ * otherwise END, where it waits to be handed over.
  */
-function frontCap(s, j, dir) {
+function frontCap(s, j, dir, row) {
   const q = j >= 0 ? s.back[j] : 0;
   let lane = null;
   if (q && q.k === 'conv') {
     const sh = backShape(s, j);
-    if (dir === q.d || (sh === 1 && dir === ((q.d + 3) & 3)) || (sh === -1 && dir === ((q.d + 1) & 3))) lane = q.it;
-  } else if (q && q.k === 'over' && overpassDirs(s, j)[dir & 1] === dir) lane = dir & 1 ? q.b : q.a;
+    if (dir === q.d || (sh === 1 && dir === ((q.d + 3) & 3)) || (sh === -1 && dir === ((q.d + 1) & 3))) lane = row ? q.it2 : q.it;
+  } else if (q && q.k === 'over' && overpassDirs(s, j)[dir & 1] === dir) lane = dir & 1 ? (row ? q.b2 : q.b) : (row ? q.a2 : q.a);
   if (!lane) return END;
   return lane.length ? SUB + lane[lane.length - 1] - GAP : SUB + STEP;
+}
+
+/**
+ * (0.4.03) Where an item `p` units along row `row` (0 left, 1 right) of a belt on tile (x, y) is
+ * drawn, in world pixels, into out = [x, y]: heading in direction d, shaped `shape` (0 straight, 1
+ * or -1 a corner fed from its right or left). On a straight the rows run ROW_OFF either side of the
+ * centre line; round a corner they follow two curves about the corner's centre, the row on the
+ * inside of the turn (the right row turning right, the left turning left) on the tighter one. An
+ * item keeps its row from tile to tile, so the curves meet the straights on either side exactly.
+ */
+function rowPoint(x, y, d, shape, row, p, out) {
+  const f = p / SUB, o = row ? ROW_OFF : -ROW_OFF;
+  let lx, ly;
+  if (shape === 0) { lx = (f - 0.5) * T; ly = o; } else {
+    // The belt's own frame for a corner fed from its right: in at the bottom edge, out at the
+    // right, round the tile's bottom-right corner; fed from its left, the same mirrored top to
+    // bottom (ly times shape), which also swaps which row is inside.
+    const a = Math.PI + f * Math.PI / 2, rad = HALF - o * shape;
+    lx = HALF + rad * Math.cos(a);
+    ly = (HALF + rad * Math.sin(a)) * shape;
+  }
+  let wx = lx, wy = ly;
+  if (d === 1) { wx = -ly; wy = lx; } else if (d === 2) { wx = -lx; wy = -ly; } else if (d === 3) { wx = ly; wy = -lx; }
+  out[0] = x * T + HALF + wx;
+  out[1] = y * T + HALF + wy - 1;
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -639,7 +715,8 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
 
   /** An item's sprite (null for a code that is no item). */
   function itemSprite(code) {
-    if (!(code === 1 || (SUPPLY_TYPES.includes((code / 10) | 0) && code % 10 >= 1 && code % 10 <= 4))) return null;
+    const c = code % DOTS;
+    if (!(c === 1 || (SUPPLY_TYPES.includes((c / 10) | 0) && c % 10 >= 1 && c % 10 <= 4))) return null;
     let sp = items.have(code);
     if (!sp) {
       budget.begin();
@@ -652,8 +729,8 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
 
   /** Every item and part sprite, for the prepaint queue ([cache, key, args]). */
   function jobs() {
-    const out = [[items, 1, 1]];
-    for (const type of SUPPLY_TYPES) for (let tier = 1; tier <= 4; tier++) out.push([items, type * 10 + tier, type * 10 + tier]);
+    const out = [[items, 1, 1], [items, DOTS + 1, DOTS + 1]];
+    for (const type of SUPPLY_TYPES) for (let tier = 1; tier <= 4; tier++) for (const k of [0, DOTS]) out.push([items, k + type * 10 + tier, k + type * 10 + tier]);
     const add = (kind, d, step) => { const key = kind * 64 + d * 8 + step; out.push([parts, key, key]); };
     for (let d = 0; d < 4; d++) { add(SPLIT, d, 0); add(INTERN, d, 0); add(INTERN, d, 1); add(INTERN, d, 2); add(REBRAND, d, 0); add(REBRAND, d, 1); }
     for (let open = 0; open < 16; open++) add(DROP, open >> 2, open & 3);
@@ -704,71 +781,79 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   }
 
   /**
-   * The items of one lane (`it`: code, pos, ... front first) on tile (x, y), heading in direction
-   * d, shaped `shape` (0 straight, 1 or -1 a corner fed from its right or left). They are moved on
-   * by `alpha` of a tick, as far as they will really get (see frontCap), so they glide smoothly and
-   * an item waiting at the end does not creep forward and jump back each tick.
+   * The items of one row (`it`: code, pos, ... front first; `row` 0 the left, 1 the right) of a
+   * lane on tile (x, y), heading in direction d, shaped `shape` (0 straight, 1 or -1 a corner fed
+   * from its right or left), each on its own side of the belt (rowPoint). They are moved on by
+   * `alpha` of a tick, as far as they will really get (see frontCap), so they glide smoothly and an
+   * item waiting at the end does not creep forward and jump back each tick.
    */
-  function laneItems(ctx, s, it, x, y, d, shape, alpha, tile = -1, t = 0) {
-    const n = it.length;
+  function laneItems(ctx, s, it, row, x, y, d, shape, alpha, tile = -1, t = 0) {
+    const n = it ? it.length : 0;
     if (!n) return;
-    const cx = x * T + HALF, cy = y * T + HALF;
     const adv = STEP * alpha;
-    let cap = frontCap(s, nb(s, x, y, d), d);
+    let cap = frontCap(s, nb(s, x, y, d), d, row);
     for (let k = 0; k < n; k += 2) {
       const p0 = it[k + 1];
       const p = Math.max(p0, Math.min(cap, p0 + adv));
       cap = p - GAP;
-      const f = p / SUB;
-      let lx, ly;
-      if (shape === 0) { lx = (f - 0.5) * T; ly = 0; } else {
-        const a = Math.PI + f * Math.PI / 2;
-        lx = HALF + HALF * Math.cos(a);
-        ly = (HALF + HALF * Math.sin(a)) * shape;
-      }
-      let wx = lx, wy = ly;
-      if (d === 1) { wx = -ly; wy = lx; } else if (d === 2) { wx = -lx; wy = -ly; } else if (d === 3) { wx = ly; wy = -lx; }
-      let ix = cx + wx, iy = cy + wy - 1;
+      rowPoint(x, y, d, shape, row, p, pt);
+      let ix = pt[0], iy = pt[1], sc = BELT_K;
       // An item that has just come on from the side, from an intern's hand or out of a part slides
       // in from there (only tiles with a glide started lately are searched: cheap with many items).
       if (gliding && tile >= 0 && marks[tile] && t - (marks[tile] - 1) <= MAX_GLIDE + 1) {
-        const r = glides.find(tile, it[k], p0, s.tick, STEP);
+        const r = glides.find(tile, it[k], p0, s.tick, STEP, row);
         if (r) {
-          glidePoint(r, progress(r, t), ix, iy, pt);
+          const u = progress(r, t);
+          glidePoint(r, u, ix, iy, pt);
           ix = pt[0]; iy = pt[1];
+          // Out of a hand or a machine's front, it shrinks to its size on the belt on the way.
+          sc = r.sc + (BELT_K - r.sc) * (r.lin ? u : ease(u));
           // Still crossing the part it came out of: drawn over it, after the parts.
-          if (r.late && nLate < LATE) { lateCode[nLate] = it[k]; lateXY[2 * nLate] = ix; lateXY[2 * nLate + 1] = iy; nLate++; continue; }
+          if (r.late && nLate < LATE) {
+            lateCode[nLate] = it[k] + dots; lateXY[3 * nLate] = ix; lateXY[3 * nLate + 1] = iy; lateXY[3 * nLate + 2] = sc; nLate++;
+            continue;
+          }
         }
       }
-      item(ctx, it[k], ix, iy);
+      itemSmall(ctx, it[k] + dots, ix, iy, sc);
     }
   }
 
   // --- Glides (0.4, stage 5b; the rules in glide.js) ------------------------------------------
-  // Per tile, what was on it when last looked at: belts [tick + 1, n, code, pos, ...] (SNAP numbers
-  // a tile), interns [tick + 1, held code, hold time]. 0 for the tick means never seen.
-  const MAXI = 6, SNAP = 2 + 2 * MAXI;
+  // Per tile, what was on it when last looked at: belts [tick + 1, then for each of its two rows
+  // (0.4.03) n, code, pos, ...] (SNAP numbers a tile, ROWSNAP a row), interns [tick + 1, held
+  // code, hold time]. 0 for the tick means never seen. A row of a tile holds at most four items
+  // (GAP apart, or a STEP less across a ring's break, within SUB).
+  const MAXI = 4, ROWSNAP = 1 + 2 * MAXI, SNAP = 1 + 2 * ROWSNAP;
   let snap = new Int32Array(0), hands = new Int32Array(0);
   const glides = createGlides(160);
   // Per tile, the game tick + 1 of the last glide started there (so a belt with none skips the
-  // search); per Splitter tile, the item it last showed in its hand and where: [code, x, y].
-  let marks = new Int32Array(0), shown = new Float64Array(0);
+  // search); per Splitter tile, the item it last showed in its hand and where: [code, x, y]; per
+  // Intern tile (0.4.03), the item he last took and where it lay on the belt: [code, x, y] from his
+  // tile's middle, so his reach starts from the row it really came off.
+  let marks = new Int32Array(0), shown = new Float64Array(0), picked = new Float64Array(0);
   const pt = [0, 0];
-  // Items still crossing a part, drawn after the parts (up to LATE a frame).
+  // Items still crossing a part, drawn after the parts (up to LATE a frame): code; x, y, size.
   const LATE = 96;
-  const lateCode = new Int32Array(LATE), lateXY = new Float64Array(2 * LATE);
+  const lateCode = new Int32Array(LATE), lateXY = new Float64Array(3 * LATE);
   let nLate = 0;
   const fresh = new Int32Array(MAXI + 2);
   /** Interns who handed something over this tick: their tiles (up to 32 a tick on screen). */
   const gave = new Int32Array(32);
   let nGave = 0, gliding = 0, seenTick = -1;
+  /** DOTS while zoomed out past DOT_ZOOM (items on belts are drawn as dots), else 0: set by draw(). */
+  let dots = 0;
   /** Below this zoom (CSS pixels a tile) a glide would be a pixel or two: none are started. */
   const GLIDE_ZOOM = 14;
 
-  /** Starts a record: from (x0, y0) to (x1, y1), at game tick t0. Returns it, for more settings. */
-  function startGlide(kind, tile, code, pos, x0, y0, x1, y1, t0) {
+  /**
+   * Starts a record: from (x0, y0) to (x1, y1), at game tick t0, onto row `row` of a belt (kind 0),
+   * the item starting at size `sc` (BELT_K off a belt, 1 out of a hand or a machine's front).
+   * Returns it, for more settings.
+   */
+  function startGlide(kind, tile, code, pos, x0, y0, x1, y1, t0, row = 0, sc = BELT_K) {
     const r = glides.take(t0);
-    r.kind = kind; r.tile = tile; r.code = code; r.pos = pos;
+    r.kind = kind; r.tile = tile; r.code = code; r.pos = pos; r.row = row; r.sc = sc;
     r.x0 = x0; r.y0 = y0; r.x1 = x1; r.y1 = y1;
     if (tile >= 0 && tile < marks.length) marks[tile] = t0 + 1;
     return r;
@@ -793,7 +878,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
    * Where an item put out by the part on tile j (code `code`) was last seen, for its glide onto the
    * belt it went to: a Splitter's hand (where it was shown, or the end of the belt that fed it) with
    * the Splitter's middle to bend round; a Returns Drop's chute; a machine's or a Rebrander's front,
-   * where its product waits. Into o = [x, y, cx, cy, curve]; false for anything else.
+   * where its product waits. Into o = [x, y, cx, cy, curve, size there]; false for anything else.
    */
   function outOf(s, j, code, o) {
     const q = j >= 0 ? s.back[j] : 0;
@@ -804,23 +889,44 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       if (shown[b] === code) { o[0] = shown[b + 1]; o[1] = shown[b + 2]; } else {
         o[0] = x - AHEAD_X[q.d] * IN_AT; o[1] = y - AHEAD_Y[q.d] * IN_AT - 1;
       }
-      o[2] = x; o[3] = y - 1; o[4] = 1;
+      o[2] = x; o[3] = y - 1; o[4] = 1; o[5] = BELT_K;
       return true;
     }
-    if (q.k === 'drop') { o[0] = x; o[1] = y - 4; o[4] = 0; return true; }
-    if (q.k === 'rebrand' || MACHINE_ID[q.k]) { o[0] = x + AHEAD_X[q.d] * 13; o[1] = y + AHEAD_Y[q.d] * 13 - 1; o[4] = 0; return true; }
+    if (q.k === 'drop') { o[0] = x; o[1] = y - 4; o[4] = 0; o[5] = BELT_K; return true; }
+    if (q.k === 'rebrand' || MACHINE_ID[q.k]) { o[0] = x + AHEAD_X[q.d] * 13; o[1] = y + AHEAD_Y[q.d] * 13 - 1; o[4] = 0; o[5] = 1; return true; }
     return false;
   }
-  const src = [0, 0, 0, 0, 0];
+  const src = [0, 0, 0, 0, 0, 0];
 
-  /** Starts the glide of an item (on belt tile i at pos, now at about (tx, ty)) out of part j. */
-  function glideOut(s, i, code, pos, j, tx, ty, tick) {
+  /** Starts the glide of an item (on row `row` of belt tile i at pos, now at about (tx, ty)) out of part j. */
+  function glideOut(s, i, code, pos, j, tx, ty, tick, row) {
     if (!outOf(s, j, code, src)) return false;
-    const r = startGlide(0, i, code, pos, src[0], src[1], 0, 0, tick);
+    const r = startGlide(0, i, code, pos, src[0], src[1], 0, 0, tick, row, src[5]);
     const dist = src[4] ? Math.hypot(src[2] - src[0], src[3] - src[1]) + Math.hypot(tx - src[2], ty - src[3]) : Math.hypot(tx - src[0], ty - src[1]);
     transit(r, dist);
     if (src[4]) { r.curve = 1; r.cx = src[2]; r.cy = src[3]; }
     return true;
+  }
+
+  /**
+   * (0.4.03) The Unpaid Intern p on tile i (x, y) has just taken p.h off the belt behind him: notes
+   * where it lay, from his tile's middle, in picked[], so his reach starts there. The rules leave
+   * his tie-break `r` on the row he did not take from, so the row he took from is 1 - r; the spot
+   * is that row's front-most item of that code as the belt was last seen (the belt's snapshot is
+   * still last tick's: interns are looked at first), a step on. Unseen, the middle of that row.
+   */
+  function notePick(s, p, i, x, y, tick) {
+    const c = i * 3;
+    picked[c] = 0;
+    const j = nb(s, x, y, ((p.d & 3) + 2) & 3), q = j >= 0 ? s.back[j] : 0;
+    if (!q || q.k !== 'conv') return;
+    const row = 1 - (p.r | 0), b = j * SNAP, o = b + 1 + row * ROWSNAP;
+    let pos = SUB / 2;
+    if (snap[b] && tick - (snap[b] - 1) <= 6) {
+      for (let k = 0; k < snap[o]; k++) if (snap[o + 1 + 2 * k] === p.h) { pos = Math.min(END, snap[o + 2 + 2 * k] + STEP); break; }
+    }
+    rowPoint(j % s.w, (j / s.w) | 0, q.d, backShape(s, j), row, pos, pt);
+    picked[c] = p.h; picked[c + 1] = pt[0] - (x * T + HALF); picked[c + 2] = pt[1] - (y * T + HALF);
   }
 
   /**
@@ -831,24 +937,31 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     const back = s.back, W = s.w, n = back.length;
     if (snap.length !== n * SNAP) {
       snap = new Int32Array(n * SNAP); hands = new Int32Array(n * 3); marks = new Int32Array(n); shown = new Float64Array(n * 3);
+      picked = new Float64Array(n * 3);
       glides.clear();
     }
     const tick = s.tick;
     const on = F.zoom >= GLIDE_ZOOM;
     nGave = 0;
     const { x0, y0, x1, y1 } = vis;
-    // Interns first, so a belt can tell an item from a hand from one from the side.
+    // Interns first, so a belt can tell an item from a hand from one from the side, and so where
+    // an intern took his item from is read from the belts as they were last tick.
     for (let y = y0; y < y1; y++) {
       for (let x = x0, i = y * W + x0; x < x1; x++, i++) {
         const p = back[i];
         if (!p || p.k !== 'intern') continue;
         const b = i * 3, dt = tick - (hands[b] - 1);
         const held = hands[b + 1], was = hands[b + 2];
-        if (on && hands[b] && dt >= 1 && dt <= 6 && held && (!p.h || p.h !== held || p.t > was)) {
+        const seen = on && hands[b] && dt >= 1 && dt <= 6;
+        if (seen && held && (!p.h || p.h !== held || p.t > was)) {
           const j = nb(s, x, y, p.d);
           const hx = x * T + HALF + HAND[p.d][0], hy = y * T + HALF + HAND[p.d][1];
-          if (sink(s, j)) startGlide(1, j, held, 0, hx, hy, (j % W) * T + HALF, ((j / W) | 0) * T + HALF + 4, tick);
+          if (sink(s, j)) startGlide(1, j, held, 0, hx, hy, (j % W) * T + HALF, ((j / W) | 0) * T + HALF + 4, tick, 0, 1);
           else if (nGave < gave.length) gave[nGave++] = i;
+        }
+        // (0.4.03) He has just taken something: from which row, and where it lay.
+        if (p.h && (p.h !== held || p.t > was)) {
+          if (seen) notePick(s, p, i, x, y, tick); else picked[b] = 0;
         }
         hands[b] = tick + 1; hands[b + 1] = p.h | 0; hands[b + 2] = p.t | 0;
       }
@@ -857,57 +970,71 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       for (let x = x0, i = y * W + x0; x < x1; x++, i++) {
         const p = back[i];
         if (!p || p.k !== 'conv') continue;
-        const it = p.it, b = i * SNAP, dt = tick - (snap[b] - 1);
-        if (on && snap[b] && dt >= 1 && dt <= 6 && it.length <= 2 * MAXI) {
-          const left = matchLane(snap, b + 2, snap[b + 1], it, dt, STEP, fresh);
-          const cx = x * T + HALF, cy = y * T + HALF, d = p.d;
-          for (let k = 0; k < it.length >> 1; k++) {
-            if (!fresh[k]) continue;
-            const code = it[2 * k], pos = it[2 * k + 1];
-            // From an intern's hand: one who stands facing this tile and just let go.
-            let from = -1;
-            for (let g = 0; g < nGave; g++) {
-              const q = back[gave[g]];
-              if (q && nb(s, gave[g] % W, (gave[g] / W) | 0, q.d) === i) { from = gave[g]; break; }
+        const b = i * SNAP, dt = tick - (snap[b] - 1);
+        if (on && snap[b] && dt >= 1 && dt <= 6) {
+          const cx = x * T + HALF, cy = y * T + HALF, d = p.d, sh = backShape(s, i);
+          // Each row on its own (0.4.03): an item never changes row on a tile, so a row is
+          // compared only with itself.
+          for (let row = 0; row < 2; row++) {
+            const it = row ? p.it2 : p.it, o = b + 1 + row * ROWSNAP;
+            if (!it || it.length > 2 * MAXI) continue;
+            const left = matchLane(snap, o + 1, snap[o], it, dt, STEP, fresh);
+            for (let k = 0; k < it.length >> 1; k++) {
+              if (!fresh[k]) continue;
+              const code = it[2 * k], pos = it[2 * k + 1];
+              rowPoint(x, y, d, sh, row, pos, pt);
+              const tx = pt[0], ty = pt[1];
+              // From an intern's hand: one who stands facing this tile and just let go (each
+              // intern puts down one item, so he is crossed off once matched).
+              let from = -1;
+              for (let g = 0; g < nGave; g++) {
+                const q = gave[g] >= 0 ? back[gave[g]] : null;
+                if (q && nb(s, gave[g] % W, (gave[g] / W) | 0, q.d) === i) { from = gave[g]; gave[g] = -1; break; }
+              }
+              if (from >= 0) {
+                const q = back[from];
+                startGlide(0, i, code, pos, (from % W) * T + HALF + HAND[q.d][0], ((from / W) | 0) * T + HALF + HAND[q.d][1], 0, 0, tick, row, 1);
+                continue;
+              }
+              // Come on at the start: out of the part behind (a Splitter, a Returns Drop, a
+              // machine), or on a corner the part at its feeding side, from where it was last
+              // seen; off another belt it moved on as usual.
+              if (pos <= STEP * dt + 1) {
+                const from2 = sh === 0 ? (d + 2) & 3 : sh === 1 ? (d + 1) & 3 : (d + 3) & 3;
+                glideOut(s, i, code, pos, nb(s, x, y, from2), tx, ty, tick, row);
+                continue;
+              }
+              // Too far along to have come on at the start: from the side its row is on (whatever
+              // feeds a belt from the side loads the row nearest it).
+              const side = row ? (d + 1) & 3 : (d + 3) & 3;
+              if (!sendsInto(s, nb(s, x, y, side), (side + 2) & 3)) continue;
+              if (glideOut(s, i, code, pos, nb(s, x, y, side), tx, ty, tick, row)) continue;
+              startGlide(0, i, code, pos, cx + AHEAD_X[side] * HALF, cy + AHEAD_Y[side] * HALF - 1, 0, 0, tick, row);
             }
-            if (from >= 0) {
-              const q = back[from];
-              startGlide(0, i, code, pos, (from % W) * T + HALF + HAND[q.d][0], ((from / W) | 0) * T + HALF + HAND[q.d][1], 0, 0, tick);
-              continue;
-            }
-            // Come on from behind: out of the part behind (a Splitter, a Returns Drop, a machine),
-            // from where it was last seen; off another belt it moved on as usual.
-            if (pos <= STEP * dt + 1) {
-              const f = pos / SUB - 0.5;
-              glideOut(s, i, code, pos, nb(s, x, y, (d + 2) & 3), cx + AHEAD_X[d] * f * T, cy + AHEAD_Y[d] * f * T - 1, tick);
-              continue;
-            }
-            // Too far along to have come on from behind: from a side that feeds it.
-            const l = (d + 3) & 3, r = (d + 1) & 3;
-            const fl = sendsInto(s, nb(s, x, y, l), r), fr = sendsInto(s, nb(s, x, y, r), l);
-            if (!fl && !fr) continue;
-            const side = fl && fr ? ((pos + code) & 1 ? l : r) : fl ? l : r;
-            if (glideOut(s, i, code, pos, nb(s, x, y, side), cx, cy - 1, tick)) continue;
-            startGlide(0, i, code, pos, cx + AHEAD_X[side] * HALF, cy + AHEAD_Y[side] * HALF - 1, 0, 0, tick);
-          }
-          // The front item went on into a Dumbwaiter or a Bin (it drops in), a machine or a Rebrander
-          // (it goes in at the side it came), or a Splitter (it slides on into the Splitter's hand).
-          const j = nb(s, x, y, d);
-          if (left > 0 && j >= 0) {
-            const ex = cx + AHEAD_X[d] * (END / SUB - 0.5) * T, ey = cy + AHEAD_Y[d] * (END / SUB - 0.5) * T - 1;
-            const jx = (j % W) * T + HALF, jy = ((j / W) | 0) * T + HALF;
-            if (sink(s, j)) startGlide(1, j, snap[b + 2], 0, ex, ey, jx, jy + 4, tick);
-            else if (maker(s, j)) startGlide(1, j, snap[b + 2], 0, ex, ey, jx - AHEAD_X[d] * 8, jy - AHEAD_Y[d] * 8, tick);
-            else if (back[j] && back[j].k === 'split' && back[j].d === d) {
-              const hx = jx - AHEAD_X[d] * HOLD_AT, hy = jy - AHEAD_Y[d] * HOLD_AT - 1;
-              transit(startGlide(2, j, snap[b + 2], 0, ex, ey, hx, hy, tick), Math.hypot(hx - ex, hy - ey));
+            // The front item went on into a Dumbwaiter or a Bin (it drops in), a machine or a
+            // Rebrander (it goes in at the side it came), or a Splitter (it slides on into the
+            // Splitter's hand), from the end of its own row.
+            const j = nb(s, x, y, d);
+            if (left > 0 && j >= 0) {
+              rowPoint(x, y, d, sh, row, END, pt);
+              const ex = pt[0], ey = pt[1], code0 = snap[o + 1];
+              const jx = (j % W) * T + HALF, jy = ((j / W) | 0) * T + HALF;
+              if (sink(s, j)) startGlide(1, j, code0, 0, ex, ey, jx, jy + 4, tick);
+              else if (maker(s, j)) startGlide(1, j, code0, 0, ex, ey, jx - AHEAD_X[d] * 8, jy - AHEAD_Y[d] * 8, tick);
+              else if (back[j] && back[j].k === 'split' && back[j].d === d) {
+                const hx = jx - AHEAD_X[d] * HOLD_AT, hy = jy - AHEAD_Y[d] * HOLD_AT - 1;
+                transit(startGlide(2, j, code0, 0, ex, ey, hx, hy, tick), Math.hypot(hx - ex, hy - ey));
+              }
             }
           }
         }
         snap[b] = tick + 1;
-        const m = Math.min(MAXI, it.length >> 1);
-        snap[b + 1] = m;
-        for (let k = 0; k < 2 * m; k++) snap[b + 2 + k] = it[k];
+        for (let row = 0; row < 2; row++) {
+          const it = row ? p.it2 : p.it, o = b + 1 + row * ROWSNAP;
+          const m = it ? Math.min(MAXI, it.length >> 1) : 0;
+          snap[o] = m;
+          for (let k = 0; k < 2 * m; k++) snap[o + 1 + k] = it[k];
+        }
       }
     }
     if (!on) return;
@@ -935,7 +1062,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       if (!r.on || r.kind !== 1) continue;
       const f = progress(r, t), e = ease(f);
       ctx.globalAlpha = 1 - f * 0.7;
-      itemSmall(ctx, r.code, r.x0 + (r.x1 - r.x0) * e, r.y0 + (r.y1 - r.y0) * e, 1 - 0.65 * f);
+      itemSmall(ctx, r.code, r.x0 + (r.x1 - r.x0) * e, r.y0 + (r.y1 - r.y0) * e, r.sc * (1 - 0.65 * f));
     }
     ctx.globalAlpha = 1;
   }
@@ -989,14 +1116,22 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     glides.expire(t);
     gliding = 0;
     for (const r of glides.pool) if (r.on) { gliding = 1; break; }
-    // 2. Items on belts and on the Overpass's lower lane.
+    // 2. Items on belts and on the Overpass's lower lane, both rows (0.4.03); dots when zoomed out.
     const alpha = F.alpha;
+    dots = F.zoom > 0 && F.zoom < DOT_ZOOM ? DOTS : 0;
     for (let y = y0; y < y1; y++) {
       for (let x = x0, i = y * W + x0; x < x1; x++, i++) {
         const p = back[i];
         if (!p) continue;
-        if (p.k === 'conv') laneItems(ctx, s, p.it, x, y, p.d, backShape(s, i), alpha, i, t);
-        else if (p.k === 'over') laneItems(ctx, s, p.a, x, y, overpassDirs(s, i)[0], 0, alpha);
+        if (p.k === 'conv') {
+          const sh = backShape(s, i);
+          laneItems(ctx, s, p.it, 0, x, y, p.d, sh, alpha, i, t);
+          laneItems(ctx, s, p.it2, 1, x, y, p.d, sh, alpha, i, t);
+        } else if (p.k === 'over') {
+          const da = overpassDirs(s, i)[0];
+          laneItems(ctx, s, p.a, 0, x, y, da, 0, alpha);
+          laneItems(ctx, s, p.a2, 1, x, y, da, 0, alpha);
+        }
       }
     }
     // 3. What stands up, row by row.
@@ -1014,14 +1149,16 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
               let hx = cx - AHEAD_X[p.d] * HOLD_AT, hy = cy - AHEAD_Y[p.d] * HOLD_AT - 1;
               const r = gliding ? glides.held(i, p.h) : null;
               if (r) { glidePoint(r, progress(r, t), r.x1, r.y1, pt); hx = pt[0]; hy = pt[1]; }
-              item(ctx, p.h, hx, hy);
+              // (At a belt's item size: it slides in off a belt and out onto one.)
+              itemSmall(ctx, p.h, hx, hy, BELT_K);
               if (shown.length > i * 3) { shown[i * 3] = p.h; shown[i * 3 + 1] = hx; shown[i * 3 + 2] = hy; }
             } else if (shown.length > i * 3) shown[i * 3] = 0;
             break;
           case 'over': {
             const db = overpassDirs(s, i)[1];
             stamp(ctx, part(BRIDGE, db, step), cx, cy);
-            laneItems(ctx, s, p.b, x, y, db, 0, alpha);
+            laneItems(ctx, s, p.b, 0, x, y, db, 0, alpha);
+            laneItems(ctx, s, p.b2, 1, x, y, db, 0, alpha);
             break;
           }
           case 'drop': {
@@ -1047,7 +1184,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       }
     }
     // Items still crossing the part they came out of, over the parts.
-    for (let k = 0; k < nLate; k++) item(ctx, lateCode[k], lateXY[2 * k], lateXY[2 * k + 1]);
+    for (let k = 0; k < nLate; k++) itemSmall(ctx, lateCode[k], lateXY[3 * k], lateXY[3 * k + 1], lateXY[3 * k + 2]);
     nLate = 0;
     if (gliding) drawSinks(ctx, t);
     if (withFloats && floats.length) drawFloats(ctx, s, now);
@@ -1113,11 +1250,13 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     }
     stamp(ctx, part(INTERN, d, 1), cx, cy);
     const f = p.t > 0 ? Math.max(0, Math.min(1, (HOLD - p.t + F.alpha) / HOLD)) : 1;
-    const pose = internPose(d, f);
+    // (0.4.03) Pulled off the row it lay on, when that was seen (notePick).
+    const c = i * 3, seen = picked.length > c && picked[c] === p.h;
+    const pose = seen ? internPose(d, f, picked[c + 1], picked[c + 2]) : internPose(d, f);
     // Held out and nobody taking it: he jiggles it at them.
     const jig = p.t > 0 ? 0 : Math.sin(now / 70) * 1.3;
     internArms(ctx, cx, cy, pose.hx, pose.hy + jig);
-    item(ctx, p.h, cx + pose.ix, cy + pose.iy + jig);
+    itemSmall(ctx, p.h, cx + pose.ix, cy + pose.iy + jig, pose.k);
   }
 
   /** An item sprite drawn smaller, centred on (x, y). */

@@ -81,6 +81,22 @@ export function drawBeltTile(ctx, x, y, d, shape, type, phase, sprites, base) {
   ctx.setTransform(k, 0, 0, k, base.ox, base.oy);
 }
 
+/**
+ * (0.4.03) The seam down the middle of a belt between its two rows: a thin dark groove with a
+ * faint light edge, over the chevrons (it splits each at its tip), so the two rows read at a
+ * glance without shouting. Left out when zoomed out (bold), where it would only muddy the chevrons.
+ * `path(offset)` traces it that far to the side of the middle.
+ */
+function seam(ctx, path) {
+  ctx.save();
+  ctx.lineCap = 'butt';
+  path(1.2);
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1; ctx.stroke();
+  path(0);
+  ctx.strokeStyle = 'rgba(20,22,25,0.8)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+}
+
 function straightBelt(ctx, phase, backOpen, frontOpen, bold) {
   ctx.fillStyle = C.belt;
   ctx.fillRect(-HALF, -13, T, 26);
@@ -103,6 +119,7 @@ function straightBelt(ctx, phase, backOpen, frontOpen, bold) {
   ctx.lineJoin = 'miter';
   ctx.stroke();
   ctx.restore();
+  if (!bold) seam(ctx, (dy) => { ctx.beginPath(); ctx.moveTo(-HALF, dy); ctx.lineTo(HALF, dy); });
   // Side rails with bolts.
   ctx.fillStyle = C.steel;
   ctx.fillRect(-HALF, -18, T, 5);
@@ -165,6 +182,7 @@ function cornerBelt(ctx, phase, bold) {
   ctx.lineWidth = bold ? 5 : 3.5;
   ctx.stroke();
   ctx.restore();
+  if (!bold) seam(ctx, (dr) => { ctx.beginPath(); ctx.arc(cx, cy, 20 + dr, A0, A1); });
   ctx.beginPath();
   ctx.arc(cx, cy, 38, A0, A1);
   ctx.strokeStyle = INK;
