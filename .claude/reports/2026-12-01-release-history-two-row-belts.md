@@ -74,6 +74,17 @@ Date: 2026-12-01. Two requests in one session: a release history in the README w
 - Try the 0.4.02 relay on two real devices on the same network, still open from the last release.
 - Run `node tools/layout.mjs` to check the longer Belt card on a phone.
 
+## Addendum, same day: items keep their row (after the first push of 0.4.03)
+
+The owner corrected one rule: an item must stay on its side even when the other row has room, so a player can run Bottled Spite down one side and Rage Cola down the other. The version stays 0.4.03 on his instruction, and the `v0.4.03` tag stays on the first push.
+
+- The rule "from directly behind, the item goes on the row with more room" is gone.
+- A Splitter and an Unpaid Intern put each item back on the row it came from, and wait if that row is full.
+- A machine, Rebrander or Returns Drop pointing straight into a belt loads the left row only. Loading from beside a belt is unchanged (the near row).
+- A new end-to-end test runs Spite on one side and Cola on the other round a corner, through a Splitter, across an Overpass and past an Intern for 150 seconds of game time: no row ever held both.
+- `node --test`: 758 tests, 758 pass, 0 fail. Balance figures are unchanged. The handbook, build bar text, contract, plan and the 0.4.03 changelog entry are updated.
+- Commits `a93006e` and `ddf24d1`, not pushed. When pushed, the published site changes behaviour under the same version number.
+
 ## Who did what
 
 Conductor: Claude Fable 5.2 (scope, the row rules, briefs, checking, this report, the `CLAUDE.md` rule). Workers: scout on Haiku (fact finding); three workers on Opus 5.5 (changelog and README; belt rules and extra tests; drawing, text and demo); reviewer on Opus (the rule change). No `fable-specialist` run.
