@@ -51,7 +51,13 @@ Building the first playable version. `PLAN.md` has the plan, the decisions made 
   - Before the first commit of a piece of work, check that the pushed version has its tag. Read `RELEASE` with `git show origin/main:src/version.js`. If `git tag -l v0.3.NN` prints nothing, tag the pushed commit: `git tag -a v0.3.NN origin/main -m "Release 0.3.NN"`. The tag name is `v` plus the version text the menu shows.
   - Never move or delete a tag. A push with no game code keeps the existing tag where it is.
   - Tags reach GitHub only when the owner pushes them (`git push --follow-tags` sends them along with `main`).
-- After changing `RELEASE`, a map design or a shopper, run `node tools/readme.mjs`, which puts the version, the store designs and the shoppers into `README.md` (a test fails if it is out of date); add `--shots` to retake the pictures in `docs/img/` when a map design or a shopper's drawing is added or changed.
+- Every release is written up for the players in `CHANGELOG.md`, and the "Release history" list in `README.md` is made from it. Keep both going for every future release.
+  - In the same commit that raises `RELEASE`, add the release to `CHANGELOG.md` at the top of its version's section: a heading `### 0.4.03 - 2 December 2026`, then one sentence in bold naming only the one or two key features (this sentence becomes the README line), then a few short bullets. Then run `node tools/readme.mjs`. A test fails while the current version has no entry.
+  - Later commits in the same release update that one entry, they do not add another. When the work is finished, check that the entry still matches what the release contains and that its date is the day of the last change.
+  - Write for a player, not a developer: plain and factual, no jokes, the game's on-screen names for things, no file or code names, what changed and not how. Keep it simplified: usually 2 to 5 bullets, small fixes grouped into one. Leave out what a player would never notice (tests, tools, documentation).
+  - When `VERSION` changes, start a new section at the top (`## Version 0.5`) with one sentence saying what the version is about; the README shows that section open and folds the older ones away.
+  - Commits that change no game code add nothing to the changelog.
+- After changing `RELEASE`, `CHANGELOG.md`, a map design or a shopper, run `node tools/readme.mjs`, which puts the version, the release list, the store designs and the shoppers into `README.md` (a test fails if it is out of date); add `--shots` to retake the pictures in `docs/img/` when a map design or a shopper's drawing is added or changed.
 - The in-game Employee Handbook (`src/ui/handbook.js`) and the README lists both take their numbers from `src/content/facts.js`, which reads the rules. A new shopper, building or upgradeable number must show up there.
 - Never push or pull unless the owner asks for that specific push. The owner manages push and pull himself.
 
