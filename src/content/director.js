@@ -296,21 +296,26 @@ function canEverTake(state, j, code) {
 }
 
 /**
- * A belt jammed solid (0.4): full, its front item at the end, and what it runs into (a wall, the
- * edge, bare floor, or a part) will never take that item. Returns the belt's owner, or -1 if no
- * belt is jammed. Exported for the tests.
+ * A belt jammed solid (0.4): one of its rows (0.4.03: a belt has two) full, its front item at the
+ * end, and what it runs into (a wall, the edge, bare floor, or a part) will never take that item.
+ * Returns the belt's owner, or -1 if no belt is jammed. Exported for the tests.
  */
 export function jammedBelt(state) {
   const back = state.back;
   if (!back) return -1;
   for (let i = 0; i < back.length; i++) {
     const p = back[i];
-    if (!p || p.k !== 'conv' || p.it.length < 6 || p.it[1] < BACK.end) continue;
-    const j = ahead(state, i, p.d);
-    if (j >= 0 && state.tiles[j] !== '#' && canEverTake(state, j, p.it[0])) continue;
-    return p.o;
+    if (!p || p.k !== 'conv') continue;
+    if (rowJammed(state, i, p, p.it) || rowJammed(state, i, p, p.it2)) return p.o;
   }
   return -1;
+}
+
+/** Whether one row `it` of the belt p on tile i is full, its front item at the end, and stuck there for good. */
+function rowJammed(state, i, p, it) {
+  if (!it || it.length < 6 || it[1] < BACK.end) return false;
+  const j = ahead(state, i, p.d);
+  return !(j >= 0 && state.tiles[j] !== '#' && canEverTake(state, j, it[0]));
 }
 
 /** The LINES.bossIn and LINES.bossOutBy bank for each boss tier (4 and above are all the last). */

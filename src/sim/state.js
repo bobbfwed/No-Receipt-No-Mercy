@@ -349,7 +349,10 @@ function blankBack(plan, design) {
  * The version of the game state's shape and rules. 5 since 0.4, which moved the factory to The Back;
  * 6 since 0.4.01 (Returns Drops lost their facing, Duct Tape went, players click through the deal).
  * Older saves are not loaded (the owner's decision): a save of any other version is not offered
- * for resuming (readSave in src/ui/save.js), so there is nothing to bring up to date.
+ * for resuming (readSave in src/ui/save.js), so there is nothing to bring up to date. Still 6 since
+ * 0.4.03, which gave belts and Overpasses a second row of items: a state without them is brought up
+ * to date as it comes in (fillBack in back.js, called by the sessions and by the belt engine), so a
+ * game saved by 0.4.01 or 0.4.02 carries on, its belts starting with an empty second row.
  */
 export const STATE_VERSION = 6;
 

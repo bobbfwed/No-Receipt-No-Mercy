@@ -2,13 +2,24 @@
 // its parts. docs/architecture.md, "The Back", is the contract this file keeps.
 //
 // The parts live in state.back (one entry per tile, like state.grid). Their shapes:
-//   belt          { k: 'conv', o, d, it: [code, pos, code, pos, ...] }  front item first
+//   belt          { k: 'conv', o, d, it: [code, pos, code, pos, ...], it2: [...], r }  two rows
+//                                              (0.4.03), front item first: it the left row, it2 the
+//                                              right, as seen travelling along d; r: the row that
+//                                              goes first the next time both offer an item to the
+//                                              same place, the one that did not hand over last (0
+//                                              left, 1 right; absent reads 0)
 //   Splitter      { k: 'split', o, d, h, r }   h: the item it holds (0 when empty); r: which way took
 //                                              the last one (0 front, 1 left, 2 right)
-//   Overpass      { k: 'over', o, a: [...], b: [...] }  two lanes like a belt's `it`: a east-west,
-//                                              b north-south; which way each runs is read from the
-//                                              layout (see overpassDirs), never stored
-//   Unpaid Intern { k: 'intern', o, d, h, t }  h: the item in his hand; t: ticks before he hands it on
+//   Overpass      { k: 'over', o, a, a2, b, b2, r }  two lanes that do not mix, each with two rows
+//                                              like a belt's: a (left row) and a2 (right row) east-
+//                                              west, b and b2 north-south, left and right as seen
+//                                              along the way that lane runs; which way each runs is
+//                                              read from the layout (see overpassDirs), never
+//                                              stored; r: bit 0 is lane a's next row to go first,
+//                                              bit 1 lane b's (as a belt's r)
+//   Unpaid Intern { k: 'intern', o, d, h, t, r }  h: the item in his hand; t: ticks before he hands
+//                                              it on; r: the row he takes from when the best item of
+//                                              each row is level, the one he did not take from last
 //   Returns Drop  { k: 'drop', t, lv, r }      t: ticks to the next junk; lv: its cash level (the dropUp
 //                                              command); r: the way (0-3, as DIRS) that took the last
 //                                              junk; owned by nobody. No facing since 0.4.01: it
@@ -129,9 +140,9 @@ export function addTrainingDrops(state, list) {
 export function newPart(k, o, d = 0) {
   const p = { k, o };
   if (BUILD[k].rot) p.d = d & 3;
-  if (k === 'conv') p.it = [];
+  if (k === 'conv') { p.it = []; p.it2 = []; }
   else if (k === 'split') { p.h = 0; p.r = 2; } // (r 2: the first item goes to the front)
-  else if (k === 'over') { p.a = []; p.b = []; }
+  else if (k === 'over') { p.a = []; p.a2 = []; p.b = []; p.b2 = []; }
   else if (k === 'intern') { p.h = 0; p.t = 0; }
   else if (k === 'rebrand') { p.q = []; p.t = 0; p.out = 0; }
   else if (BUILD[k].supply) { p.n = 0; p.t = 0; p.out = 0; }
@@ -141,14 +152,49 @@ export function newPart(k, o, d = 0) {
 /**
  * What a part laid over a plain belt keeps of the items riding it (0.4.01: the `line` command's
  * crossings, and a part placed on a belt): an Overpass keeps them all, on the lane that runs the
- * belt's way, at their positions; a Splitter the front one, in its hand; anything else none.
+ * belt's way, each row on its own row (it on a or b, it2 on a2 or b2), at their positions; a
+ * Splitter the item furthest along of both rows (level: the left row's), in its hand; anything
+ * else none.
  */
 export function takeOverBelt(belt, p) {
-  const it = belt.it || [];
+  const it = belt.it || [], it2 = belt.it2 || [];
   if (p.k === 'over') {
-    const lane = belt.d & 1 ? p.b : p.a;
+    const v = belt.d & 1;
+    const lane = v ? p.b : p.a, lane2 = v ? p.b2 : p.a2;
     for (const x of it) lane.push(x);
-  } else if (p.k === 'split' && it.length) p.h = it[0];
+    for (const x of it2) lane2.push(x);
+  } else if (p.k === 'split') {
+    if (it.length && !(it2.length && it2[1] > it[1])) p.h = it[0];
+    else if (it2.length) p.h = it2[0];
+  }
+}
+
+/**
+ * Brings The Back of a state made before 0.4.03 up to date: a belt without its right row (`it2`)
+ * gets an empty one, and an Overpass without its right rows (`a2`, `b2`) empty ones (any missing
+ * left row too). Called wherever a state comes in from outside (a saved game resumed, a copy from
+ * the host: session.js) and whenever the lane order is worked out again (build), so the per-tick
+ * code never has to check. Changes nothing a game plays by: the rows added are empty.
+ * @returns {boolean} whether anything was added
+ */
+export function fillBack(state) {
+  const back = state && state.back;
+  if (!Array.isArray(back)) return false;
+  let added = false;
+  for (let i = 0; i < back.length; i++) {
+    const p = back[i];
+    if (!p) continue;
+    if (p.k === 'conv') {
+      if (!Array.isArray(p.it)) { p.it = []; added = true; }
+      if (!Array.isArray(p.it2)) { p.it2 = []; added = true; }
+    } else if (p.k === 'over') {
+      if (!Array.isArray(p.a)) { p.a = []; added = true; }
+      if (!Array.isArray(p.a2)) { p.a2 = []; added = true; }
+      if (!Array.isArray(p.b)) { p.b = []; added = true; }
+      if (!Array.isArray(p.b2)) { p.b2 = []; added = true; }
+    }
+  }
+  return added;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -320,6 +366,9 @@ function fromBehind(c, i, p, dir) {
  * moved that tick. Everything depends on the layout alone, never on the order things were built in.
  */
 function build(state) {
+  // (A state from before 0.4.03 may have belts with one row: they get an empty second one here,
+  // once per layout, so the step never has to check.)
+  fillBack(state);
   const back = state.back, W = state.w, H = state.h, N = back.length;
   const od = overpassLanes(back, W, H);
   const shape = beltShapes(back, W, H, od);
@@ -413,11 +462,11 @@ function build(state) {
     kinds: Uint8Array.from(kinds), tiles: Int32Array.from(tiles), dirs: Int8Array.from(dirs),
     nodeAt, to, from, od, shape, order: Int32Array.from(order),
     // Scratch for one stepBack (see give): the pass number, the pass each lane was last stepped in,
-    // and the positions (-1 for none) of up to two items handed into a lane before its turn in this
-    // pass (only at the break of a ring), which must not move again in the same tick (for a
-    // Splitter, freshA 0 means what it holds came this tick); and the allowance for the one hand-over
-    // across a ring's break being made right now (see leanFor).
-    pass: 0, stamp: new Int32Array(M), freshA: new Int32Array(M).fill(-1), freshB: new Int32Array(M).fill(-1),
+    // and the positions (-1 for none) of up to two items handed into each row of a lane before its
+    // turn in this pass (only at the break of a ring), which must not move again in the same tick,
+    // at m * 2 + row (for a Splitter, freshA[m * 2] 0 means what it holds came this tick); and the
+    // allowance for the one hand-over across a ring's break being made right now (see leanFor).
+    pass: 0, stamp: new Int32Array(M), freshA: new Int32Array(M * 2).fill(-1), freshB: new Int32Array(M * 2).fill(-1),
     lean: 0, leanAt: -1, running: false, ev: null,
   };
 }
@@ -442,14 +491,39 @@ export function overpassDirs(state, i) {
   return [c.od[i * 2], c.od[i * 2 + 1]];
 }
 
-/** The lane array of a lane node on tile t. */
-const laneOf = (back, kind, t) => (kind === CONV ? back[t].it : kind === OVA ? back[t].a : back[t].b);
+/** One row (0 left, 1 right) of a lane node's part p: a belt's it / it2, an Overpass's a / a2 or b / b2. */
+const laneOf = (p, kind, row) => (kind === CONV ? (row ? p.it2 : p.it) : kind === OVA ? (row ? p.a2 : p.a) : row ? p.b2 : p.b);
 
 // ---------------------------------------------------------------------------------------------
 // Handing over
 
 /** True if an item may come onto lane `it` from behind at position `over`. */
 const roomBehind = (it, over) => it.length === 0 || it[it.length - 1] - over >= GAP;
+
+/**
+ * Of two rows, the one with more room behind for an item coming on at 0: an empty row first (the
+ * left if both are), otherwise the row whose last item is further along; level, the left row.
+ * @returns {number} 0 left (`a`), 1 right (`b`)
+ */
+const roomier = (a, b) => (!a.length ? 0 : !b.length ? 1 : b[b.length - 1] > a[a.length - 1] ? 1 : 0);
+
+/**
+ * Where an item arriving on the belt p (tile i) travelling in direction dir lands (0.4.03). `row`
+ * is the giver's row when the giver is a belt or Overpass row (0 left, 1 right), -1 for any other
+ * part. A belt row coming on as if from behind (straight on, or round a corner from its feeding
+ * side) keeps its row; any other part directly behind the belt uses the roomier row; anything
+ * arriving across the belt (a merge, or a part beside it) uses the row on its own side, at the
+ * middle, or at 0 on a corner's feeding side.
+ * @returns {number} -1 head-on (never); otherwise the row (bit 0), plus 2 when it lands at the middle
+ */
+function landing(c, i, p, dir, row) {
+  if (dir === p.d) return row >= 0 ? row : roomier(p.it, p.it2);
+  if (dir === ((p.d + 2) & 3)) return -1;
+  // (Travelling to the belt's right, it comes from its left side: the left row is the near one.)
+  const near = dir === ((p.d + 1) & 3) ? 0 : 1;
+  if (fromBehind(c, i, p, dir)) return row >= 0 ? row : near;
+  return near | 2;
+}
 
 /** True if no item on lane `it` is within GAP of position `at`. */
 function roomAt(it, at) {
@@ -460,11 +534,14 @@ function roomAt(it, at) {
 /**
  * Would tile i take item `code`, arriving travelling in direction `dir`, right now? `over` is how
  * far past the tile's edge the item already is (a belt handing straight on passes its overshoot; 0
- * for everything else). No side effects.
- *   belt: from behind (or, on a corner, from the side that feeds it: see beltShapes), if the last
- *         item is at least GAP ahead of where it would land; from a side otherwise, at the middle
- *         (MID), if no item is within GAP of it; never head-on
- *   Overpass: on the lane running the way it travels, from behind, as a belt
+ * for everything else). `row` is the giver's row when the giver is a belt or Overpass row (0 left,
+ * 1 right), and -1 (or left out) for any other part. No side effects.
+ *   belt: two rows (0.4.03); which one the item lands on is landing's rule. From behind (or, on a
+ *         corner, from the side that feeds it: see beltShapes), if that row's last item is at least
+ *         GAP ahead of where it would land; from a side otherwise, on the near row at the middle
+ *         (MID), if no item of that row is within GAP of it; never head-on
+ *   Overpass: on the lane running the way it travels, from behind, as a belt: a belt row keeps its
+ *         row, any other part uses the roomier row
  *   Splitter: from behind, when its hand is empty
  *   Clearance Bin: anything, from any side
  *   machine: junk, from any side but its front, while fewer than 2 are waiting
@@ -472,7 +549,7 @@ function roomAt(it, at) {
  *         are waiting
  *   Dumbwaiter: a supply its building takes now (takesSupply), from any side
  */
-export function wants(state, i, code, dir, over = 0) {
+export function wants(state, i, code, dir, over = 0, row = -1) {
   const p = state.back && state.back[i];
   if (!p) return false;
   if (p.k !== 'conv' && p.k !== 'over') {
@@ -492,19 +569,16 @@ export function wants(state, i, code, dir, over = 0) {
   const c = cacheOf(state);
   // (The allowance at a ring's break, while that one hand-over is being made: see leanFor.)
   const lean = c.leanAt === i ? c.lean : 0;
-  switch (p.k) {
-    case 'conv':
-      if (fromBehind(c, i, p, dir)) return roomBehind(p.it, over - lean);
-      if (dir === ((p.d + 2) & 3)) return false;
-      return roomAt(p.it, MID);
-    case 'over': {
-      const axis = dir & 1;
-      if (c.od[i * 2 + axis] !== dir) return false;
-      return roomBehind(axis ? p.b : p.a, over - lean);
-    }
-    default:
-      return false;
+  if (p.k === 'conv') {
+    const l = landing(c, i, p, dir, row);
+    if (l < 0) return false;
+    const lane = l & 1 ? p.it2 : p.it;
+    return l & 2 ? roomAt(lane, MID) : roomBehind(lane, over - lean);
   }
+  const axis = dir & 1;
+  if (c.od[i * 2 + axis] !== dir) return false;
+  const A = axis ? p.b : p.a, B = axis ? p.b2 : p.a2;
+  return roomBehind((row >= 0 ? row : roomier(A, B)) ? B : A, over - lean);
 }
 
 /** Puts item `code` on lane `it` at position `at`, keeping the lane in order, front first. */
@@ -523,25 +597,36 @@ function takeOff(it, k) {
 }
 
 /**
- * Hands item `code` to tile i, arriving travelling in direction `dir` (see wants; `over` as there).
- * Returns false, changing nothing, if the tile does not want it right now.
+ * Hands item `code` to tile i, arriving travelling in direction `dir` (see wants; `over` and `row`
+ * as there, and on a belt or an Overpass it lands on the same row wants checked). Returns false,
+ * changing nothing, if the tile does not want it right now.
  */
-export function give(state, i, code, dir, over = 0) {
-  if (!wants(state, i, code, dir, over)) return false;
+export function give(state, i, code, dir, over = 0, row = -1) {
+  if (!wants(state, i, code, dir, over, row)) return false;
   const p = state.back[i];
   switch (p.k) {
     case 'conv':
     case 'over': {
-      const lane = p.k === 'conv' ? p.it : dir & 1 ? p.b : p.a;
-      const side = p.k === 'conv' && !fromBehind(cacheOf(state), i, p, dir), pos = side ? MID : over;
-      if (side) insert(lane, code, pos); else lane.push(code, pos);
+      const c = cacheOf(state);
+      let lane, r, pos = over;
+      if (p.k === 'conv') {
+        const l = landing(c, i, p, dir, row);
+        r = l & 1;
+        lane = r ? p.it2 : p.it;
+        if (l & 2) { pos = MID; insert(lane, code, MID); } else lane.push(code, pos);
+      } else {
+        const A = dir & 1 ? p.b : p.a, B = dir & 1 ? p.b2 : p.a2;
+        r = row >= 0 ? row : roomier(A, B);
+        lane = r ? B : A;
+        lane.push(code, pos);
+      }
       // Only at the break of a ring: the lane it joins has not had its turn yet this tick, and the
       // item has already moved; it is marked so that it is not moved twice.
-      const c = CACHE.get(state);
-      if (c && c.running) {
+      if (c.running) {
         const n = c.nodeAt[i * 2 + (p.k === 'over' ? dir & 1 : 0)];
         if (n >= 0 && c.stamp[n] !== c.pass) {
-          if (c.freshA[n] < 0) c.freshA[n] = pos; else c.freshB[n] = pos;
+          const s = n * 2 + r;
+          if (c.freshA[s] < 0) c.freshA[s] = pos; else c.freshB[s] = pos;
         }
       }
       return true;
@@ -553,7 +638,7 @@ export function give(state, i, code, dir, over = 0) {
       const c = CACHE.get(state);
       if (c && c.running) {
         const n = c.nodeAt[i * 2];
-        if (n >= 0 && c.stamp[n] !== c.pass) c.freshA[n] = 0;
+        if (n >= 0 && c.stamp[n] !== c.pass) c.freshA[n * 2] = 0;
       }
       return true;
     }
@@ -590,41 +675,49 @@ export function give(state, i, code, dir, over = 0) {
 // One tick
 
 /**
- * Moves the items of one lane (`it`, front first) one tick along, heading in direction `dir` toward
- * tile `to` (-1 off the map), and hands the front one on when it gets there. Written over a single lane array so a
- * belt can be given a second lane later. Items at positions f1 and f2 (-1 for none) were handed
- * into it earlier this tick, before its turn (only at the break of a ring), and stay put.
+ * Moves the items of one row of a lane (`it`, front first; `row` 0 left, 1 right) one tick along,
+ * heading in direction `dir` toward tile `to` (-1 off the map), and hands the front one on when it
+ * gets there. A belt's two rows are stepped by this one after the other, each on its own. Items at
+ * positions f1 and f2 (-1 for none) were handed into this row earlier this tick, before its turn
+ * (only at the break of a ring), and stay put.
  *   Heading straight into another belt (or round a corner belt fed from this side, or into an
- *   Overpass lane running the same way), the front item
- *   may go as far as SUB + (that lane's last item - GAP), which keeps the gap across the join; past
- *   SUB it is handed over with the overshoot as its new position.
+ *   Overpass lane running the same way), the front item goes onto the same row there, and may go
+ *   as far as SUB + (that row's last item - GAP), which keeps the gap across the join; past SUB it
+ *   is handed over with the overshoot as its new position.
  *   Heading into anything else, it goes as far as END and is offered there every tick.
  *   Every other item stays at least GAP behind the one in front of it.
+ * @returns {boolean} true if the front item was handed into anything but a row it joins as if from
+ *   behind (for the turn the two rows take: see stepBack)
  */
-function stepLane(state, c, it, dir, to, f1, f2) {
-  if (!it.length) return;
+function stepLane(state, c, it, dir, to, f1, f2, row) {
+  if (!it.length) return false;
   const back = state.back;
-  // The lane it joins as if from behind, if any (a belt straight on or round a corner, or an
-  // Overpass lane running the same way).
+  // The row it joins as if from behind, if any (a belt straight on or round a corner, or an
+  // Overpass lane running the same way): always the same row.
   let next = null, nn = -1;
   const q = to >= 0 ? back[to] : 0;
-  if (q && q.k === 'conv' && fromBehind(c, to, q, dir)) { next = q.it; nn = c.nodeAt[to * 2]; }
-  else if (q && q.k === 'over' && c.od[to * 2 + (dir & 1)] === dir) { next = dir & 1 ? q.b : q.a; nn = c.nodeAt[to * 2 + (dir & 1)]; }
+  if (q && q.k === 'conv' && fromBehind(c, to, q, dir)) { next = row ? q.it2 : q.it; nn = c.nodeAt[to * 2]; }
+  else if (q && q.k === 'over' && c.od[to * 2 + (dir & 1)] === dir) {
+    next = dir & 1 ? (row ? q.b2 : q.b) : row ? q.a2 : q.a;
+    nn = c.nodeAt[to * 2 + (dir & 1)];
+  }
+  let taken = false;
   // The front item first, so that when it is handed over the one behind it moves up the same tick:
-  // a line that was held up starts again all together. (Two items are never at one position, so a
-  // position names an item: f1 and f2 are those of items that came on this tick and stay put.)
+  // a line that was held up starts again all together. (Two items are never at one position in a
+  // row, so a position names an item: f1 and f2 are those of items that came on this tick and stay put.)
   if (it[1] !== f1 && it[1] !== f2) {
-    const lean = next ? leanFor(c, next, nn, it[1]) : 0;
+    const lean = next ? leanFor(c, next, nn, it[1], row) : 0;
     advance(it, 1, frontCap(next, lean));
     if (to >= 0 && (next ? it[1] >= SUB : it[1] >= END)) {
       c.lean = lean;
       c.leanAt = to;
-      const gone = give(state, to, it[0], dir, next ? it[1] - SUB : 0);
+      const gone = give(state, to, it[0], dir, next ? it[1] - SUB : 0, row);
       c.lean = 0;
       c.leanAt = -1;
       if (gone) {
+        taken = !next;
         takeOff(it, 0);
-        if (!it.length) return;
+        if (!it.length) return taken;
         // (The new front item is at least GAP behind where the old one was, so it cannot reach the
         // end of the tile this tick: one hand-over a tick at most. The item just handed over has not
         // moved in its new lane yet, so no allowance now.)
@@ -633,6 +726,7 @@ function stepLane(state, c, it, dir, to, f1, f2) {
     }
   }
   for (let k = 3; k < it.length; k += 2) if (it[k] !== f1 && it[k] !== f2) advance(it, k, it[k - 2] - GAP);
+  return taken;
 }
 
 /**
@@ -654,16 +748,26 @@ function frontCap(next, lean) {
  * never a second pair: the allowance is given only while the pair across the join is at least GAP
  * apart, the last item has not just come on and is itself at least GAP behind the item ahead of it.
  * Anywhere but a ring's break the lane handed into has already moved, and there is no allowance.
+ * With two rows (0.4.03) each row of the break is its own pair: `row` is the row joined.
  * @returns {number} STEP or 0
  */
-function leanFor(c, next, nn, front) {
+function leanFor(c, next, nn, front, row) {
   const n = next.length;
   if (!c.running || nn < 0 || c.stamp[nn] === c.pass || !n) return 0;
-  const last = next[n - 1];
-  if (last === c.freshA[nn] || last === c.freshB[nn]) return 0;
+  const last = next[n - 1], s = nn * 2 + row;
+  if (last === c.freshA[s] || last === c.freshB[s]) return 0;
   if (n >= 4 && next[n - 3] - last < GAP) return 0;
   if (SUB - front + last < GAP) return 0;
   return STEP;
+}
+
+/**
+ * The array index (even) of the front-most item on row `it` that tile `front` wants now, arriving
+ * travelling in direction d from something that is not a belt row (an Unpaid Intern's hand), or -1.
+ */
+function firstWanted(state, it, front, d) {
+  for (let k = 0; k < it.length; k += 2) if (wants(state, front, it[k], d)) return k;
+  return -1;
 }
 
 /** Moves the item at position index k (odd) of a lane STEP on, but not past `cap`, never back. */
@@ -695,18 +799,31 @@ export function stepBack(state, ev = null) {
       case CONV:
       case OVA:
       case OVB: {
-        const f1 = c.freshA[m], f2 = c.freshB[m];
-        c.freshA[m] = c.freshB[m] = -1;
+        // Both rows, each on its own (0.4.03). Where both hand into the same single place (anything
+        // but a row they join as if from behind), they take turns: the row that did not hand over
+        // last goes first (r: bit 0 for a belt and an Overpass's lane a, bit 1 for its lane b). Both
+        // may be taken in the same tick if the taker wants both.
         c.stamp[m] = c.pass;
-        stepLane(state, c, laneOf(back, kind, i), d, to[m * 4], f1, f2);
+        const bit = kind === OVB ? 2 : 1, rr = p.r | 0, first = rr & bit ? 1 : 0;
+        let last = -1;
+        for (let n = 0; n < 2; n++) {
+          const row = n ? 1 - first : first, s = m * 2 + row;
+          const f1 = c.freshA[s], f2 = c.freshB[s];
+          c.freshA[s] = c.freshB[s] = -1;
+          if (stepLane(state, c, laneOf(p, kind, row), d, to[m * 4], f1, f2, row)) last = row;
+        }
+        if (last >= 0) {
+          const nr = last ? rr & ~bit : rr | bit;
+          if (nr !== rr) p.r = nr;
+        }
         break;
       }
       case SPLIT: {
         // Offers what it holds to the front, left and right in turn, starting after the way that
         // took the last item and skipping any that do not want it: shared evenly among those open.
         // Not what it was handed earlier this tick, before its turn (a ring's break: see give).
-        const now = c.freshA[m] >= 0;
-        c.freshA[m] = -1;
+        const now = c.freshA[m * 2] >= 0;
+        c.freshA[m * 2] = -1;
         c.stamp[m] = c.pass;
         if (!p.h || now) break;
         for (let n = 1; n <= 3; n++) {
@@ -724,15 +841,20 @@ export function stepBack(state, ev = null) {
           if (p.t <= 0 && front >= 0 && give(state, front, p.h, d, 0)) p.h = 0;
         }
         if (!p.h && front >= 0) {
-          // Takes the front-most item on the belt behind him that the tile in front wants now.
+          // Takes, from either row of the belt behind him (0.4.03), the item furthest along that
+          // the tile in front wants now; the best of each row level, from the row he did not take
+          // from last (r).
           const s = c.from[m], b = s >= 0 ? back[s] : null;
           if (b && b.k === 'conv') {
-            for (let k = 0; k < b.it.length; k += 2) {
-              if (!wants(state, front, b.it[k], d)) continue;
-              p.h = b.it[k];
+            const k0 = firstWanted(state, b.it, front, d), k1 = firstWanted(state, b.it2, front, d);
+            const row = k0 < 0 ? (k1 < 0 ? -1 : 1) : k1 < 0 ? 0
+              : b.it[k0 + 1] > b.it2[k1 + 1] ? 0 : b.it2[k1 + 1] > b.it[k0 + 1] ? 1 : p.r | 0;
+            if (row >= 0) {
+              const lane = row ? b.it2 : b.it, k = row ? k1 : k0;
+              p.h = lane[k];
               p.t = Math.max(1, Math.round(BACK.internSecs * TICK_HZ));
-              takeOff(b.it, k);
-              break;
+              takeOff(lane, k);
+              if ((p.r | 0) !== 1 - row) p.r = 1 - row;
             }
           }
         }

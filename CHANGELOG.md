@@ -6,6 +6,15 @@ This file lists every version of No Receipt, No Mercy, newest first, with the da
 
 The factory moves to a second floor under the shop, called The Back, where belts and machines turn returned junk into supplies that make security stronger.
 
+### 0.4.03 - 1 December 2026
+
+**Belts in The Back now carry two rows of items, so one belt holds twice as much.**
+
+- Every belt has a left row and a right row. It moves at the same speed as before and holds six items a tile instead of three.
+- Whatever stands beside a belt loads the row on its own side, so a belt fed from both sides fills both rows.
+- Unpaid Interns take from either row, and take any supply the building in front of them has room for.
+- The Overpass carries two rows each way as well.
+
 ### 0.4.02 - 29 November 2026
 
 **A relay server of the game's own lets friends on the same home network join each other's games.**

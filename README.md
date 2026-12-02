@@ -3,7 +3,7 @@
 *The customer is always a prick.*
 
 <!-- gen:version -->
-**Play version 0.4.02 now: https://bobbfwed.github.io/No-Receipt-No-Mercy/** (nothing to install; works in a browser on a computer, a tablet or a phone).
+**Play version 0.4.03 now: https://bobbfwed.github.io/No-Receipt-No-Mercy/** (nothing to install; works in a browser on a computer, a tablet or a phone).
 <!-- /gen:version -->
 
 A co-op browser game for 1 to 7 players, set in the returns department of a discount warehouse. Shoppers pour in wanting refunds, and every one who reaches a till takes one out of your cash. On the shop floor you build a maze of crate stacks and security to make them give up on the way. Downstairs, in The Back, you run belts and machines that turn returned junk into supplies and send them up to your security, which is stronger while it is stocked and weaker the moment it runs dry. Dads walk straight through everything but walls and razor wire, gym bros smash your crates, and thieves steal your stock. You and your friends each have your own cash: every sales event you survive pays, more for clearing the floor quickly, and with friends the pay and the refunds are shared evenly. An HR chatbot called DEB insults you the whole time. Adults only.
@@ -242,6 +242,7 @@ One line for each release, newest first. For more about each one, see the [chang
 ### Version 0.4
 The factory moves to a second floor under the shop, called The Back, where belts and machines turn returned junk into supplies that make security stronger.
 
+- **0.4.03** (1 December 2026): Belts in The Back now carry two rows of items, so one belt holds twice as much.
 - **0.4.02** (29 November 2026): A relay server of the game's own lets friends on the same home network join each other's games.
 - **0.4.01** (27 November 2026): Belts are laid as a whole line in one drag, and every security building can be reinforced for cash in place of Duct Tape.
 - **0.4.00** (27 November 2026): The factory moves downstairs to The Back, where it makes supplies for security instead of money.

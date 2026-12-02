@@ -298,7 +298,9 @@ const dropAt = (s) => atB(s, DROP[0], DROP[1]);
 const spiteSeen = (s) => {
   const p = atB(s, ...STILL);
   if (p && p.out && itemType(p.out) === 1) return true;
-  return LINE.some(([x, y]) => { const q = atB(s, x, y); return q && q.it && q.it.some((c, n) => n % 2 === 0 && itemType(c) === 1); });
+  // (Either row of a belt: 0.4.03.)
+  const spite = (it) => !!it && it.some((c, n) => n % 2 === 0 && itemType(c) === 1);
+  return LINE.some(([x, y]) => { const q = atB(s, x, y); return q && (spite(q.it) || spite(q.it2)); });
 };
 /** The Forklift full of Store Brand Spite: Name Brand cannot go up until it has fired some. */
 const forkFull = (s) => { const b = forklift(s); return !!b && b.k === 'forklift' && unitsIn(b, 'dmg', s) >= stockCap(s); };

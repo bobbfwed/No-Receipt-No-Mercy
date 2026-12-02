@@ -54,7 +54,8 @@ function flow(s, feeds, watch, n = 600) {
   for (let t = 0; t < n; t++) {
     for (const [x, y, d, code] of feeds) { const i = ix(s, x, y); if (wants(s, i, code, d)) give(s, i, code, d); }
     stepBack(s);
-    watch.forEach(([x, y], k) => { const p = at(s, x, y); for (const it of [p.it, p.a, p.b]) if (it) for (let j = 0; j < it.length; j += 2) seen[k].add(it[j]); });
+    // (Every row: a belt has two since 0.4.03, an Overpass two a lane.)
+    watch.forEach(([x, y], k) => { const p = at(s, x, y); for (const it of [p.it, p.it2, p.a, p.a2, p.b, p.b2]) if (it) for (let j = 0; j < it.length; j += 2) seen[k].add(it[j]); });
   }
   return seen.map((set) => [...set].sort());
 }

@@ -37,39 +37,42 @@ function col(s, x, y0, y1, d) { for (let y = Math.min(y0, y1); y <= Math.max(y0,
 const at = (s, x, y) => s.back[y * s.w + x];
 const idx = (s, x, y) => y * s.w + x;
 
+/** Every row of a part that carries items: a belt's two, an Overpass's four (0.4.03). */
+const rowsOf = (p) => [p.it, p.it2, p.a, p.a2, p.b, p.b2].filter(Boolean);
+
 /** Every item in The Back, hands included, as a sorted list of codes. */
 function codes(s) {
   const out = [];
   for (const p of s.back) {
     if (!p) continue;
-    for (const it of [p.it, p.a, p.b]) if (it) for (let k = 0; k < it.length; k += 2) out.push(it[k]);
+    for (const it of rowsOf(p)) for (let k = 0; k < it.length; k += 2) out.push(it[k]);
     if (p.h) out.push(p.h);
   }
   return out.sort((a, b) => a - b);
 }
 
-/** Checks the gap on every lane, and across every straight join between two belts. */
+/** Checks the gap on every row, and across every straight join between two belts, row by row. */
 function checkGaps(s) {
   for (let i = 0; i < s.back.length; i++) {
     const p = s.back[i];
     if (!p) continue;
-    for (const it of [p.it, p.a, p.b]) {
-      if (!it) continue;
+    for (const it of rowsOf(p)) {
       for (let k = 1; k < it.length; k += 2) {
         assert.ok(Number.isInteger(it[k]) && it[k] >= 0 && it[k] < SUB, `position ${it[k]} on tile ${i}`);
         if (k > 1) assert.ok(it[k - 2] - it[k] >= GAP, `gap ${it[k - 2] - it[k]} on tile ${i}`);
       }
     }
-    if (p.k === 'conv' && p.it.length) {
-      const x = (i % s.w) + [1, 0, -1, 0][p.d], y = ((i / s.w) | 0) + [0, 1, 0, -1][p.d];
-      const q = s.back[y * s.w + x];
-      // (Straight on, or round a corner belt fed from this side: both join as if from behind.)
-      const sh = q && q.k === 'conv' ? beltShape(s, y * s.w + x) : 0;
-      const joins = q && q.k === 'conv' && (q.d === p.d || (sh === 1 && p.d === ((q.d + 3) & 3)) || (sh === -1 && p.d === ((q.d + 1) & 3)));
-      if (joins && q.it.length) {
-        const across = SUB - p.it[1] + q.it[q.it.length - 1];
-        assert.ok(across >= GAP, `gap ${across} across the join after tile ${i}`);
-      }
+    if (p.k !== 'conv') continue;
+    const x = (i % s.w) + [1, 0, -1, 0][p.d], y = ((i / s.w) | 0) + [0, 1, 0, -1][p.d];
+    const q = s.back[y * s.w + x];
+    // (Straight on, or round a corner belt fed from this side: both join as if from behind, row to row.)
+    const sh = q && q.k === 'conv' ? beltShape(s, y * s.w + x) : 0;
+    const joins = q && q.k === 'conv' && (q.d === p.d || (sh === 1 && p.d === ((q.d + 3) & 3)) || (sh === -1 && p.d === ((q.d + 1) & 3)));
+    if (!joins) continue;
+    for (const [a, b] of [[p.it, q.it], [p.it2, q.it2]]) {
+      if (!a.length || !b.length) continue;
+      const across = SUB - a[1] + b[b.length - 1];
+      assert.ok(across >= GAP, `gap ${across} across the join after tile ${i}`);
     }
   }
 }
@@ -235,7 +238,7 @@ test('a line of belts carries junk from a Returns Drop to a Clearance Bin', () =
   assert.ok(made - onBelts >= 15, 'the rest went into the bin');
 });
 
-test('a full line delivers six items a second, never closer than the gap, across joins and round corners', () => {
+test('a full line delivers twelve items a second, six a row, never closer than the gap, across joins and round corners', () => {
   // A snake: east along row 2, round a corner south, west along row 4, south again, east along row 6.
   const s = blank();
   row(s, 1, 20, 2, E);
@@ -249,54 +252,78 @@ test('a full line delivers six items a second, never closer than the gap, across
   const late = [];
   feed(s, 1, 2, E, 14, 30 * TICK_HZ, late, true);
   assert.ok(ev.length > 0);
-  assert.equal(late.length, 30 * STEP * TICK_HZ / GAP, '6 a second');
-  assert.equal(late.length, 180);
+  // (0.4.03: fed from behind by something that is not a belt, both rows fill, so twice the 0.4.02 rate.)
+  assert.equal(late.length, 2 * 30 * STEP * TICK_HZ / GAP, '6 a second on each row');
+  assert.equal(late.length, 360);
   for (const e of late) assert.equal(e.v, BACK.binPay[4]);
 });
 
 test('the result does not depend on the order the tiles were placed in or on which way the line runs', () => {
-  // The same layout built in two orders with the commands, and mirrored left to right.
-  const build = (order, mirror) => {
+  // The same layout built in two orders with the commands, and turned half round (0.4.03: turned,
+  // not mirrored as until 0.4.02, since a mirror swaps a belt's left and right rows, and a tie
+  // between the rows goes to the left one).
+  const build = (order, turn) => {
     const s = blank();
-    const X = (x) => (mirror ? s.w - 1 - x : x), D = (d) => (mirror && !(d & 1) ? (d + 2) & 3 : d);
+    const X = (x) => (turn ? s.w - 1 - x : x), Y = (y) => (turn ? s.h - 1 - y : y), D = (d) => (turn ? (d + 2) & 3 : d);
     const parts = [];
     for (let x = 3; x <= 14; x++) parts.push(['conv', x, 5, E]);
-    for (let y = 2; y <= 4; y++) parts.push(['conv', 9, y, S]); // a side feed onto the line
+    for (let y = 2; y <= 4; y++) parts.push(['conv', 9, y, S]); // a side feed onto the line from its left
+    for (let y = 6; y <= 8; y++) parts.push(['conv', 11, y, N]); // and one from its right
     for (let y = 5; y <= 9; y++) parts.push(['conv', 15, y, S]); // round a corner
-    for (let x = 6; x <= 15; x++) parts.push(['conv', x, 10, W]);
+    for (let x = 6; x <= 15; x++) if (x !== 10) parts.push(['conv', x, 10, W]);
+    parts.push(['over', 10, 10, 0]); // crossed by a stream running south
+    for (let y = 7; y <= 13; y++) if (y !== 10) parts.push(['conv', 10, y, S]);
+    parts.push(['bin', 10, 14, 0]);
+    parts.push(['intern', 7, 11, S], ['bin', 7, 12, 0]); // takes off the line into a bin
     parts.push(['bin', 5, 10, 0]);
     if (order) parts.reverse();
-    for (const [k, x, y, d] of parts) assert.equal(applyCommand(s, 0, { c: 'place', k, x: X(x), y, d: D(d), f: 1 }).ok, true);
+    for (const [k, x, y, d] of parts) assert.equal(applyCommand(s, 0, { c: 'place', k, x: X(x), y: Y(y), d: D(d), f: 1 }).ok, true, `${k} ${x},${y}`);
     const pick = [];
     for (let t = 0; t < 40 * TICK_HZ; t++) {
-      give(s, 5 * s.w + X(3), 11, D(E));
-      give(s, 2 * s.w + X(9), 22, S);
+      give(s, Y(5) * s.w + X(3), 11, D(E));
+      give(s, Y(2) * s.w + X(9), 22, D(S));
+      give(s, Y(8) * s.w + X(11), 33, D(N));
+      give(s, Y(7) * s.w + X(10), 44, D(S));
       stepBack(s, pick);
       checkGaps(s);
     }
-    // The items, tile by tile, written as if it were never mirrored.
+    // The items, tile by tile and row by row, written as if it were never turned.
     const out = [];
-    for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) { const p = s.back[y * s.w + X(x)]; out.push(p ? (p.it || []).join(',') : ''); }
-    return { out: out.join('|'), paid: pick.length, sum: pick.reduce((a, e) => a + e.v, 0) };
+    for (let y = 0; y < s.h; y++) {
+      for (let x = 0; x < s.w; x++) {
+        const p = s.back[Y(y) * s.w + X(x)];
+        out.push(p ? rowsOf(p).map((it) => it.join(',')).join('/') + (p.h ? `h${p.h}` : '') : '');
+      }
+    }
+    // (The pay summed in cents: the events of one tick may come in another order, and adding
+    // fractions of a dollar in another order can differ in the last bit.)
+    return { out: out.join('|'), paid: pick.length, cents: Math.round(pick.reduce((a, e) => a + e.v, 0) * 100), bins: pick.filter((e) => e.i === s.w * Y(12) + X(7)).length };
   };
   const a = build(false, false), b = build(true, false), c = build(false, true), d = build(true, true);
   assert.ok(a.paid > 100);
+  assert.ok(a.bins > 10, 'the Intern took his share');
+  assert.ok(/22,/.test(a.out) && /33,/.test(a.out) && /44,/.test(a.out), 'every stream got on');
   assert.deepEqual(b, a, 'placed in the other order');
   assert.deepEqual(c, a, 'flowing west instead of east');
   assert.deepEqual(d, a);
 });
 
-test('a held-up line backs up to three items a tile and starts again all together', () => {
+test('a held-up line backs up to three items a row, six a tile, and starts again all together', () => {
   const s = blank();
   row(s, 3, 10, 5, E); // the last belt faces the empty tile at 11: nothing takes from it
   feed(s, 3, 5, E, 11, 20 * TICK_HZ, [], true);
-  for (let x = 3; x <= 10; x++) assert.deepEqual(at(s, x, 5).it, [11, END, 11, END - GAP, 11, END - 2 * GAP], `tile ${x}`);
-  // Unblocked: the front item goes into the bin and every other item moves on in the same tick.
+  for (let x = 3; x <= 10; x++) {
+    for (const it of [at(s, x, 5).it, at(s, x, 5).it2]) assert.deepEqual(it, [11, END, 11, END - GAP, 11, END - 2 * GAP], `tile ${x}`);
+  }
+  // Unblocked: the front item of each row goes into the bin (a bin takes both in the same tick),
+  // and every other item moves on in the same tick.
   lay(s, 11, 5, 'bin');
   const ev = run(s, 1);
-  assert.equal(ev.length, 1);
-  assert.deepEqual(at(s, 10, 5).it, [11, END - GAP + STEP, 11, END - 2 * GAP + STEP]);
-  for (let x = 3; x <= 9; x++) assert.deepEqual(at(s, x, 5).it, [11, END + STEP, 11, END - GAP + STEP, 11, END - 2 * GAP + STEP], `tile ${x}`);
+  assert.equal(ev.length, 2);
+  for (const it of [at(s, 10, 5).it, at(s, 10, 5).it2]) assert.deepEqual(it, [11, END - GAP + STEP, 11, END - 2 * GAP + STEP]);
+  for (let x = 3; x <= 9; x++) {
+    for (const it of [at(s, x, 5).it, at(s, x, 5).it2]) assert.deepEqual(it, [11, END + STEP, 11, END - GAP + STEP, 11, END - 2 * GAP + STEP], `tile ${x}`);
+  }
 });
 
 test('a corner is not a side-load: an item goes round it with no jump, and a line keeps its spacing and rate', () => {
@@ -322,10 +349,10 @@ test('a corner is not a side-load: an item goes round it with no jump, and a lin
     was = { i: j, pos };
   }
   assert.ok(corner, 'it went round the corner');
-  // A full line round the corner: six a second, never closer than the gap.
+  // A full line round the corner: six a second a row, never closer than the gap.
   feed(s, 2, 5, E, 14, 10 * TICK_HZ, [], true);
   const late = feed(s, 2, 5, E, 14, 20 * TICK_HZ, [], true);
-  assert.equal(late.length, 20 * 6);
+  assert.equal(late.length, 20 * 12);
   // Both turns: a corner fed from the left is -1.
   const t = blank();
   row(t, 2, 8, 5, E);
@@ -402,9 +429,9 @@ test('Splitter: one in, two or three out, shared evenly; a blocked way is skippe
   feed(s, 1, 7, E, 14, 10 * TICK_HZ);
   const late = feed(s, 1, 7, E, 14, 20 * TICK_HZ);
   const n = tally(late, bins);
-  assert.equal(n.front + n.left, 20 * 6, 'all of it, at the full rate');
+  assert.equal(n.front + n.left, 20 * 12, 'all of it, at the full rate of both rows');
   assert.ok(Math.abs(n.front - n.left) <= 1);
-  assert.equal(at(s, 7, 10).it.length, 6, 'the dead end is full');
+  assert.equal(at(s, 7, 10).it.length + at(s, 7, 10).it2.length, 12, 'the dead end is full');
 });
 
 // The owner asked for the Splitter's sharing to be pinned (2026-11-26): every connected output gets
@@ -451,17 +478,17 @@ test('Splitter: a backed-up output rejoins the rotation when it moves again; wit
   const bins = { front: 7 * s.w + 11, left: 3 * s.w + 7, right: 11 * s.w + 7 };
   const tally = (ev) => Object.fromEntries(Object.entries(bins).map(([k, i]) => [k, ev.filter((e) => e.i === i).length]));
   feed(s, 1, 7, E, 14, 20 * TICK_HZ, [], true);
-  assert.equal(at(s, 7, 10).it.length, 6, 'the dead end is full');
+  assert.equal(at(s, 7, 10).it.length + at(s, 7, 10).it2.length, 12, 'the dead end is full');
   let n = tally(feed(s, 1, 7, E, 14, 10 * TICK_HZ));
   assert.equal(n.right, 0);
-  assert.ok(Math.abs(n.front - n.left) <= 1 && n.front + n.left === 10 * 6, `two share it all: ${JSON.stringify(n)}`);
+  assert.ok(Math.abs(n.front - n.left) <= 1 && n.front + n.left === 10 * 12, `two share it all: ${JSON.stringify(n)}`);
   // A bin at the end: the right-hand way moves again and is back in the even rotation.
   lay(s, 7, 11, 'bin');
   feed(s, 1, 7, E, 14, 5 * TICK_HZ, [], true); // its backlog drains
   n = tally(feed(s, 1, 7, E, 14, 30 * TICK_HZ, [], true));
   const counts = Object.values(n);
   assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, `three share evenly again: ${JSON.stringify(n)}`);
-  assert.equal(counts.reduce((a, b) => a + b, 0), 30 * 6, 'at the full rate');
+  assert.equal(counts.reduce((a, b) => a + b, 0), 30 * 12, 'at the full rate of both rows');
   // Every way backed up: take the three bins away.
   for (const i of Object.values(bins)) s.back[i] = 0;
   s.backVer++;
@@ -476,7 +503,7 @@ test('Splitter: a backed-up output rejoins the rotation when it moves again; wit
   assert.equal(ev.length, 0, 'nothing went anywhere');
   assert.equal(codes(s).length, before + given, 'not one item lost or made');
   assert.ok(refused > 0, 'the line in is full and takes no more');
-  for (let x = 1; x <= 6; x++) assert.equal(at(s, x, 7).it.length, 6, `the line in is backed up to tile ${x}`);
+  for (let x = 1; x <= 6; x++) assert.equal(at(s, x, 7).it.length + at(s, x, 7).it2.length, 12, `the line in is backed up to tile ${x}`);
   assert.ok(at(s, 7, 7).h, 'the Splitter holds one, waiting');
 });
 
@@ -528,19 +555,34 @@ test('Unpaid Intern: takes from the belt behind, only when the tile in front wan
   assert.equal(at(s, 4, 7).it.length, 2);
   for (let t = 1; t < hold; t++) { run(s, 1); assert.equal(at(s, 5, 7).h, 11, `still holding after ${t} ticks`); }
   run(s, 1);
-  assert.deepEqual(at(s, 6, 7).it, [11, 0], 'handed over after internSecs');
-  // The belt in front has no room behind until that item has moved the gap on: he waits for it.
-  assert.equal(at(s, 5, 7).h, 0);
-  run(s, GAP / STEP - 1);
-  assert.equal(at(s, 5, 7).h, 0);
-  run(s, 1);
+  assert.deepEqual(at(s, 6, 7).it, [11, 0], 'handed over after internSecs, onto the roomier row (both empty: the left)');
+  // (0.4.03) The belt in front still has room behind on its right row: he takes the next at once,
+  // and it goes there.
   assert.equal(at(s, 5, 7).h, 12, 'then takes the next');
+  run(s, hold);
+  assert.deepEqual(at(s, 6, 7).it2, [12, 0]);
+  // With both rows of the belt in front just loaded, he waits until one has moved the gap on.
+  const w = blank();
+  lay(w, 4, 7, 'conv', S);
+  lay(w, 5, 7, 'intern', E);
+  lay(w, 6, 7, 'conv', E);
+  at(w, 6, 7).it = [11, 0];
+  at(w, 6, 7).it2 = [11, STEP];
+  at(w, 4, 7).it = [12, 100];
+  at(w, 5, 7).h = 13;
+  run(w, 1);
+  assert.equal(at(w, 5, 7).h, 13, 'no room behind on either row yet');
+  run(w, (GAP - 2 * STEP) / STEP - 1);
+  assert.equal(at(w, 5, 7).h, 13);
+  run(w, 1);
+  assert.deepEqual(at(w, 6, 7).it2, [11, GAP, 13, 0], 'onto the row that made room first');
   // He takes nothing the tile in front would not take now: a full belt facing a dead end.
   const t = blank();
   lay(t, 4, 7, 'conv', S);
   lay(t, 5, 7, 'intern', E);
   lay(t, 6, 7, 'conv', E);
   at(t, 6, 7).it = [11, END, 11, END - GAP, 11, 40];
+  at(t, 6, 7).it2 = [11, END, 11, END - GAP, 11, 40];
   at(t, 4, 7).it = [12, 100];
   run(t, 30);
   assert.equal(at(t, 5, 7).h, 0, 'nothing taken');
@@ -569,7 +611,7 @@ test('Returns Drop: one junk every dropSecs; waits while nothing round it will t
   run(s, 3 * dropTicks(0));
   assert.equal(codes(s).length, 4);
   run(s, 60 * TICK_HZ);
-  assert.equal(codes(s).length, 6, 'two belts hold six, and the drop waits');
+  assert.equal(codes(s).length, 12, 'two belts hold twelve, three a row (0.4.03), and the drop waits');
   assert.equal(at(s, 3, 5).t, 0);
   // Commands: nobody can place, remove or turn one (0.4.01: it has no facing).
   s.phase = 'build';
@@ -797,13 +839,13 @@ function ring(s, x0, y0, n) {
   return path.map(([x, y]) => y * s.w + x);
 }
 
-/** Where every numbered item is: code -> [tile, pos], or [tile, -1] in a hand. */
+/** Where every numbered item is: code -> [tile, pos, row], or [tile, -1, -1] in a hand. */
 function where(s) {
   const m = new Map();
   s.back.forEach((p, i) => {
     if (!p) return;
-    if (p.it) for (let k = 0; k < p.it.length; k += 2) m.set(p.it[k], [i, p.it[k + 1]]);
-    if (p.h) m.set(p.h, [i, -1]);
+    if (p.it) for (const [row, it] of [p.it, p.it2].entries()) for (let k = 0; k < it.length; k += 2) m.set(it[k], [i, it[k + 1], row]);
+    if (p.h) m.set(p.h, [i, -1, -1]);
   });
   return m;
 }
@@ -1068,7 +1110,7 @@ test('speed: the largest store with thousands of belt tiles full of items', () =
   for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) t += x === 0 || y === 0 || x === s.w - 1 || y === s.h - 1 ? '#' : '.';
   s.tiles = t;
   s.back.fill(0);
-  // A snake over every other row, each full: three items a tile, into a bin.
+  // A snake over every other row, each full: three items a row, six a tile (0.4.03), into a bin.
   let belts = 0;
   for (let y = 1; y < s.h - 2; y += 2) {
     const east = ((y - 1) / 2) % 2 === 0;
@@ -1078,7 +1120,7 @@ test('speed: the largest store with thousands of belt tiles full of items', () =
     lay(s, east ? s.w - 2 : 1, y + 1, 'conv', S);
     belts++;
   }
-  for (const p of s.back) if (p && p.k === 'conv') p.it = [11, END, 11, END - GAP, 11, END - 2 * GAP];
+  for (const p of s.back) if (p && p.k === 'conv') { p.it = [11, END, 11, END - GAP, 11, END - 2 * GAP]; p.it2 = [12, END, 12, END - GAP, 12, END - 2 * GAP]; }
   const last = s.back.findLastIndex((p) => p && p.k === 'conv');
   lay(s, (last % s.w) + 1, (last / s.w) | 0, 'bin');
   stepBack(s); // (works out the order once)

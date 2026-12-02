@@ -62,7 +62,7 @@
 //                   lobby {me, n, s} (the game is over and a fresh one starts in the lobby: s is
 //                   its state, me the client's id in it, n the step it starts at; anything the
 //                   host sent about an earlier step is from the old game and is dropped)
-import { createGame, addPlayer, setPlayerOnline, applyCommand, step, TICK_HZ, SPEEDS, STOCK_TRACKS } from '../sim/index.js';
+import { createGame, addPlayer, setPlayerOnline, applyCommand, step, TICK_HZ, SPEEDS, STOCK_TRACKS, fillBack } from '../sim/index.js';
 
 const TICK_MS = 1000 / TICK_HZ;
 /** Steps between advance messages at normal speed: one every step, thirty a second. They are
@@ -205,17 +205,24 @@ export function checksum(s) {
   // (the sums stay far below where whole numbers stop being exact).
   if (s.back) {
     let n = 0, pos = 0, codes = 0, parts = 0, wt = 1;
-    const lane = (it) => { for (let k = 0; k < it.length; k += 2) { n++; codes += it[k] * wt; pos += it[k + 1] * wt; } };
+    // (0.4.03: a belt's and an Overpass lane's right row is weighted apart from its left, 1032 to
+    // 2052 where the left is 1 to 1021, so an item moved to the other row of its tile sums
+    // differently. A part's turn memory `r` is in `parts` below, as every part's is.)
+    const lane = (it, w) => { for (let k = 0; k < it.length; k += 2) { n++; codes += it[k] * w; pos += it[k + 1] * w; } };
     const back = s.back;
     for (let i = 0; i < back.length; i++) {
       const p = back[i];
       if (!p) continue;
       wt = (i % 1021) + 1;
-      if (p.it) lane(p.it);
+      const wt2 = wt + 1031;
+      if (p.it) lane(p.it, wt);
+      if (p.it2) lane(p.it2, wt2);
       // (A Dumbwaiter's `a` is its building's tile, not a lane.)
       if (p.k === 'lift') { parts += (p.a + 1) * 13 * wt; continue; }
-      if (p.a) lane(p.a);
-      if (p.b) lane(p.b);
+      if (p.a) lane(p.a, wt);
+      if (p.a2) lane(p.a2, wt2);
+      if (p.b) lane(p.b, wt);
+      if (p.b2) lane(p.b2, wt2);
       if (p.h) n++;
       if (p.q) for (let k = 0; k < p.q.length; k++) { n++; codes += p.q[k] * wt; }
       if (p.out) { n++; codes += p.out * wt; }
@@ -317,6 +324,8 @@ export class HostSession extends Session {
     this.isHost = true;
     this.state = state || createGame({ seed, map, lobby, settings, holiday, cards });
     const s = this.state;
+    // (A game saved before 0.4.03 has belts with one row of items: they get an empty second one.)
+    if (state) fillBack(s);
     if (resume) {
       // (Only a save of this version of the rules is ever offered: readSave in src/ui/save.js.)
       // Nobody is here yet, and nobody has walked out on anyone either.
@@ -839,6 +848,7 @@ export class ClientSession extends Session {
     if (m.n !== this._n) this.stats.jumps++;
     this.stats.copies++;
     this.state = m.s;
+    fillBack(this.state); // (see the constructor of HostSession)
     this._n = m.n;
     this._askedAt = -1;
     this._release();
@@ -858,6 +868,7 @@ export class ClientSession extends Session {
       case 'welcome':
         this.me = m.me;
         this.state = m.s;
+        fillBack(this.state); // (see the constructor of HostSession)
         this._n = this._top = m.n | 0;
         this._q = [];
         this._lag = 0;
@@ -870,6 +881,7 @@ export class ClientSession extends Session {
         if (!this.state || !m.s) break;
         this.me = m.me;
         this.state = m.s;
+        fillBack(this.state);
         this._n = this._top = this._floor = m.n | 0;
         this._q = [];
         this._later = [];
