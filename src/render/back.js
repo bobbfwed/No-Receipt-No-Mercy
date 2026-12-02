@@ -910,17 +910,17 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
 
   /**
    * (0.4.03) The Unpaid Intern p on tile i (x, y) has just taken p.h off the belt behind him: notes
-   * where it lay, from his tile's middle, in picked[], so his reach starts there. The rules leave
-   * his tie-break `r` on the row he did not take from, so the row he took from is 1 - r; the spot
-   * is that row's front-most item of that code as the belt was last seen (the belt's snapshot is
-   * still last tick's: interns are looked at first), a step on. Unseen, the middle of that row.
+   * where it lay, from his tile's middle, in picked[], so his reach starts there. The rules keep
+   * the row he took it from as `hr`; the spot is that row's front-most item of that code as the
+   * belt was last seen (the belt's snapshot is still last tick's: interns are looked at first), a
+   * step on. Unseen, the middle of that row.
    */
   function notePick(s, p, i, x, y, tick) {
     const c = i * 3;
     picked[c] = 0;
     const j = nb(s, x, y, ((p.d & 3) + 2) & 3), q = j >= 0 ? s.back[j] : 0;
     if (!q || q.k !== 'conv') return;
-    const row = 1 - (p.r | 0), b = j * SNAP, o = b + 1 + row * ROWSNAP;
+    const row = p.hr ? 1 : 0, b = j * SNAP, o = b + 1 + row * ROWSNAP;
     let pos = SUB / 2;
     if (snap[b] && tick - (snap[b] - 1) <= 6) {
       for (let k = 0; k < snap[o]; k++) if (snap[o + 1 + 2 * k] === p.h) { pos = Math.min(END, snap[o + 2 + 2 * k] + STEP); break; }

@@ -79,10 +79,16 @@ function checkGaps(s) {
 
 /** Steps The Back n times, collecting its events. */
 function run(s, n, ev = []) { for (let t = 0; t < n; t++) stepBack(s, ev); return ev; }
-/** Steps The Back n times, putting `code` on tile (x, y) from behind (travelling d) whenever it fits. */
+/**
+ * Steps The Back n times, putting `code` on tile (x, y) from behind (travelling d) whenever it fits,
+ * on each of its two rows (0.4.03: as a part handing on items it took off each row; a part with no
+ * row of its own, a machine or a drop, loads the left row only, and an item never spills onto the
+ * other row).
+ */
 function feed(s, x, y, d, code, n, ev = [], check = false) {
   for (let t = 0; t < n; t++) {
-    give(s, y * s.w + x, code, d, 0);
+    give(s, y * s.w + x, code, d, 0, -1);
+    give(s, y * s.w + x, code, d, 0, -2);
     stepBack(s, ev);
     if (check) checkGaps(s);
   }
@@ -252,7 +258,7 @@ test('a full line delivers twelve items a second, six a row, never closer than t
   const late = [];
   feed(s, 1, 2, E, 14, 30 * TICK_HZ, late, true);
   assert.ok(ev.length > 0);
-  // (0.4.03: fed from behind by something that is not a belt, both rows fill, so twice the 0.4.02 rate.)
+  // (0.4.03: fed on both rows, so twice the 0.4.02 rate.)
   assert.equal(late.length, 2 * 30 * STEP * TICK_HZ / GAP, '6 a second on each row');
   assert.equal(late.length, 360);
   for (const e of late) assert.equal(e.v, BACK.binPay[4]);
@@ -496,7 +502,7 @@ test('Splitter: a backed-up output rejoins the rotation when it moves again; wit
   let given = 0, refused = 0;
   const ev = [];
   for (let t = 0; t < 30 * TICK_HZ; t++) {
-    if (give(s, 7 * s.w + 1, 14, E, 0)) given++; else refused++;
+    for (const row of [-1, -2]) if (give(s, 7 * s.w + 1, 14, E, 0, row)) given++; else refused++;
     stepBack(s, ev);
     checkGaps(s);
   }
@@ -555,34 +561,35 @@ test('Unpaid Intern: takes from the belt behind, only when the tile in front wan
   assert.equal(at(s, 4, 7).it.length, 2);
   for (let t = 1; t < hold; t++) { run(s, 1); assert.equal(at(s, 5, 7).h, 11, `still holding after ${t} ticks`); }
   run(s, 1);
-  assert.deepEqual(at(s, 6, 7).it, [11, 0], 'handed over after internSecs, onto the roomier row (both empty: the left)');
-  // (0.4.03) The belt in front still has room behind on its right row: he takes the next at once,
-  // and it goes there.
+  assert.deepEqual(at(s, 6, 7).it, [11, 0], 'handed over after internSecs, onto the row it came from (the left)');
+  // The left row in front has no room behind until that item has moved the gap on: he waits for
+  // it, though the right row is empty (0.4.03: an item keeps its row).
+  assert.equal(at(s, 5, 7).h, 0);
+  run(s, GAP / STEP - 1);
+  assert.equal(at(s, 5, 7).h, 0);
+  run(s, 1);
   assert.equal(at(s, 5, 7).h, 12, 'then takes the next');
-  run(s, hold);
-  assert.deepEqual(at(s, 6, 7).it2, [12, 0]);
-  // With both rows of the belt in front just loaded, he waits until one has moved the gap on.
+  // Holding an item off a right row: he waits for the right row in front, never using the left.
   const w = blank();
   lay(w, 4, 7, 'conv', S);
   lay(w, 5, 7, 'intern', E);
   lay(w, 6, 7, 'conv', E);
-  at(w, 6, 7).it = [11, 0];
   at(w, 6, 7).it2 = [11, STEP];
-  at(w, 4, 7).it = [12, 100];
-  at(w, 5, 7).h = 13;
+  Object.assign(at(w, 5, 7), { h: 13, hr: 1 });
   run(w, 1);
-  assert.equal(at(w, 5, 7).h, 13, 'no room behind on either row yet');
+  assert.equal(at(w, 5, 7).h, 13, 'no room behind on his row yet, the left row empty');
   run(w, (GAP - 2 * STEP) / STEP - 1);
   assert.equal(at(w, 5, 7).h, 13);
   run(w, 1);
-  assert.deepEqual(at(w, 6, 7).it2, [11, GAP, 13, 0], 'onto the row that made room first');
+  assert.deepEqual(at(w, 6, 7).it2, [11, GAP, 13, 0], 'onto his own row once it has room');
+  assert.deepEqual(at(w, 6, 7).it, []);
   // He takes nothing the tile in front would not take now: a full belt facing a dead end.
   const t = blank();
   lay(t, 4, 7, 'conv', S);
   lay(t, 5, 7, 'intern', E);
   lay(t, 6, 7, 'conv', E);
+  // (0.4.03) Only the row the item would go back onto counts: the right row in front is empty.
   at(t, 6, 7).it = [11, END, 11, END - GAP, 11, 40];
-  at(t, 6, 7).it2 = [11, END, 11, END - GAP, 11, 40];
   at(t, 4, 7).it = [12, 100];
   run(t, 30);
   assert.equal(at(t, 5, 7).h, 0, 'nothing taken');
@@ -611,7 +618,8 @@ test('Returns Drop: one junk every dropSecs; waits while nothing round it will t
   run(s, 3 * dropTicks(0));
   assert.equal(codes(s).length, 4);
   run(s, 60 * TICK_HZ);
-  assert.equal(codes(s).length, 12, 'two belts hold twelve, three a row (0.4.03), and the drop waits');
+  assert.equal(codes(s).length, 6, 'a drop behind a belt loads its left row only (0.4.03): two belts take six, and the drop waits');
+  assert.ok(s.back.every((p) => !p || !p.it2 || !p.it2.length), 'nothing on the right rows');
   assert.equal(at(s, 3, 5).t, 0);
   // Commands: nobody can place, remove or turn one (0.4.01: it has no facing).
   s.phase = 'build';

@@ -8,8 +8,10 @@
 //                                              goes first the next time both offer an item to the
 //                                              same place, the one that did not hand over last (0
 //                                              left, 1 right; absent reads 0)
-//   Splitter      { k: 'split', o, d, h, r }   h: the item it holds (0 when empty); r: which way took
-//                                              the last one (0 front, 1 left, 2 right)
+//   Splitter      { k: 'split', o, d, h, hr, r }  h: the item it holds (0 when empty); hr: the row
+//                                              it came in on (0 left, 1 right; absent reads 0), the
+//                                              row it goes back onto; r: which way took the last one
+//                                              (0 front, 1 left, 2 right)
 //   Overpass      { k: 'over', o, a, a2, b, b2, r }  two lanes that do not mix, each with two rows
 //                                              like a belt's: a (left row) and a2 (right row) east-
 //                                              west, b and b2 north-south, left and right as seen
@@ -17,8 +19,9 @@
 //                                              read from the layout (see overpassDirs), never
 //                                              stored; r: bit 0 is lane a's next row to go first,
 //                                              bit 1 lane b's (as a belt's r)
-//   Unpaid Intern { k: 'intern', o, d, h, t, r }  h: the item in his hand; t: ticks before he hands
-//                                              it on; r: the row he takes from when the best item of
+//   Unpaid Intern { k: 'intern', o, d, h, hr, t, r }  h: the item in his hand; hr: the row he took
+//                                              it from (as a Splitter's); t: ticks before he hands it
+//                                              on; r: the row he takes from when the best item of
 //                                              each row is level, the one he did not take from last
 //   Returns Drop  { k: 'drop', t, lv, r }      t: ticks to the next junk; lv: its cash level (the dropUp
 //                                              command); r: the way (0-3, as DIRS) that took the last
@@ -141,9 +144,9 @@ export function newPart(k, o, d = 0) {
   const p = { k, o };
   if (BUILD[k].rot) p.d = d & 3;
   if (k === 'conv') { p.it = []; p.it2 = []; }
-  else if (k === 'split') { p.h = 0; p.r = 2; } // (r 2: the first item goes to the front)
+  else if (k === 'split') { p.h = 0; p.hr = 0; p.r = 2; } // (r 2: the first item goes to the front)
   else if (k === 'over') { p.a = []; p.a2 = []; p.b = []; p.b2 = []; }
-  else if (k === 'intern') { p.h = 0; p.t = 0; }
+  else if (k === 'intern') { p.h = 0; p.hr = 0; p.t = 0; }
   else if (k === 'rebrand') { p.q = []; p.t = 0; p.out = 0; }
   else if (BUILD[k].supply) { p.n = 0; p.t = 0; p.out = 0; }
   return p;
@@ -153,8 +156,8 @@ export function newPart(k, o, d = 0) {
  * What a part laid over a plain belt keeps of the items riding it (0.4.01: the `line` command's
  * crossings, and a part placed on a belt): an Overpass keeps them all, on the lane that runs the
  * belt's way, each row on its own row (it on a or b, it2 on a2 or b2), at their positions; a
- * Splitter the item furthest along of both rows (level: the left row's), in its hand; anything
- * else none.
+ * Splitter the item furthest along of both rows (level: the left row's), in its hand, with the row
+ * it was on (hr), so it goes back onto that row; anything else none.
  */
 export function takeOverBelt(belt, p) {
   const it = belt.it || [], it2 = belt.it2 || [];
@@ -164,8 +167,8 @@ export function takeOverBelt(belt, p) {
     for (const x of it) lane.push(x);
     for (const x of it2) lane2.push(x);
   } else if (p.k === 'split') {
-    if (it.length && !(it2.length && it2[1] > it[1])) p.h = it[0];
-    else if (it2.length) p.h = it2[0];
+    if (it.length && !(it2.length && it2[1] > it[1])) { p.h = it[0]; p.hr = 0; }
+    else if (it2.length) { p.h = it2[0]; p.hr = 1; }
   }
 }
 
@@ -501,23 +504,24 @@ const laneOf = (p, kind, row) => (kind === CONV ? (row ? p.it2 : p.it) : kind ==
 const roomBehind = (it, over) => it.length === 0 || it[it.length - 1] - over >= GAP;
 
 /**
- * Of two rows, the one with more room behind for an item coming on at 0: an empty row first (the
- * left if both are), otherwise the row whose last item is further along; level, the left row.
- * @returns {number} 0 left (`a`), 1 right (`b`)
+ * The row an item is on, from the `row` a giver passes to wants and give (0.4.03): a belt or
+ * Overpass row passes its own row, 0 left or 1 right; any other part passes -1 - row, so -1 (the
+ * default) is the left row and -2 the right. A Splitter or an Unpaid Intern passes the row its held
+ * item came from (hr); a machine, a Rebrander or a Returns Drop has none and passes -1: the left.
  */
-const roomier = (a, b) => (!a.length ? 0 : !b.length ? 1 : b[b.length - 1] > a[a.length - 1] ? 1 : 0);
+const itemRow = (row) => (row >= 0 ? row : -1 - row);
 
 /**
- * Where an item arriving on the belt p (tile i) travelling in direction dir lands (0.4.03). `row`
- * is the giver's row when the giver is a belt or Overpass row (0 left, 1 right), -1 for any other
- * part. A belt row coming on as if from behind (straight on, or round a corner from its feeding
- * side) keeps its row; any other part directly behind the belt uses the roomier row; anything
- * arriving across the belt (a merge, or a part beside it) uses the row on its own side, at the
- * middle, or at 0 on a corner's feeding side.
+ * Where an item arriving on the belt p (tile i) travelling in direction dir lands (0.4.03; the
+ * owner's rule of 2026-12-01: an item never spills onto the other row because there is room there).
+ * `row` as for wants. Coming on straight from behind, it keeps its row (itemRow); a belt row coming
+ * round a corner from its feeding side keeps its row too; anything else arriving across the belt (a
+ * merge, or a part beside it) uses the row on its own side, at the middle, or at 0 on a corner's
+ * feeding side.
  * @returns {number} -1 head-on (never); otherwise the row (bit 0), plus 2 when it lands at the middle
  */
 function landing(c, i, p, dir, row) {
-  if (dir === p.d) return row >= 0 ? row : roomier(p.it, p.it2);
+  if (dir === p.d) return itemRow(row);
   if (dir === ((p.d + 2) & 3)) return -1;
   // (Travelling to the belt's right, it comes from its left side: the left row is the near one.)
   const near = dir === ((p.d + 1) & 3) ? 0 : 1;
@@ -534,14 +538,15 @@ function roomAt(it, at) {
 /**
  * Would tile i take item `code`, arriving travelling in direction `dir`, right now? `over` is how
  * far past the tile's edge the item already is (a belt handing straight on passes its overshoot; 0
- * for everything else). `row` is the giver's row when the giver is a belt or Overpass row (0 left,
- * 1 right), and -1 (or left out) for any other part. No side effects.
+ * for everything else). `row` says which row the item is on: a belt or Overpass row passes its
+ * own, 0 left or 1 right; any other part passes -1 - row (see itemRow): -1, or left out, for the
+ * left row or for a part with no row (a machine, a Rebrander, a Returns Drop), -2 for the right
+ * row (a Splitter's or an Intern's item that came off a right row). No side effects.
  *   belt: two rows (0.4.03); which one the item lands on is landing's rule. From behind (or, on a
  *         corner, from the side that feeds it: see beltShapes), if that row's last item is at least
- *         GAP ahead of where it would land; from a side otherwise, on the near row at the middle
- *         (MID), if no item of that row is within GAP of it; never head-on
- *   Overpass: on the lane running the way it travels, from behind, as a belt: a belt row keeps its
- *         row, any other part uses the roomier row
+ *         GAP ahead of where it would land, never the other row instead; from a side otherwise, on
+ *         the near row at the middle (MID), if no item of that row is within GAP of it; never head-on
+ *   Overpass: on the lane running the way it travels, from behind, as a belt: on the item's row
  *   Splitter: from behind, when its hand is empty
  *   Clearance Bin: anything, from any side
  *   machine: junk, from any side but its front, while fewer than 2 are waiting
@@ -577,8 +582,7 @@ export function wants(state, i, code, dir, over = 0, row = -1) {
   }
   const axis = dir & 1;
   if (c.od[i * 2 + axis] !== dir) return false;
-  const A = axis ? p.b : p.a, B = axis ? p.b2 : p.a2;
-  return roomBehind((row >= 0 ? row : roomier(A, B)) ? B : A, over - lean);
+  return roomBehind(itemRow(row) ? (axis ? p.b2 : p.a2) : axis ? p.b : p.a, over - lean);
 }
 
 /** Puts item `code` on lane `it` at position `at`, keeping the lane in order, front first. */
@@ -615,9 +619,8 @@ export function give(state, i, code, dir, over = 0, row = -1) {
         lane = r ? p.it2 : p.it;
         if (l & 2) { pos = MID; insert(lane, code, MID); } else lane.push(code, pos);
       } else {
-        const A = dir & 1 ? p.b : p.a, B = dir & 1 ? p.b2 : p.a2;
-        r = row >= 0 ? row : roomier(A, B);
-        lane = r ? B : A;
+        r = itemRow(row);
+        lane = r ? (dir & 1 ? p.b2 : p.a2) : dir & 1 ? p.b : p.a;
         lane.push(code, pos);
       }
       // Only at the break of a ring: the lane it joins has not had its turn yet this tick, and the
@@ -633,6 +636,8 @@ export function give(state, i, code, dir, over = 0, row = -1) {
     }
     case 'split': {
       p.h = code;
+      // (The row it came in on, so it goes back onto that row: 0.4.03. From a part with no row, the left.)
+      p.hr = itemRow(row);
       // At the break of a ring the Splitter may get an item before its own turn this tick: it
       // must not pass it on in the same tick, or the item would move twice.
       const c = CACHE.get(state);
@@ -762,11 +767,13 @@ function leanFor(c, next, nn, front, row) {
 }
 
 /**
- * The array index (even) of the front-most item on row `it` that tile `front` wants now, arriving
- * travelling in direction d from something that is not a belt row (an Unpaid Intern's hand), or -1.
+ * The array index (even) of the front-most item on row `it` (row number `row`) that tile `front`
+ * wants now, arriving travelling in direction d from an Unpaid Intern's hand, or -1. Asked as an
+ * item of that row (-1 - row: see itemRow), since onto a belt in front from behind it would go back
+ * onto that same row, and that row may be full while the other is not.
  */
-function firstWanted(state, it, front, d) {
-  for (let k = 0; k < it.length; k += 2) if (wants(state, front, it[k], d)) return k;
+function firstWanted(state, it, row, front, d) {
+  for (let k = 0; k < it.length; k += 2) if (wants(state, front, it[k], d, 0, -1 - row)) return k;
   return -1;
 }
 
@@ -822,15 +829,18 @@ export function stepBack(state, ev = null) {
         // Offers what it holds to the front, left and right in turn, starting after the way that
         // took the last item and skipping any that do not want it: shared evenly among those open.
         // Not what it was handed earlier this tick, before its turn (a ring's break: see give).
+        // (0.4.03) Onto a belt or an Overpass lane from behind it goes back onto the row it came in
+        // on (hr), and a way whose row is full does not want it, even with the other row free.
         const now = c.freshA[m * 2] >= 0;
         c.freshA[m * 2] = -1;
         c.stamp[m] = c.pass;
         if (!p.h || now) break;
+        const hr = -1 - (p.hr | 0);
         for (let n = 1; n <= 3; n++) {
           const k = (p.r + n) % 3;
           const t = to[m * 4 + k];
           const way = k === 0 ? d : k === 1 ? (d + 3) & 3 : (d + 1) & 3;
-          if (t >= 0 && give(state, t, p.h, way, 0)) { p.h = 0; p.r = k; break; }
+          if (t >= 0 && give(state, t, p.h, way, 0, hr)) { p.h = 0; p.r = k; break; }
         }
         break;
       }
@@ -838,20 +848,23 @@ export function stepBack(state, ev = null) {
         const front = to[m * 4];
         if (p.h) {
           if (p.t > 0) p.t--;
-          if (p.t <= 0 && front >= 0 && give(state, front, p.h, d, 0)) p.h = 0;
+          // (0.4.03) Onto a belt from behind: back onto the row he took it from (hr), waiting while
+          // that row is full.
+          if (p.t <= 0 && front >= 0 && give(state, front, p.h, d, 0, -1 - (p.hr | 0))) p.h = 0;
         }
         if (!p.h && front >= 0) {
           // Takes, from either row of the belt behind him (0.4.03), the item furthest along that
-          // the tile in front wants now; the best of each row level, from the row he did not take
-          // from last (r).
+          // the tile in front wants now, as an item of its own row; the best of each row level,
+          // from the row he did not take from last (r). He remembers the row (hr).
           const s = c.from[m], b = s >= 0 ? back[s] : null;
           if (b && b.k === 'conv') {
-            const k0 = firstWanted(state, b.it, front, d), k1 = firstWanted(state, b.it2, front, d);
+            const k0 = firstWanted(state, b.it, 0, front, d), k1 = firstWanted(state, b.it2, 1, front, d);
             const row = k0 < 0 ? (k1 < 0 ? -1 : 1) : k1 < 0 ? 0
               : b.it[k0 + 1] > b.it2[k1 + 1] ? 0 : b.it2[k1 + 1] > b.it[k0 + 1] ? 1 : p.r | 0;
             if (row >= 0) {
               const lane = row ? b.it2 : b.it, k = row ? k1 : k0;
               p.h = lane[k];
+              p.hr = row;
               p.t = Math.max(1, Math.round(BACK.internSecs * TICK_HZ));
               takeOff(lane, k);
               if ((p.r | 0) !== 1 - row) p.r = 1 - row;

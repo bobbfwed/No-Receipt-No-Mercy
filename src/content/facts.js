@@ -472,17 +472,19 @@ export function backFacts(k) {
   } else if (k === 'conv') {
     out.push(['Carries', lane]);
     out.push(['Takes from', 'behind and both sides, never head-on']);
-    out.push(['Rows', 'left and right, each keeping to its side round corners and onto the next belt. A part beside it loads the row on its side; a part behind it, the row with more room; a belt joining from the side, the near row']);
+    out.push(['Rows', 'left and right, each keeping to its side round corners, through Splitters, Overpasses and Interns, and onto the next belt; an item never moves to the other row, however empty it is. A part beside it loads the row on its side; a machine, Rebrander or Returns Drop straight behind it loads the left row only; a belt joining from the side, the near row']);
     out.push(['Laying', 'press on the first tile, drag to the last, let go: a line of belts the shortest way, with as few turns as it can. A plain belt it crosses becomes an Overpass, and the line stops where your money does']);
   } else if (k === 'split') {
     out.push(['Holds', 'one item at a time']);
     out.push(['Deals out', 'to the front, the left and the right in turn, skipping a way that will not take it']);
+    out.push(['Rows', 'onto a belt straight ahead of a way, each item goes back on the row it came in on; a way whose row is full is skipped, even with the other row empty. A belt running past a way gets it on the near row']);
   } else if (k === 'over') {
     out.push(['Carries', `two lanes that never mix, east-west and north-south, each ${lane}`]);
     out.push(['Which way', 'each lane runs the way the belt feeding it runs']);
   } else if (k === 'intern') {
     out.push(['Holds', `one item for ${fmt(BACK.internSecs)} s, then hands it to the tile in front of him`]);
     out.push(['Picks', 'from either row of the belt behind him, the item furthest along that the tile in front has room for; level, from the row he did not take from last; belts only, not an Overpass']);
+    out.push(['Rows', 'onto a belt in front of him, back on the row he took it from, and he leaves an item whose row there is full; onto a belt running past him, the near row']);
   } else if (k === 'bin') {
     out.push(['Pays', `${TIER_NAMES.slice(1).map((name, t) => `${name} ${cents(BACK.binPay[t + 1])}`).join(', ')} a supply; junk nothing. Shared between the players like any income`]);
     out.push(['Takes from', 'any side, and never fills up']);

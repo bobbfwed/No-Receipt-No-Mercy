@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, addPlayer, applyCommand, newPart, wants, give, stepBack, beltShape, takeOverBelt, fillBack,
-  BACK, BUILD, TICK_HZ, JUNK, dropTicks, useStock, addStock, takesSupply, unitsIn, stockCap, STATE_VERSION,
+  BACK, BUILD, TICK_HZ, JUNK, itemCode, dropTicks, useStock, addStock, takesSupply, unitsIn, stockCap, STATE_VERSION,
 } from '../src/sim/index.js';
 import { checksum, HostSession, ClientSession } from '../src/net/session.js';
 import { memoryPair } from '../src/net/transports.js';
@@ -74,15 +74,15 @@ test('a belt holds six items, three a row, and moves exactly as fast as before',
   assert.equal(BUILD.conv.cost, 2, 'nor the price');
   assert.deepEqual(newPart('conv', 0, E), { k: 'conv', o: 0, d: E, it: [], it2: [] });
   assert.deepEqual(newPart('over', 0), { k: 'over', o: 0, a: [], a2: [], b: [], b2: [] });
-  // Fed from behind by something that is not a belt, a dead-end line fills both rows.
+  // Fed on both rows from behind, a dead-end line fills both rows: six a tile.
   const s = blank();
   row(s, 3, 8, 5, E);
-  for (let t = 0; t < 20 * TICK_HZ; t++) { give(s, idx(s, 3, 5), 11, E); stepBack(s); }
+  for (let t = 0; t < 20 * TICK_HZ; t++) { give(s, idx(s, 3, 5), 11, E, 0, -1); give(s, idx(s, 3, 5), 11, E, 0, -2); stepBack(s); }
   for (let x = 3; x <= 8; x++) {
     assert.deepEqual(at(s, x, 5).it, full(11), `left row of tile ${x}`);
     assert.deepEqual(at(s, x, 5).it2, full(11), `right row of tile ${x}`);
   }
-  assert.equal(wants(s, idx(s, 3, 5), 11, E), false, 'six a tile and no more');
+  assert.equal(wants(s, idx(s, 3, 5), 11, E, 0, -1) || wants(s, idx(s, 3, 5), 11, E, 0, -2), false, 'six a tile and no more');
   // A lone item on the right row moves one step a tick, onto the next tile's right row at its
   // overshoot, and never onto the left row.
   const t = blank();
@@ -149,39 +149,84 @@ test('a merge puts both rows of the feeder on the near row of the belt it joins,
   assert.ok(Math.abs(n(2) - n(4)) <= 1 && n(2) + n(4) === 30 * 6, `the right feeder's rows: ${n(2)}, ${n(4)}`);
 });
 
-test('a machine, a Returns Drop, a Splitter or an Intern beside a belt loads the row on its side; behind it, the roomier row', () => {
-  /** Sets the part on (x, y) to hand over code now. */
-  const arm = (p, code) => {
-    if (p.k === 'drop') p.t = 1;
-    else if (p.k === 'still') p.out = code;
-    else p.h = code;
-  };
-  for (const k of ['still', 'drop', 'split', 'intern']) {
+/** Sets a part to hand over `code` now (a Splitter's or an Intern's from row `hr`). */
+function arm(p, code, hr = 0) {
+  if (p.k === 'drop') p.t = 1;
+  else if (p.k === 'still' || p.k === 'rebrand') p.out = code;
+  else { p.h = code; p.hr = hr; }
+}
+/** What a part still holds to hand over: a drop's junk waiting (t 0), a machine's out, a hand. */
+const holding = (p) => (p.k === 'drop' ? p.t === 0 : p.k === 'still' || p.k === 'rebrand' ? !!p.out : !!p.h);
+
+test('a machine, a Rebrander, a Returns Drop, a Splitter or an Intern beside a belt loads the row on its side', () => {
+  for (const k of ['still', 'rebrand', 'drop', 'split', 'intern']) {
     const code = k === 'drop' ? JUNK : 31;
     for (const [y, d, near] of [[4, S, 'it'], [6, N, 'it2']]) {
-      const s = blank();
-      row(s, 3, 12, 5, E);
-      arm(lay(s, 6, y, k, d), code);
-      run(s, 1);
-      const far = near === 'it' ? 'it2' : 'it';
-      assert.deepEqual(at(s, 6, 5)[near], [code, MID], `${k} on the ${near === 'it' ? 'left' : 'right'}: the near row, at the middle`);
-      assert.deepEqual(at(s, 6, 5)[far], [], `${k}: nothing on the far row`);
-    }
-    // Directly behind the belt: an empty row first (the left if both are), otherwise the row whose
-    // last item is further along, level the left.
-    for (const [it, it2, onto] of [
-      [[], [], 'it'], [[99, 100], [], 'it2'], [[], [99, 100], 'it'],
-      [[99, 100], [98, 150], 'it2'], [[99, 150], [98, 100], 'it'], [[99, 120], [98, 120], 'it'],
-    ]) {
-      const s = blank();
-      lay(s, 3, 5, 'conv', E);
-      at(s, 3, 5).it = it.slice();
-      at(s, 3, 5).it2 = it2.slice();
-      arm(lay(s, 2, 5, k, E), code);
-      run(s, 1);
-      assert.deepEqual(at(s, 3, 5)[onto].slice(-2), [code, 0], `${k} behind, ${JSON.stringify([it, it2])}: onto ${onto}`);
+      for (const hr of [0, 1]) {
+        const s = blank();
+        row(s, 3, 12, 5, E);
+        arm(lay(s, 6, y, k, d), code, hr);
+        run(s, 1);
+        const far = near === 'it' ? 'it2' : 'it';
+        assert.deepEqual(at(s, 6, 5)[near], [code, MID], `${k} on the ${near === 'it' ? 'left' : 'right'}: the near row, at the middle (whatever row its item came off)`);
+        assert.deepEqual(at(s, 6, 5)[far], [], `${k}: nothing on the far row`);
+      }
     }
   }
+});
+
+test('the owner\'s rule (2026-12-01): straight behind a belt, a part with no row loads only the left row, and a Splitter or an Intern only its item\'s own row; a full row never spills onto the other', () => {
+  // A machine, a Rebrander, a Returns Drop: the left row, waiting while it is full, the right row
+  // empty or not.
+  for (const k of ['still', 'rebrand', 'drop', 'split', 'intern']) {
+    const code = k === 'drop' ? JUNK : 31;
+    const rows = k === 'split' || k === 'intern' ? [0, 1] : [0];
+    for (const hr of rows) {
+      const mine = hr ? 'it2' : 'it', other = hr ? 'it' : 'it2';
+      for (const [onMine, onOther, goes] of [
+        [[], [], true], [[99, 100], [], true], [[], [98, 40], true], [[99, 150], [98, 100], true],
+        [[99, 40], [], false], [[99, 40], [98, 150], false],
+      ]) {
+        const s = blank();
+        const b = lay(s, 3, 5, 'conv', E);
+        b[mine] = onMine.slice();
+        b[other] = onOther.slice();
+        const p = lay(s, 2, 5, k, E);
+        arm(p, code, hr);
+        run(s, 1);
+        const what = `${k}${rows.length > 1 ? ` holding from the ${hr ? 'right' : 'left'} row` : ''}, ${JSON.stringify([onMine, onOther])}`;
+        assert.equal(b[other].length, onOther.length, `${what}: nothing onto the other row`);
+        if (goes) assert.deepEqual(b[mine].slice(-2), [code, 0], `${what}: onto its own row`);
+        else {
+          assert.equal(b[mine].length, onMine.length, `${what}: its row has no room, so it waits`);
+          assert.ok(holding(p), `${what}: still holding it`);
+        }
+      }
+    }
+  }
+});
+
+test('the same rule behind an Overpass lane: a part with no row loads the lane\'s left row only, a Splitter its item\'s own row', () => {
+  for (const [k, hr, mine] of [['still', 0, 'a'], ['rebrand', 0, 'a'], ['drop', 0, 'a'], ['split', 0, 'a'], ['split', 1, 'a2']]) {
+    const code = k === 'drop' ? JUNK : 31;
+    const other = mine === 'a' ? 'a2' : 'a';
+    for (const [onMine, goes] of [[[], true], [[99, 100], true], [[99, 40], false]]) {
+      const s = blank();
+      const p = lay(s, 8, 7, k, E);
+      arm(p, code, hr);
+      const o = lay(s, 9, 7, 'over'); // its east-west lane runs east: the part behind it sends that way
+      o[mine] = onMine.slice();
+      run(s, 1);
+      const what = `${k} (row ${hr}) behind, ${JSON.stringify(onMine)}`;
+      assert.deepEqual(o[other], [], `${what}: never the other row`);
+      if (goes) assert.deepEqual(o[mine].slice(-2), [code, 0], `${what}: onto ${mine}`);
+      else assert.ok(holding(p) && o[mine].length === onMine.length, `${what}: waits`);
+      assert.deepEqual([o.b, o.b2], [[], []], 'nothing on the other lane');
+    }
+  }
+});
+
+test('beside a corner-shaped belt, a part loads the near row, coming on at 0', () => {
   // Beside a corner (a belt with nothing behind it and this one feeder at its side): the near row,
   // coming on at 0 as round any corner.
   const s = blank();
@@ -346,12 +391,20 @@ test('takeOverBelt: an Overpass keeps both rows on its lane, a Splitter the item
   const q = newPart('over', 0);
   takeOverBelt({ k: 'conv', d: W, it: [11, 100], it2: [12, 50] }, q);
   assert.deepEqual([q.a, q.a2, q.b, q.b2], [[11, 100], [12, 50], [], []]);
-  // A Splitter: the item furthest along over both rows; level, the left row's.
-  for (const [it, it2, h] of [[[11, 150], [12, 200], 12], [[11, 150], [12, 150], 11], [[], [12, 10], 12], [[11, 10], [], 11], [[], [], 0]]) {
+  // A Splitter: the item furthest along over both rows; level, the left row's; and the row it was on.
+  for (const [it, it2, h, hr] of [[[11, 150], [12, 200], 12, 1], [[11, 150], [12, 150], 11, 0], [[], [12, 10], 12, 1], [[11, 10], [], 11, 0], [[], [], 0, 0]]) {
     const sp = newPart('split', 0, E);
     takeOverBelt({ k: 'conv', d: E, it, it2 }, sp);
-    assert.equal(sp.h, h, JSON.stringify([it, it2]));
+    assert.deepEqual([sp.h, sp.hr], [h, hr], JSON.stringify([it, it2]));
   }
+  // Placed on a belt by the command: it then puts the item back onto that row of the belt after it.
+  const c = blank();
+  row(c, 3, 9, 5, E);
+  at(c, 6, 5).it2.push(21, 200);
+  assert.ok(applyCommand(c, 0, { c: 'place', k: 'split', x: 6, y: 5, d: E, f: 1 }).ok);
+  assert.deepEqual([at(c, 6, 5).h, at(c, 6, 5).hr], [21, 1]);
+  run(c, 1);
+  assert.deepEqual([at(c, 7, 5).it, at(c, 7, 5).it2], [[], [21, 0]]);
   const m = newPart('still', 0, E);
   takeOverBelt({ k: 'conv', d: E, it: [1, 100], it2: [1, 50] }, m);
   assert.deepEqual(m, newPart('still', 0, E));
@@ -425,6 +478,18 @@ test('the checksum sees which row an item is on, and every turn kept between the
     assert.notEqual(checksum(s), was2, `${p.k}.r`);
     delete p.r;
     assert.equal(checksum(s), was2);
+  }
+  // The row a held item came from (hr), on a Splitter and an Intern: the same item, the other row.
+  lay(s, 11, 5, 'split', E);
+  for (const x of [10, 11]) {
+    const p = at(s, x, 5);
+    p.h = 21; p.hr = 0;
+    const was3 = checksum(s);
+    p.hr = 1;
+    assert.notEqual(checksum(s), was3, `${p.k}.hr`);
+    delete p.hr;
+    assert.equal(checksum(s), was3, `${p.k}: absent reads as the left row`);
+    p.h = 0;
   }
 });
 
@@ -550,25 +615,6 @@ test('Overpass: each lane\'s two rows take turns into a machine, and one lane\'s
   }
 });
 
-test('a part that is not a belt, directly behind an Overpass lane, loads its roomier row', () => {
-  for (const k of ['still', 'split']) {
-    for (const [a, a2, onto] of [
-      [[], [], 'a'], [[99, 100], [], 'a2'], [[], [99, 100], 'a'],
-      [[99, 100], [98, 150], 'a2'], [[99, 150], [98, 100], 'a'], [[99, 120], [98, 120], 'a'],
-    ]) {
-      const s = blank();
-      const p = lay(s, 8, 7, k, E);
-      if (k === 'still') p.out = 31; else p.h = 31;
-      const o = lay(s, 9, 7, 'over'); // its east-west lane runs east: the part behind it sends that way
-      o.a = a.slice();
-      o.a2 = a2.slice();
-      run(s, 1);
-      assert.deepEqual(o[onto].slice(-2), [31, 0], `${k} behind, ${JSON.stringify([a, a2])}: onto ${onto}`);
-      assert.deepEqual([o.b, o.b2], [[], []], 'nothing on the other lane');
-    }
-  }
-});
-
 test('a client given an old-shape state by the lobby message or a full copy fills in the rows, and sums as the host does', () => {
   const s = blank();
   row(s, 3, 8, 5, E);
@@ -625,4 +671,149 @@ test('the director calls a belt jammed when only its right row is jammed solid',
   p.it2 = [1, 220, 1, 140, 1, 60];
   lay(s, 6, 5, 'bin');
   assert.equal(jammedBelt(s), -1);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The owner's rule of 2026-12-01 (after 0.4.03 was first pushed): "If something is on the one side,
+// it stays on that side, even if there's room on the other side of the belt." A Splitter and an
+// Intern put each item back on the row it came from; nothing spills onto the other row for room.
+
+test('Splitter: Spite on the left row and Cola on the right come out each on its own row, on every way into a belt', () => {
+  const s = blank();
+  row(s, 2, 6, 5, E);
+  lay(s, 7, 5, 'split', E);
+  row(s, 8, 10, 5, E); lay(s, 11, 5, 'bin'); // front
+  col(s, 7, 2, 4, N); lay(s, 7, 1, 'bin'); // left way, north
+  col(s, 7, 6, 8, S); lay(s, 7, 9, 'bin'); // right way, south
+  const ways = { front: [8, 5], left: [7, 4], right: [7, 6] };
+  const seen = { front: new Set(), left: new Set(), right: new Set() };
+  for (let t = 0; t < 40 * TICK_HZ; t++) {
+    give(s, idx(s, 2, 5), 11, E, 0, 0);
+    give(s, idx(s, 2, 5), 21, E, 0, 1);
+    stepBack(s);
+    onlyOn(s, { it: [11], it2: [21] });
+    const sp = at(s, 7, 5);
+    if (sp.h) assert.equal(sp.hr, sp.h === 11 ? 0 : 1, 'it remembers the row it came in on');
+    for (const [w, [x, y]] of Object.entries(ways)) for (const c of [...codesOn(at(s, x, y).it), ...codesOn(at(s, x, y).it2)]) seen[w].add(c);
+  }
+  for (const w of Object.keys(ways)) assert.deepEqual([...seen[w]].sort(), [11, 21], `${w}: both, each on its own row`);
+});
+
+test('Splitter: holds an item whose row is full on a way, though the other row is free, and passes it to another way that has room on that row', () => {
+  for (const other of [false, true]) {
+    const s = blank();
+    lay(s, 7, 5, 'split', E);
+    lay(s, 8, 5, 'conv', E); // the front way: a dead end, its left row full, its right row empty
+    at(s, 8, 5).it = full(11);
+    if (other) { col(s, 7, 2, 4, N); lay(s, 7, 1, 'bin'); }
+    Object.assign(at(s, 7, 5), { h: 11, hr: 0 });
+    run(s, 30);
+    assert.deepEqual(at(s, 8, 5).it2, [], 'never onto the free right row');
+    if (other) assert.equal(at(s, 7, 5).h, 0, 'gone up the left way instead');
+    else assert.equal(at(s, 7, 5).h, 11, 'held, waiting for its row');
+  }
+  // And the same item off a right row is not held up by a full left row.
+  const s = blank();
+  lay(s, 7, 5, 'split', E);
+  lay(s, 8, 5, 'conv', E);
+  at(s, 8, 5).it = full(11);
+  Object.assign(at(s, 7, 5), { h: 21, hr: 1 });
+  run(s, 1);
+  assert.deepEqual([at(s, 7, 5).h, at(s, 8, 5).it2], [0, [21, 0]]);
+});
+
+test('Unpaid Intern: puts each item back on the row he took it from, and does not take one whose row in front is full; he takes the other material if its row has room', () => {
+  const setup = () => {
+    const s = blank();
+    lay(s, 4, 7, 'conv', S);
+    const p = lay(s, 5, 7, 'intern', E);
+    lay(s, 6, 7, 'conv', E); // in front: a dead end
+    at(s, 4, 7).it = [11, 150]; // Spite on the left row, further along
+    at(s, 4, 7).it2 = [21, 100]; // Cola on the right
+    return { s, p };
+  };
+  // The left row in front is full: he leaves the Spite and takes the Cola, and puts it on the right.
+  let { s, p } = setup();
+  at(s, 6, 7).it = full(11);
+  run(s, 1);
+  assert.deepEqual([p.h, p.hr], [21, 1]);
+  assert.deepEqual(codesOn(at(s, 4, 7).it), [11], 'the Spite stays');
+  run(s, Math.round(BACK.internSecs * TICK_HZ));
+  assert.deepEqual(at(s, 6, 7).it2, [21, 0], 'onto the right row');
+  assert.equal(at(s, 6, 7).it.length, 6);
+  // Room on both: the Spite, further along, goes on the left row; then the Cola on the right.
+  ({ s, p } = setup());
+  run(s, 1);
+  assert.deepEqual([p.h, p.hr], [11, 0]);
+  run(s, Math.round(BACK.internSecs * TICK_HZ));
+  assert.deepEqual(at(s, 6, 7).it, [11, 0]);
+  assert.deepEqual([p.h, p.hr], [21, 1], 'the Cola next');
+  run(s, Math.round(BACK.internSecs * TICK_HZ));
+  assert.deepEqual(codesOn(at(s, 6, 7).it), [11]);
+  assert.deepEqual(codesOn(at(s, 6, 7).it2), [21]);
+});
+
+test('the owner\'s goal: Spite loaded on one side and Cola on the other stay apart through a corner, a Splitter, an Overpass and an Intern', () => {
+  const s = blank();
+  // A line east along row 6. A Spite Still stands north of it (its left side), a Cola Cannery south
+  // (its right side); both are fed junk by hand.
+  row(s, 3, 12, 6, E);
+  const still = lay(s, 5, 5, 'still', S), cannery = lay(s, 7, 7, 'cannery', N);
+  // Round a corner south, into a Splitter facing south.
+  col(s, 13, 6, 8, S);
+  lay(s, 13, 9, 'split', S);
+  // Its front: on south through an Overpass, crossed by a line running west, into a bin.
+  lay(s, 13, 10, 'conv', S); lay(s, 13, 11, 'over'); col(s, 13, 12, 13, S); lay(s, 13, 14, 'bin');
+  row(s, 14, 15, 11, W); row(s, 10, 12, 11, W); lay(s, 9, 11, 'bin');
+  // Its left way (east): a line past an Unpaid Intern, who lifts items onto a line going south.
+  row(s, 14, 17, 9, E); lay(s, 18, 9, 'bin');
+  lay(s, 16, 10, 'intern', S); col(s, 16, 11, 13, S); lay(s, 16, 14, 'bin');
+  // Its right way (west).
+  row(s, 10, 12, 9, W); lay(s, 9, 9, 'bin');
+  assert.equal(beltShape(s, idx(s, 13, 6)), 1, 'a corner');
+  const spite = itemCode(1, 1), cola = itemCode(2, 1), wire = itemCode(5, 1);
+  const seen = new Map();
+  for (let t = 0; t < 150 * TICK_HZ; t++) {
+    if (still.n < 2) give(s, idx(s, 5, 5), JUNK, S);
+    if (cannery.n < 2) give(s, idx(s, 7, 7), JUNK, N);
+    // The crossing line carries Razor Wire on both rows, which must not get in either.
+    give(s, idx(s, 15, 11), wire, W, 0, 0); give(s, idx(s, 15, 11), wire, W, 0, 1);
+    stepBack(s);
+    for (let i = 0; i < s.back.length; i++) {
+      const p = s.back[i];
+      if (!p) continue;
+      const pairs = p.k === 'conv' ? [[p.it, p.it2]] : p.k === 'over' ? [[p.a, p.a2], [p.b, p.b2]] : [];
+      for (const [l, r] of pairs) {
+        for (const c of codesOn(l)) assert.ok(c === spite || c === wire, `tile ${i}, a left row: ${c}`);
+        for (const c of codesOn(r)) assert.ok(c === cola || c === wire, `tile ${i}, a right row: ${c}`);
+        for (const c of [...codesOn(l), ...codesOn(r)]) { if (!seen.has(i)) seen.set(i, new Set()); seen.get(i).add(c); }
+      }
+      if ((p.k === 'split' || p.k === 'intern') && p.h) assert.equal(p.hr | 0, p.h === spite ? 0 : 1, `${p.k}: its item's row`);
+    }
+  }
+  // Both materials got everywhere: the corner, every way out of the Splitter, across the Overpass,
+  // and down the Intern's line (he lifts each item off the tile behind him as it arrives).
+  for (const [x, y] of [[13, 7], [13, 10], [13, 12], [15, 9], [16, 12], [11, 9]]) {
+    const got = seen.get(idx(s, x, y)) || new Set();
+    assert.ok(got.has(spite) && got.has(cola), `${x},${y}: ${[...got]}`);
+  }
+  const over = seen.get(idx(s, 13, 11));
+  assert.ok(over.has(wire) && over.has(spite) && over.has(cola));
+});
+
+test('a Splitter or an Intern from before the owner\'s rule, holding an item with no row, puts it on the left row', () => {
+  const s = blank();
+  lay(s, 4, 5, 'conv', E);
+  const sp = lay(s, 3, 5, 'split', E);
+  sp.h = 21; delete sp.hr;
+  lay(s, 4, 8, 'conv', E);
+  const it = lay(s, 3, 8, 'intern', E);
+  it.h = 21; it.t = 0; delete it.hr;
+  const sum = checksum(s);
+  sp.hr = 0; it.hr = 0;
+  assert.equal(checksum(s), sum, 'no row reads as the left row');
+  delete sp.hr; delete it.hr;
+  run(s, 1);
+  assert.deepEqual([at(s, 4, 5).it, at(s, 4, 5).it2], [[21, 0], []]);
+  assert.deepEqual([at(s, 4, 8).it, at(s, 4, 8).it2], [[21, 0], []]);
 });

@@ -142,7 +142,7 @@ export const BUILD = {
   // `fixed`: placed by the map, never bought or removed by a player (the Returns Drop).
   conv: {
     name: 'Belt', cost: 2, group: 'back', back: true, rot: true,
-    desc: 'Carries anything put on it, two tiles a second, in two rows: six items to a tile. Whatever stands beside it loads the row on its side.',
+    desc: 'Carries anything put on it, two tiles a second, in two rows: six items to a tile. Whatever stands beside it loads the row on its side, and nothing ever spills onto the other row.',
   },
   split: {
     name: 'Splitter', cost: 15, group: 'back', back: true, rot: true,

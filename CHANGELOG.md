@@ -14,6 +14,7 @@ The factory moves to a second floor under the shop, called The Back, where belts
 - Whatever stands beside a belt loads the row on its own side, so a belt fed from both sides fills both rows.
 - Unpaid Interns take from either row, and take any supply the building in front of them has room for.
 - The Overpass carries two rows each way as well.
+- Items keep their row: a Splitter and an Unpaid Intern put each item back on the row it came from, and a row never spills onto the other, so one side can carry Bottled Spite and the other Rage Cola. A machine or Returns Drop straight behind a belt loads its left row only.
 
 ### 0.4.02 - 29 November 2026
 
