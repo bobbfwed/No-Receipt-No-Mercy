@@ -755,3 +755,30 @@ The owner opened a free account with ExpressTURN (expressturn.com) and its relay
 - The README's "Release history" section is generated from it by `node tools/readme.mjs` (one line a release; the current big version open, older ones folded), so the two cannot disagree.
 - `test/changelog.test.js` fails if the version the game shows has no entry at the top of `CHANGELOG.md`, if releases are out of order or under the wrong big version, or if an entry is not in the shape the script reads. So a release that bumps `RELEASE` needs its changelog entry in the same push, then `node tools/readme.mjs`.
 - Dates are the day of the last commit made while `src/version.js` held that number. Every number from 0.1.01 to 0.4.02 existed and is listed (40 releases).
+
+## Version 0.4.03: belts with two rows (owner's request of 2026-12-01, the rules built the same day, not yet played by a person)
+
+The owner: "the belts in The Back need to support two rows of materials. One is too limiting. Allow the belts to be loaded from the left and the right so it can hold twice as many things but travels just as fast as it does now. The unpaid interns can pull from either side of the belt. And will pull either material if there is empty space in the security building for it." The contract is `docs/architecture.md`, "The Back", marked 0.4.03. This step is the rules (`src/sim/back.js`, the checksum, the tests); **the drawing of the second row, the handbook and training text, and the demo layout follow in the next step**, so until then the second row is carried but not drawn.
+
+- Every belt has a left row (`it`) and a right row (`it2`), left and right as seen travelling along it. Each row is exactly the one row of 0.4.02 (same spacing, same speed), so a tile holds six items and a full belt delivers twelve a second. No number in `BACK` changed, nor the belt's price.
+- A belt row handing on straight, or round a corner, stays on its row. A belt running into the side of another (a merge) puts both its rows onto the near row of the belt it joins, in the middle, taking turns.
+- Any other part (machine, Rebrander, Returns Drop, Splitter, Unpaid Intern) beside a belt loads the row on its own side; directly behind it, the roomier row. So a belt fed from both sides fills both rows.
+- Where both rows hand into one place (a machine, a Rebrander, a Splitter, a Clearance Bin, a Dumbwaiter, the side of a belt) they take turns, and both may be taken in one tick: neither row starves.
+- The Unpaid Intern takes from either row the item furthest along that the tile in front wants now. A Dumbwaiter wants a supply only while its building has room for it, so he takes whichever supply the building can use.
+- The Overpass carries two rows each way (`a`/`a2`, `b`/`b2`). The Splitter keeps its one hand.
+- `wants` and `give` take a trailing `row` argument (0 left, 1 right, -1 or left out for a part that is not a belt row).
+- Old games: a state from before this (belts with one row) is filled in as it comes in (`fillBack`), its belts starting with an empty second row. `STATE_VERSION` stays 6, so a 0.4.01 or 0.4.02 save is still offered for resuming.
+- Speed: `stepBack` on the largest store with 3840 belt tiles, one row full, took 0.09 ms a tick before and about 0.15 ms after; with both rows full (twice the items) about 0.20 ms.
+- Tests: `test/rows.test.js` (new). Existing tests in `test/back.test.js` that fed a line from behind with a part now see both rows fill, so their rates and counts doubled (six a second became twelve, three a tile six); the tile-order test now turns its layout half round instead of mirroring it (a mirror swaps a belt's rows, and ties go to the left row) and also covers merges from both sides, an Overpass and an Intern.
+
+### Decisions made on the owner's behalf in 0.4.03
+- A merge puts both rows of the feeding belt onto the near row of the belt it joins (the side it comes in on), taking turns, rather than keeping left and right.
+- A part that is not a belt loads the row on its own side when it stands beside a belt, and the roomier row (an empty one first; level, the left) when it stands directly behind it.
+- Two rows handing into the same single place take turns: the row that did not hand over last goes first.
+- An Intern choosing between two items level with each other takes from the row he did not take from last.
+- The Overpass got two rows a lane as well, so a two-row belt crossing another keeps both rows.
+- The Splitter keeps one hand: it takes from the two rows of the belt behind it in turn, and is fast enough (one item a tick) for both rows of a full belt.
+- Old saved games load, their belts starting with an empty second row, instead of being thrown away.
+
+### Balance after 0.4.03 (`node tools/balance.mjs --table`, eight seeds, nothing retuned)
+- The bots' belt layouts do not use the second row on purpose, so little changed. Before and after this step: Normal, one player: nothing 3.0, floor 7.9, honest 10.1 (unchanged), keen 13.8 (was 14.3 on the same seeds; seed by seed from three events worse to four better, six of the eight within one, the stocked shares about the same). Two players: 7.6 / 11.8 (was 11.6) / 12.4 (was 12.6). Hard: 6.5 / 7.4 / 8.3 (was 8.4).
