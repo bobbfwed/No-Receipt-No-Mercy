@@ -9,13 +9,13 @@
       "Bash(git checkout -b *)",
       "Bash(git add *)",
       "Bash(git commit *)",
+      "Bash(git push *)",
       "Bash(python -m pytest *)",
       "Bash(npm run *)",
       "WebFetch(domain:docs.inductiveautomation.com)",
       "WebFetch(domain:developer.wordpress.org)"
     ],
     "ask": [
-      "Bash(git push *)",
       "Bash(sqlcmd *)"
     ],
     "deny": [

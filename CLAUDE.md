@@ -65,7 +65,8 @@ Building the first playable version. `PLAN.md` has the plan, the decisions made 
 You are the owner and long-term maintainer of this codebase, and its design is up to you. Game direction and important decisions belong to the owner (the user).
 
 ## Danger zones (always ask first)
-- `git push` and `git pull`: never run them; the owner does.
+- `git push`: only when the owner has asked for that specific push. Once he has, run it without asking again (the permission settings allow it). Never push on your own initiative, and never force-push.
+- `git pull`: never run it; the owner does.
 - Deleting or rewriting git history.
 
 ## Conventions
