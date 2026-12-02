@@ -235,6 +235,73 @@ The tutorial and the help text word their instructions for touch when the game i
 ## Chat
 With more than one player in the game, press Enter (or the Chat button) to type a line to everyone. It works in the lobby too.
 
+## Release history
+<!-- gen:releases -->
+One line for each release, newest first. For more about each one, see the [changelog](CHANGELOG.md).
+
+### Version 0.4
+The factory moves to a second floor under the shop, called The Back, where belts and machines turn returned junk into supplies that make security stronger.
+
+- **0.4.02** (29 November 2026): A relay server of the game's own lets friends on the same home network join each other's games.
+- **0.4.01** (27 November 2026): Belts are laid as a whole line in one drag, and every security building can be reinforced for cash in place of Duct Tape.
+- **0.4.00** (27 November 2026): The factory moves downstairs to The Back, where it makes supplies for security instead of money.
+
+<details>
+<summary><b>Version 0.3</b>: Every game is dealt five cards that change the rules, and the store gets the Card Trader, holiday bosses, two new designs and better controls on phones. (4 releases)</summary>
+
+- **0.3.04** (26 November 2026): Rebuilding is now something you ask for: auto-rebuild is gone, and a paid-for wreck goes back as soon as the way is clear.
+- **0.3.03** (24 November 2026): On phones and tablets a building can be dragged from the bar onto the floor, and the training shift points at what to press.
+- **0.3.02** (24 November 2026): Any player can pause the game for everyone, and a selected building shows its reach.
+- **0.3.01** (24 November 2026): Every game is dealt five cards that change the rules, and the Card Trader arrives with the Midnight Release.
+
+</details>
+
+<details>
+<summary><b>Version 0.2</b>: Every building gets separate upgrade tracks, and the game adds new security, many new shoppers, a boss every fifth sales event and endless games. (17 releases)</summary>
+
+- **0.2.17** (24 November 2026): Babies have more patience, and runaway kids no longer all run off in the first few seconds.
+- **0.2.16** (23 November 2026): On a computer, the auto-rebuild switch beside the big REBUILD button is gone; the one in the top bar stays.
+- **0.2.15** (23 November 2026): Auto-rebuild, and a big REBUILD button over the floor whenever something of yours is wrecked.
+- **0.2.14** (23 November 2026): DEB talks less as the game goes on, and there is a new 5x game speed.
+- **0.2.13** (23 November 2026): Players can go back to the lobby after a multiplayer game, and the game gets much harder after sales event 30.
+- **0.2.12** (21 November 2026): The Gym Bro runs out of hits, and later sales events have fewer shoppers.
+- **0.2.11** (19 November 2026): The boss walks more slowly, and there are more shoppers early in the game and fewer late.
+- **0.2.10** (18 November 2026): A crash with the Remove tool on touch screens is fixed, and the Soccer Mom chases at twice a mom's speed instead of three times.
+- **0.2.09** (18 November 2026): A new shopper, the Pregnant Lady, and half as many shoppers, who get tougher as the game goes on.
+- **0.2.08** (17 November 2026): A new store design, the Car Park, with tills on two walls.
+- **0.2.07** (16 November 2026): A tougher boss, with a smaller crowd round him.
+- **0.2.06** (16 November 2026): A boss walks in every fifth sales event, and games can now be endless.
+- **0.2.05** (16 November 2026): The Employee Handbook button moves under Join a game on the menu.
+- **0.2.04** (16 November 2026): Shoppers stopped by the TV Salesman walk over to his stand to watch, so it is clear what stopped them.
+- **0.2.03** (16 November 2026): The view no longer jumps when a building is picked, and opening the doors early no longer loses money.
+- **0.2.02** (16 November 2026): The Exhibitionist and Nudist Nan are drawn without censor bars.
+- **0.2.01** (16 November 2026): Every building gets separate upgrade tracks, and the game adds two new pieces of security and four new shoppers.
+
+</details>
+
+<details>
+<summary><b>Version 0.1</b>: The first numbered versions: a tower defense in a store's returns department, where a factory of belts and machines earns the money and security wears down the shoppers. (16 releases)</summary>
+
+- **0.1.16** (16 November 2026): The Employee Handbook arrives in the game, with every shopper and building and its numbers.
+- **0.1.15** (16 November 2026): Joined players see the game with less delay.
+- **0.1.14** (16 November 2026): More varied sound, with a voice for each kind of shopper.
+- **0.1.13** (15 November 2026): The training shift gets a second part, "The difficult customers".
+- **0.1.12** (15 November 2026): Online games send far less data, and a game can be saved and resumed.
+- **0.1.11** (15 November 2026): The host can choose the game's length, difficulty and starting cash, and up to seven can play.
+- **0.1.10** (15 November 2026): The game was checked on a real Android phone, and the full-screen button in the phone menu now has the right label.
+- **0.1.09** (15 November 2026): Moms can crawl back to their kids twice, kids run further and moms chase faster.
+- **0.1.08** (15 November 2026): Moms crawl to their runaway kids, and a player who leaves hands his money to the others.
+- **0.1.07** (15 November 2026): The game can be played on phones and tablets.
+- **0.1.06** (15 November 2026): Players can chat in the game.
+- **0.1.05** (15 November 2026): The game asks before you leave, and another player takes over when the host leaves.
+- **0.1.04** (15 November 2026): The Flat-Pack Showroom has wider doorways, so production lines fit through them.
+- **0.1.03** (15 November 2026): Machines match the colour of their floor, and turning a belt is free.
+- **0.1.02** (15 November 2026): Two statements in How to play are corrected, about belts stopping shoppers and about when to upgrade.
+- **0.1.01** (15 November 2026): The first numbered version, with a factory to run, security to build and up to six players online.
+
+</details>
+<!-- /gen:releases -->
+
 ## For developers
 - `node --test` runs the tests.
 - `PLAN.md` has the plan and the decisions taken so far.

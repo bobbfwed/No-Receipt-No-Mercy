@@ -1,7 +1,9 @@
 // Keeps the parts of README.md that change as the game grows up to date: the version number, the
 // list of store designs with a picture of each, The Back's parts and supplies (0.4), and the list
 // of shoppers with pictures and what they do. The text comes from the game's own data, so the
-// README cannot drift from the game.
+// README cannot drift from the game. The one exception is the release history: its one line per
+// release comes from CHANGELOG.md, which is written by hand and is the only place a release is
+// described (parseChangelog below reads it).
 //
 //   node tools/readme.mjs           rewrite those parts of README.md
 //   node tools/readme.mjs --shots   also retake the pictures in docs/img/ first (the dev server
@@ -9,7 +11,7 @@
 //                                   design or a shopper's drawing changes, or one is added.
 //
 // test/readme.test.js fails if README.md is out of date, so run this after every change to
-// src/version.js, the maps, The Back or the shoppers.
+// src/version.js, CHANGELOG.md, the maps, The Back or the shoppers.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -82,7 +84,90 @@ export function generated() {
   // How the game works (0.4, stage 6), section by section: the Employee Handbook's first tab.
   const howto = howItWorks().map((s) => `**${s.title}.** ${s.text}`).join('\n\n');
 
-  return { version, howto, maps, back, shoppers };
+  // The release history: one line a release, from CHANGELOG.md. The current big version is shown
+  // open; older ones are folded so the list stays short. (GitHub needs the blank line after
+  // </summary> for the list inside to be drawn as a list.)
+  const line = (r) => `- **${r.version}** (${r.date}): ${r.headline}`;
+  const [current, ...older] = parseChangelog(fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'));
+  const releases = [
+    'One line for each release, newest first. For more about each one, see the [changelog](CHANGELOG.md).',
+    '',
+    `### Version ${current.version}`,
+    current.description,
+    '',
+    ...current.releases.map(line),
+    ...older.flatMap((b) => [
+      '',
+      '<details>',
+      `<summary><b>Version ${b.version}</b>: ${b.description} (${b.releases.length} release${b.releases.length === 1 ? '' : 's'})</summary>`,
+      '',
+      ...b.releases.map(line),
+      '',
+      '</details>',
+    ]),
+  ].join('\n');
+
+  return { version, howto, maps, back, shoppers, releases };
+}
+
+const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December';
+
+/**
+ * Reads CHANGELOG.md: the big versions in file order (newest first), each as
+ * { version: '0.4', description, releases: [{ version: '0.4.02', date: '29 November 2026', headline }] }.
+ * The description is the first paragraph under "## Version 0.4" (any later paragraph before the
+ * first release is for the changelog's readers only); the headline is the bold line that opens a
+ * release, without the bold. Throws, naming the place, when the file is not in that shape, so a
+ * mistake in the changelog stops the README being written instead of showing up in it.
+ */
+export function parseChangelog(text) {
+  const bigs = [];
+  let big = null, rel = null, para = null;
+  const endPara = () => {
+    if (para && big && !rel && big.description === undefined) big.description = para.join(' ');
+    para = null;
+  };
+  for (const raw of text.replace(/\r\n?/g, '\n').split('\n')) {
+    const ln = raw.trimEnd();
+    if (/^#+\s/.test(ln)) {
+      if (!big && /^# /.test(ln)) continue; // the file's title
+      endPara();
+      if (rel && rel.headline === undefined) throw new Error(`CHANGELOG.md: release ${rel.version} has no bold headline line under its heading`);
+      if (big && !rel && big.description === undefined && /^### /.test(ln)) throw new Error(`CHANGELOG.md: Version ${big.version} has no description sentence under its heading`);
+      let m;
+      if ((m = /^## Version (\d+\.\d+)$/.exec(ln))) {
+        if (big && !big.releases.length) throw new Error(`CHANGELOG.md: Version ${big.version} has no releases`);
+        big = { version: m[1], description: undefined, releases: [] };
+        bigs.push(big);
+        rel = null;
+      } else if ((m = new RegExp(`^### (\\d+\\.\\d+\\.\\d{2}) - (\\d{1,2} (?:${MONTHS}) \\d{4})$`).exec(ln))) {
+        if (!big) throw new Error(`CHANGELOG.md: release ${m[1]} comes before any "## Version" heading`);
+        rel = { version: m[1], date: m[2], headline: undefined };
+        big.releases.push(rel);
+      } else {
+        throw new Error(`CHANGELOG.md: the heading "${ln}" does not match "## Version 0.4" or "### 0.4.02 - 29 November 2026"`);
+      }
+      continue;
+    }
+    if (!big) continue; // the title and the opening paragraph
+    if (!ln.trim()) { endPara(); continue; }
+    if (rel) {
+      if (rel.headline !== undefined) continue; // the release's list of changes
+      const m = /^\*\*(.+)\*\*$/.exec(ln.trim());
+      if (!m) throw new Error(`CHANGELOG.md: release ${rel.version} has no bold headline line under its heading (found "${ln.trim()}")`);
+      rel.headline = m[1].trim();
+    } else {
+      (para ||= []).push(ln.trim());
+    }
+  }
+  endPara();
+  if (rel && rel.headline === undefined) throw new Error(`CHANGELOG.md: release ${rel.version} has no bold headline line under its heading`);
+  if (!bigs.length) throw new Error('CHANGELOG.md has no "## Version" sections');
+  for (const b of bigs) {
+    if (b.description === undefined) throw new Error(`CHANGELOG.md: Version ${b.version} has no description sentence under its heading`);
+    if (!b.releases.length) throw new Error(`CHANGELOG.md: Version ${b.version} has no releases`);
+  }
+  return bigs;
 }
 
 /** README text with the generated parts put in. */

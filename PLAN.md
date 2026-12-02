@@ -749,3 +749,9 @@ The owner opened a free account with ExpressTURN (expressturn.com) and its relay
 - More shopper types. More kinds of boss (today it is one man with four titles). Ideas were put to the owner on 2026-11-17 (in `.claude/reports/2026-11-17-car-park.md`); nothing is to be built until he approves or changes them.
 - More map designs (the other three offered with the Car Park were a mall atrium with two ways round, a garden centre of hedges, and a stockroom of racking blocks), and tills on more than one wall on other designs.
 - Role restrictions as an optional hard mode.
+
+## Release history for players (2026-12-01, with 0.4.03)
+- `CHANGELOG.md` is written by hand and is the single place a release is described: every release, newest first, each with a one-sentence bold headline and a few plain bullets, in a plain, factual voice for players rather than developers (no jokes, no code terms).
+- The README's "Release history" section is generated from it by `node tools/readme.mjs` (one line a release; the current big version open, older ones folded), so the two cannot disagree.
+- `test/changelog.test.js` fails if the version the game shows has no entry at the top of `CHANGELOG.md`, if releases are out of order or under the wrong big version, or if an entry is not in the shape the script reads. So a release that bumps `RELEASE` needs its changelog entry in the same push, then `node tools/readme.mjs`.
+- Dates are the day of the last commit made while `src/version.js` held that number. Every number from 0.1.01 to 0.4.02 existed and is listed (40 releases).
