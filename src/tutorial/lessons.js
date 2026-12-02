@@ -640,11 +640,11 @@ export const STEPS = [
     view: 1,
     text: [
       `Do this: press Tab, click Intern (or press ${KEY('intern')}), press R until his arrow points LEFT, and click the highlighted tile beside the line. He stocks the Forklift Turret from the same belt.`,
-      `An Unpaid Intern takes off the belt behind him only what the tile in front of him wants, and hands it over; the rest rides on. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
+      `An Unpaid Intern takes off the belt behind him only what the tile in front of him wants, and hands it over; the rest rides on. A belt has two rows, one down each side, and he reaches into both. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
     ],
     touch: [
       'Do this: tap CHECK IN THE BACK, tap Intern in the bar, tap the rotate button at the end of the bar until his arrow points LEFT, and tap the highlighted tile beside the line. He stocks the Forklift Turret from the same belt.',
-      `An Unpaid Intern takes off the belt behind him only what the tile in front of him wants, and hands it over; the rest rides on. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
+      `An Unpaid Intern takes off the belt behind him only what the tile in front of him wants, and hands it over; the rest rides on. A belt has two rows, one down each side, and he reaches into both. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
     ],
     quip: "An Unpaid Intern beside the line, facing the Forklift. He works for exposure. Like your OnlyFans.",
     mood: 'smug',

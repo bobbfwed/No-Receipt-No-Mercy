@@ -142,7 +142,7 @@ export const BUILD = {
   // `fixed`: placed by the map, never bought or removed by a player (the Returns Drop).
   conv: {
     name: 'Belt', cost: 2, group: 'back', back: true, rot: true,
-    desc: 'Carries anything put on it, two tiles a second, three items to a tile.',
+    desc: 'Carries anything put on it, two tiles a second, in two rows: six items to a tile. Whatever stands beside it loads the row on its side.',
   },
   split: {
     name: 'Splitter', cost: 15, group: 'back', back: true, rot: true,
@@ -150,11 +150,11 @@ export const BUILD = {
   },
   over: {
     name: 'Overpass', cost: 15, group: 'back', back: true,
-    desc: 'Two belts crossing without mixing: one east-west, one north-south.',
+    desc: 'Two belts crossing without mixing: one east-west, one north-south, both rows of each kept apart.',
   },
   intern: {
     name: 'Unpaid Intern', cost: 20, group: 'back', back: true, rot: true,
-    desc: 'Picks what the tile in front wants off the belt behind him and hands it over.',
+    desc: 'Reaches into both rows of the belt behind him for whatever the tile in front has room for, and hands it over.',
   },
   bin: {
     name: 'Clearance Bin', cost: 20, group: 'back', back: true,

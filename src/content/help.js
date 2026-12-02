@@ -64,19 +64,19 @@ export const BACK_HOW = {
     use: 'Run a belt away from any side, or put a machine right against it: one line or four, it feeds them all, so more lines means less junk on each. MORE JUNK on its card makes it faster, for a price, a few times over.',
   },
   conv: {
-    does: `Carries whatever is put on it, in the direction of its arrows: ${word((BACK.step * TICK_HZ) / BACK.sub)} tiles a second, ${word(Math.floor(BACK.sub / BACK.gap))} items to a tile. Returned junk comes down the Returns Drops onto belts.`,
+    does: `Carries whatever is put on it, in the direction of its arrows: ${word((BACK.step * TICK_HZ) / BACK.sub)} tiles a second, in two rows, ${word(2 * Math.floor(BACK.sub / BACK.gap))} items to a tile. Whatever stands beside a belt loads the row on its side, so feed it from both sides or it runs half empty. A belt joining from the side squeezes onto the near row. Returned junk comes down the Returns Drops onto belts.`,
     use: 'Press on the first tile, drag to the last, let go: a whole line goes down the shortest way, with as few turns as it can, and goes round corners by itself. A plain belt it crosses becomes an Overpass, and the line stops where your money does. Items wait at the end of a belt that has nowhere to go. Turning a belt is free: lay belt over it again in the new direction, or point at it and press R. Q puts the tool down.',
   },
   split: {
-    does: 'Takes items from the belt behind it and deals them out in turn to the front, the left and the right, skipping any way that is full or has nothing to take them.',
+    does: 'Takes items from both rows of the belt behind it and deals them out in turn to the front, the left and the right, skipping any way that is full or has nothing to take them. A belt it hands to from the side gets them on the row nearest it.',
     use: 'Put it straight on a belt in a line (it replaces the belt) and lay belts away from any of its three other sides. One line in, up to three out, shared evenly. Press R before placing to turn it.',
   },
   over: {
-    does: 'Two belts crossing without mixing: one runs east-west underneath, the other north-south over the top.',
+    does: 'Two belts crossing without mixing: one runs east-west underneath, the other north-south over the top. Each keeps both its rows, left on the left and right on the right.',
     use: 'Easiest of all: drag a belt line across another one and the crossing becomes an Overpass by itself. Or put one where two lines must cross (straight on a belt, if you like: it replaces it). Each lane goes the way the belt feeding it goes.',
   },
   intern: {
-    does: 'Stands between two tiles. Picks the first item off the belt behind him that the tile in front of him will take, and hands it over. He is not paid, and it shows.',
+    does: 'Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for (for a Dumbwaiter, any supply the building above can still use), and hands it over. He is not paid, and it shows.',
     use: 'Put him beside a belt, facing away from it, with what you want fed in front of him: another belt, a Splitter, a Clearance Bin. Press R before placing to turn it.',
   },
   bin: {

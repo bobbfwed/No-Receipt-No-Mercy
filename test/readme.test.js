@@ -156,8 +156,9 @@ test('the supply tables match what each tier of stock really does, track by trac
 test("The Back's numbers in the handbook are the rules' own (0.4)", () => {
   const plain = createGame({ seed: 1 });
   const find = (k, label) => backFacts(k).find(([l]) => l === label)?.[1] || '';
-  // A belt: its speed and how many items a tile holds.
-  assert.ok(find('conv', 'Carries').startsWith(`${(BACK.step * TICK_HZ) / BACK.sub} tiles a second, ${Math.floor(BACK.sub / BACK.gap)} items`));
+  // A belt: its speed and how many items a tile holds (0.4.03: two rows, each as the one row was).
+  const perRow = Math.floor(BACK.sub / BACK.gap);
+  assert.ok(find('conv', 'Carries').startsWith(`${(BACK.step * TICK_HZ) / BACK.sub} tiles a second, in two rows of ${perRow}: ${2 * perRow} items`));
   // A machine's time, the Rebrander's for each tier, and the Returns Drop's rate and prices.
   const t = makeTicks(plain) / TICK_HZ;
   for (const k of ['still', 'cannery', 'spooler', 'bender']) assert.ok(find(k, 'Makes').includes(`every ${t} s`), k);

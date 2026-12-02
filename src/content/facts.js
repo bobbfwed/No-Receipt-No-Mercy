@@ -459,7 +459,9 @@ const laneSpeed = () => (BACK.step * TICK_HZ) / BACK.sub;
  */
 export function backFacts(k) {
   const def = BUILD[k], out = [];
-  const lane = `${fmt(laneSpeed())} tiles a second, ${Math.floor(BACK.sub / BACK.gap)} items to a tile`;
+  // (0.4.03) Two rows to a belt, each as the one row was.
+  const perRow = Math.floor(BACK.sub / BACK.gap);
+  const lane = `${fmt(laneSpeed())} tiles a second, in two rows of ${perRow}: ${2 * perRow} items to a tile`;
   if (k === 'drop') {
     out.push(['Junk', `${fmt(junkPerMinute(0))} pieces a minute as the store built it`]);
     const ups = [];
@@ -470,6 +472,7 @@ export function backFacts(k) {
   } else if (k === 'conv') {
     out.push(['Carries', lane]);
     out.push(['Takes from', 'behind and both sides, never head-on']);
+    out.push(['Rows', 'left and right, each keeping to its side round corners and onto the next belt. A part beside it loads the row on its side; a part behind it, the row with more room; a belt joining from the side, the near row']);
     out.push(['Laying', 'press on the first tile, drag to the last, let go: a line of belts the shortest way, with as few turns as it can. A plain belt it crosses becomes an Overpass, and the line stops where your money does']);
   } else if (k === 'split') {
     out.push(['Holds', 'one item at a time']);
@@ -479,7 +482,7 @@ export function backFacts(k) {
     out.push(['Which way', 'each lane runs the way the belt feeding it runs']);
   } else if (k === 'intern') {
     out.push(['Holds', `one item for ${fmt(BACK.internSecs)} s, then hands it to the tile in front of him`]);
-    out.push(['Picks', 'the front-most item on the belt behind him that the tile in front wants; belts only, not an Overpass']);
+    out.push(['Picks', 'from either row of the belt behind him, the item furthest along that the tile in front has room for; level, from the row he did not take from last; belts only, not an Overpass']);
   } else if (k === 'bin') {
     out.push(['Pays', `${TIER_NAMES.slice(1).map((name, t) => `${name} ${cents(BACK.binPay[t + 1])}`).join(', ')} a supply; junk nothing. Shared between the players like any income`]);
     out.push(['Takes from', 'any side, and never fills up']);
