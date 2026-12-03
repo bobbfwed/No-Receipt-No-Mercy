@@ -76,7 +76,7 @@ export const BACK_HOW = {
     use: 'Easiest of all: drag a belt line across another one and the crossing becomes an Overpass by itself. Or put one where two lines must cross (straight on a belt, if you like: it replaces it). Each lane goes the way the belt feeding it goes.',
   },
   intern: {
-    does: 'Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for (for a Dumbwaiter, any supply the building above can still use), and hands it over. Onto a belt in front of him it goes back on the row he took it from, so he never mixes your rows. He is not paid, and it shows.',
+    does: 'Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for (for a Dumbwaiter, any supply the building above can still use), and hands it over. Onto a belt in front of him it goes back on the row he took it from, so he never mixes your rows. Line several up and they pass it hand to hand, picking up only what the far end has room for. He is not paid, and it shows.',
     use: 'Put him beside a belt, facing away from it, with what you want fed in front of him: another belt, a Splitter, a Clearance Bin. Press R before placing to turn it.',
   },
   bin: {

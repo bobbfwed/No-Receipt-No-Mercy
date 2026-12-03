@@ -408,6 +408,10 @@ function build(state) {
       const t = nb(W, H, tiles[m], ways[k]);
       to[m * 4 + k] = t;
       if (t >= 0) outs[m * 4 + k] = entry(t, ways[k]);
+      // (0.4.04) An Intern handing to an Intern: the one in front is stepped first, so he passes
+      // his item on before he takes the next. (A belt behind an Intern is no edge: he takes from
+      // it, it never hands to him.)
+      if (t >= 0 && kinds[m] === INTERN && back[t] && back[t].k === 'intern') outs[m * 4 + k] = nodeAt[t * 2];
     }
   }
   // An Unpaid Intern also needs the tile behind him (he takes from it).
@@ -553,6 +557,10 @@ function roomAt(it, at) {
  *   Rebrander: a supply below Platinum (tier 4), from any side but its front, while fewer than 2
  *         are waiting
  *   Dumbwaiter: a supply its building takes now (takesSupply), from any side
+ *   Unpaid Intern (0.4.04, the owner's request): from another Intern standing behind him or at
+ *         his side and facing him (nothing else hands to him: from a belt he takes himself), when
+ *         his hand is empty and the far end of his chain wants the item now, as an item of its row
+ *         (chainWants); so a chain of Interns takes only what its far end has room for
  */
 export function wants(state, i, code, dir, over = 0, row = -1) {
   const p = state.back && state.back[i];
@@ -561,6 +569,7 @@ export function wants(state, i, code, dir, over = 0, row = -1) {
     switch (p.k) {
       case 'bin': return true;
       case 'split': return dir === p.d && !p.h;
+      case 'intern': return internWants(state, i, p, code, dir, row);
       case 'lift': return takesSupply(state.grid[p.a], code, state);
       case 'rebrand': {
         const tier = itemTier(code);
@@ -583,6 +592,46 @@ export function wants(state, i, code, dir, over = 0, row = -1) {
   const axis = dir & 1;
   if (c.od[i * 2 + axis] !== dir) return false;
   return roomBehind(itemRow(row) ? (axis ? p.b2 : p.a2) : axis ? p.b : p.a, over - lean);
+}
+
+/**
+ * How deep wants() has gone down a chain of Unpaid Interns, each asking the tile in front of him.
+ * A ring of Interns would ask round for ever: past CHAIN_MAX the answer is no.
+ */
+let chainDepth = 0;
+const CHAIN_MAX = 64;
+
+/**
+ * The Unpaid Intern p on tile i (0.4.04): would he take item `code` from the hand of an Intern
+ * arriving travelling in direction dir? Only from an Intern on the tile it comes from who faces
+ * him, never from the tile in front of him, with his own hand empty, and only if the far end of
+ * his chain wants it now (chainWants). See wants.
+ */
+function internWants(state, i, p, code, dir, row) {
+  if (p.h || dir === ((p.d + 2) & 3)) return false;
+  const from = nb(state.w, state.h, i, (dir + 2) & 3), g = from >= 0 ? state.back[from] : 0;
+  if (!g || g.k !== 'intern' || g.d !== dir) return false;
+  return chainWants(state, i, p, code, row);
+}
+
+/**
+ * Whether what the Unpaid Intern p on tile i would hand item `code` (on row `row`, as wants takes
+ * it) to wants it now (0.4.04). Another Intern in front of him, facing any way but back at him,
+ * is asked about his own front in turn, whatever is in his hand: a busy hand empties within
+ * internSecs, so it only makes the item wait in the chain, while the far end being full (a
+ * Dumbwaiter whose building has no room for it) means it would never get there. Without this, an
+ * Intern would only take an item while every hand ahead of him was empty, and a chain would
+ * carry one item at a time. A ring of Interns, with no far end, wants nothing (CHAIN_MAX).
+ */
+function chainWants(state, i, p, code, row) {
+  const front = nb(state.w, state.h, i, p.d);
+  if (front < 0 || chainDepth >= CHAIN_MAX) return false;
+  const q = state.back[front], r = -1 - itemRow(row);
+  chainDepth++;
+  const ok = q && q.k === 'intern' ? p.d !== ((q.d + 2) & 3) && chainWants(state, front, q, code, r)
+    : wants(state, front, code, p.d, 0, r);
+  chainDepth--;
+  return ok;
 }
 
 /** Puts item `code` on lane `it` at position `at`, keeping the lane in order, front first. */
@@ -645,6 +694,16 @@ export function give(state, i, code, dir, over = 0, row = -1) {
         const n = c.nodeAt[i * 2];
         if (n >= 0 && c.stamp[n] !== c.pass) c.freshA[n * 2] = 0;
       }
+      return true;
+    }
+    case 'intern': {
+      // (0.4.04) From another Intern's hand into his: he holds it for his own internSecs, and it
+      // keeps the row it came off (hr), so it goes back onto that row at the end of the chain.
+      p.h = code;
+      p.hr = itemRow(row);
+      p.t = Math.max(1, Math.round(BACK.internSecs * TICK_HZ));
+      // (He is always stepped before the Intern handing to him, so his hold starts counting next
+      // tick. Never at a ring's break: a ring of Interns has no far end, so it hands nothing on.)
       return true;
     }
     case 'bin': {
@@ -767,13 +826,15 @@ function leanFor(c, next, nn, front, row) {
 }
 
 /**
- * The array index (even) of the front-most item on row `it` (row number `row`) that tile `front`
- * wants now, arriving travelling in direction d from an Unpaid Intern's hand, or -1. Asked as an
- * item of that row (-1 - row: see itemRow), since onto a belt in front from behind it would go back
- * onto that same row, and that row may be full while the other is not.
+ * The array index (even) of the front-most item on row `it` (row number `row`) that the tile in
+ * front of the Unpaid Intern p (on tile i) wants now, from his hand, or -1. Asked as an item of that
+ * row (-1 - row: see itemRow), since onto a belt in front from behind it would go back onto that
+ * same row, and that row may be full while the other is not. With another Intern in front of him
+ * (0.4.04), the far end of the chain is asked, whatever the hands in between hold (chainWants), so
+ * he takes the next item while the one before is still on its way.
  */
-function firstWanted(state, it, row, front, d) {
-  for (let k = 0; k < it.length; k += 2) if (wants(state, front, it[k], d, 0, -1 - row)) return k;
+function firstWanted(state, it, row, i, p) {
+  for (let k = 0; k < it.length; k += 2) if (chainWants(state, i, p, it[k], -1 - row)) return k;
   return -1;
 }
 
@@ -858,7 +919,7 @@ export function stepBack(state, ev = null) {
           // from the row he did not take from last (r). He remembers the row (hr).
           const s = c.from[m], b = s >= 0 ? back[s] : null;
           if (b && b.k === 'conv') {
-            const k0 = firstWanted(state, b.it, 0, front, d), k1 = firstWanted(state, b.it2, 1, front, d);
+            const k0 = firstWanted(state, b.it, 0, i, p), k1 = firstWanted(state, b.it2, 1, i, p);
             const row = k0 < 0 ? (k1 < 0 ? -1 : 1) : k1 < 0 ? 0
               : b.it[k0 + 1] > b.it2[k1 + 1] ? 0 : b.it2[k1 + 1] > b.it[k0 + 1] ? 1 : p.r | 0;
             if (row >= 0) {

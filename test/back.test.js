@@ -602,8 +602,112 @@ test('Unpaid Intern: takes from the belt behind, only when the tile in front wan
   feed(u, 4, 1, S, 13, 10 * TICK_HZ); // (until items reach him)
   const ev = feed(u, 4, 1, S, 13, 12 * TICK_HZ);
   assert.ok(Math.abs(ev.length - (12 * TICK_HZ) / hold) <= 2, `${ev.length} in 12 s`);
-  // He takes from belts only, and nothing gives to him.
+  // He takes from belts himself, and nothing but another Intern gives to him (0.4.04).
   assert.equal(wants(u, 7 * u.w + 5, 11, E), false);
+});
+
+test('Unpaid Intern (0.4.04): hands to an Intern facing away from him, who holds it for internSecs too; a chain moves an item every internSecs', () => {
+  const hold = Math.round(BACK.internSecs * TICK_HZ);
+  // A belt running south past three Interns in a row facing west, the last putting into a bin.
+  const s = blank();
+  col(s, 10, 1, 14, S);
+  lay(s, 9, 7, 'intern', W);
+  lay(s, 8, 7, 'intern', W);
+  lay(s, 7, 7, 'intern', W);
+  lay(s, 6, 7, 'bin');
+  at(s, 10, 7).it = [11, 100];
+  run(s, 1);
+  assert.equal(at(s, 9, 7).h, 11, 'the first takes off the belt');
+  run(s, hold);
+  assert.deepEqual([at(s, 9, 7).h, at(s, 8, 7).h], [0, 11], 'and after internSecs puts it in the next one\'s hand');
+  assert.equal(at(s, 8, 7).t, hold, 'who holds it for his own internSecs');
+  run(s, hold);
+  assert.deepEqual([at(s, 8, 7).h, at(s, 7, 7).h], [0, 11]);
+  const ev = run(s, hold);
+  assert.equal(at(s, 7, 7).h, 0);
+  assert.equal(ev.filter((e) => e.e === 'binned').length, 1, 'into the bin at the end');
+  // Busy, the chain still takes the next item while the one before is on its way.
+  const u = blank();
+  col(u, 10, 1, 14, S);
+  lay(u, 9, 7, 'intern', W);
+  lay(u, 8, 7, 'intern', W);
+  lay(u, 7, 7, 'intern', W);
+  lay(u, 6, 7, 'bin');
+  feed(u, 10, 1, S, 13, 10 * TICK_HZ);
+  const got = feed(u, 10, 1, S, 13, 12 * TICK_HZ).filter((e) => e.e === 'binned').length;
+  assert.ok(Math.abs(got - (12 * TICK_HZ) / hold) <= 2, `${got} in 12 s`);
+});
+
+test('Unpaid Intern (0.4.04): a chain takes only what its far end has room for, and only from an Intern facing it', () => {
+  // The chain ends at a Spite Still, which takes only junk: of a supply and junk, the junk.
+  const s = blank();
+  lay(s, 4, 7, 'conv', S);
+  lay(s, 5, 7, 'intern', E);
+  lay(s, 6, 7, 'intern', E);
+  const still = lay(s, 7, 7, 'still', S);
+  at(s, 4, 7).it = [11, 150, JUNK, 50];
+  run(s, 1);
+  assert.equal(at(s, 5, 7).h, JUNK, 'the item the far end takes, though another is further along');
+  // A full far end: nothing taken at all, though both hands are empty.
+  const t = blank();
+  lay(t, 4, 7, 'conv', S);
+  lay(t, 5, 7, 'intern', E);
+  lay(t, 6, 7, 'intern', E);
+  Object.assign(lay(t, 7, 7, 'still', S), { n: 2, t: 1e6 });
+  at(t, 4, 7).it = [JUNK, 100];
+  run(t, 30);
+  assert.equal(at(t, 5, 7).h, 0);
+  assert.deepEqual(at(t, 4, 7).it, [JUNK, END]);
+  // A busy hand ahead only makes him wait: the next Intern holds one, the far end has room.
+  const u = blank();
+  lay(u, 5, 7, 'intern', E);
+  Object.assign(lay(u, 6, 7, 'intern', E), { h: JUNK, t: 5 });
+  lay(u, 7, 7, 'still', S);
+  assert.equal(wants(u, idx(u, 6, 7), JUNK, E), false, 'his hand is full');
+  run(u, 5);
+  assert.equal(still.n, 0); // (the first test's Still, untouched)
+  assert.equal(at(u, 7, 7).n, 1, 'he put it in');
+  assert.equal(wants(u, idx(u, 6, 7), JUNK, E), true, 'now he takes one');
+  // From an Intern facing him only: not from one facing elsewhere, nor from a belt or a Splitter
+  // pointing into him, nor from one standing in front of him facing back.
+  const v = blank();
+  lay(v, 6, 7, 'intern', E);
+  lay(v, 7, 7, 'bin');
+  const i = idx(v, 6, 7);
+  for (const [k, x, y, d, dir] of [['intern', 5, 7, N, E], ['conv', 5, 7, E, E], ['split', 5, 7, E, E], ['intern', 7, 6, S, S]]) {
+    lay(v, x, y, k, d);
+    assert.equal(wants(v, i, 11, dir), false, `${k} at ${x},${y} facing ${d}`);
+    v.back[idx(v, x, y)] = 0;
+    v.backVer++;
+  }
+  lay(v, 6, 6, 'intern', S);
+  assert.equal(wants(v, i, 11, S), true, 'from one at his side, facing him');
+  lay(v, 5, 7, 'intern', E);
+  assert.equal(wants(v, i, 11, E), true, 'and from one behind him');
+  lay(v, 7, 7, 'intern', W);
+  assert.equal(wants(v, i, 11, E), false, 'not when the one in front of him faces back at him: nowhere to go');
+});
+
+test('Unpaid Intern (0.4.04): an item keeps its row down a chain; a ring of Interns, with no end, holds what it has', () => {
+  const s = blank();
+  lay(s, 4, 7, 'conv', S);
+  lay(s, 5, 7, 'intern', E);
+  lay(s, 6, 7, 'intern', E);
+  lay(s, 7, 7, 'conv', E);
+  at(s, 4, 7).it2 = [11, 100];
+  run(s, 1 + 2 * Math.round(BACK.internSecs * TICK_HZ));
+  assert.deepEqual(at(s, 7, 7).it2, [11, 0], 'off the right row, back onto the right row');
+  assert.deepEqual(at(s, 7, 7).it, []);
+  // Four Interns in a square, each facing the next.
+  const r = blank();
+  const a = lay(r, 5, 5, 'intern', E);
+  lay(r, 6, 5, 'intern', S);
+  lay(r, 6, 6, 'intern', W);
+  lay(r, 5, 6, 'intern', N);
+  Object.assign(a, { h: 11, t: 1 });
+  run(r, 60);
+  assert.equal(codes(r).join(), '11', 'nothing lost or made');
+  assert.equal(a.h, 11, 'and it stays put: no end of the chain wants it');
 });
 
 test('Returns Drop: one junk every dropSecs; waits while nothing round it will take one; cannot be removed or turned', () => {

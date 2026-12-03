@@ -6,6 +6,14 @@ This file lists every version of No Receipt, No Mercy, newest first, with the da
 
 The factory moves to a second floor under the shop, called The Back, where belts and machines turn returned junk into supplies that make security stronger.
 
+### 0.4.04 - 2 December 2026
+
+**Unpaid Interns can pass items to each other, so a line of them carries supplies hand to hand.**
+
+- An Unpaid Intern takes from the hand of another Intern facing him, from behind or from either side, holds it for the usual time and hands it on.
+- A line of Interns only picks up what the far end has room for, so it never fills up with items nobody can use.
+- Items keep their row all the way along the line.
+
 ### 0.4.03 - 1 December 2026
 
 **Belts in The Back now carry two rows of items, so one belt holds twice as much.**

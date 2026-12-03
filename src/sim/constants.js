@@ -154,7 +154,7 @@ export const BUILD = {
   },
   intern: {
     name: 'Unpaid Intern', cost: 20, group: 'back', back: true, rot: true,
-    desc: 'Reaches into both rows of the belt behind him for whatever the tile in front has room for, and hands it over.',
+    desc: 'Reaches into both rows of the belt behind him for whatever the tile in front has room for, and hands it over. Line several up and they pass it hand to hand.',
   },
   bin: {
     name: 'Clearance Bin', cost: 20, group: 'back', back: true,

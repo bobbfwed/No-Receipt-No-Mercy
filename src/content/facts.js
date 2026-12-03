@@ -484,6 +484,7 @@ export function backFacts(k) {
   } else if (k === 'intern') {
     out.push(['Holds', `one item for ${fmt(BACK.internSecs)} s, then hands it to the tile in front of him`]);
     out.push(['Picks', 'from either row of the belt behind him, the item furthest along that the tile in front has room for; level, from the row he did not take from last; belts only, not an Overpass']);
+    out.push(['Chains', 'he also takes from the hand of another Intern facing him, from behind or either side. A line of Interns only picks up what the far end has room for']);
     out.push(['Rows', 'onto a belt in front of him, back on the row he took it from, and he leaves an item whose row there is full; onto a belt running past him, the near row']);
   } else if (k === 'bin') {
     out.push(['Pays', `${TIER_NAMES.slice(1).map((name, t) => `${name} ${cents(BACK.binPay[t + 1])}`).join(', ')} a supply; junk nothing. Shared between the players like any income`]);

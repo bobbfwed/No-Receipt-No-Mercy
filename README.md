@@ -3,7 +3,7 @@
 *The customer is always a prick.*
 
 <!-- gen:version -->
-**Play version 0.4.03 now: https://bobbfwed.github.io/No-Receipt-No-Mercy/** (nothing to install; works in a browser on a computer, a tablet or a phone).
+**Play version 0.4.04 now: https://bobbfwed.github.io/No-Receipt-No-Mercy/** (nothing to install; works in a browser on a computer, a tablet or a phone).
 <!-- /gen:version -->
 
 A co-op browser game for 1 to 7 players, set in the returns department of a discount warehouse. Shoppers pour in wanting refunds, and every one who reaches a till takes one out of your cash. On the shop floor you build a maze of crate stacks and security to make them give up on the way. Downstairs, in The Back, you run belts and machines that turn returned junk into supplies and send them up to your security, which is stronger while it is stocked and weaker the moment it runs dry. Dads walk straight through everything but walls and razor wire, gym bros smash your crates, and thieves steal your stock. You and your friends each have your own cash: every sales event you survive pays, more for clearing the floor quickly, and with friends the pay and the refunds are shared evenly. An HR chatbot called DEB insults you the whole time. Adults only.
@@ -94,7 +94,7 @@ Under the shop is **The Back** (Tab switches floors). Nothing down there gets in
 | **Belt** | $2 | Carries whatever is put on it, in the direction of its arrows: two tiles a second, in two rows, six items to a tile. Whatever stands beside a belt loads the row on its side, so feed it from both sides or it runs half empty; a machine or Returns Drop straight behind it only ever loads the left row. A belt joining from the side squeezes onto the near row. Nothing ever hops to the other row, however empty it is, so Spite down one side and Cola down the other stays that way all the way to the Dumbwaiter. Returned junk comes down the Returns Drops onto belts. |
 | **Splitter** | $15 | Takes items from both rows of the belt behind it and deals them out in turn to the front, the left and the right, skipping any way that is full or has nothing to take them. Straight onto a belt, each item goes back on the row it came in on, and a way whose row is full gets skipped even if the other row is empty. A belt it hands to from the side gets them on the row nearest it. |
 | **Overpass** | $15 | Two belts crossing without mixing: one runs east-west underneath, the other north-south over the top. Each keeps both its rows, left on the left and right on the right. |
-| **Unpaid Intern** | $20 | Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for (for a Dumbwaiter, any supply the building above can still use), and hands it over. Onto a belt in front of him it goes back on the row he took it from, so he never mixes your rows. He is not paid, and it shows. |
+| **Unpaid Intern** | $20 | Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for (for a Dumbwaiter, any supply the building above can still use), and hands it over. Onto a belt in front of him it goes back on the row he took it from, so he never mixes your rows. Line several up and they pass it hand to hand, picking up only what the far end has room for. He is not paid, and it shows. |
 | **Clearance Bin** | $20 | Takes anything from any side and gets rid of it. Junk pays nothing; leftover supplies pay pennies. |
 | **Spite Still** | $40 | Takes returned junk and boils it down into Bottled Spite, one every 2 seconds. Security stocked with Spite hits harder: Store Brand works like 2 levels of damage, and each tier up from a Rebrander adds 2 more. |
 | **Cola Cannery** | $40 | Takes returned junk and cans it as Rage Cola, one every 2 seconds. Security on Cola fires faster: Store Brand works like 2 levels of speed. |
@@ -242,6 +242,7 @@ One line for each release, newest first. For more about each one, see the [chang
 ### Version 0.4
 The factory moves to a second floor under the shop, called The Back, where belts and machines turn returned junk into supplies that make security stronger.
 
+- **0.4.04** (2 December 2026): Unpaid Interns can pass items to each other, so a line of them carries supplies hand to hand.
 - **0.4.03** (1 December 2026): Belts in The Back now carry two rows of items, so one belt holds twice as much.
 - **0.4.02** (29 November 2026): A relay server of the game's own lets friends on the same home network join each other's games.
 - **0.4.01** (27 November 2026): Belts are laid as a whole line in one drag, and every security building can be reinforced for cash in place of Duct Tape.

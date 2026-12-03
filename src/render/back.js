@@ -840,7 +840,9 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   const fresh = new Int32Array(MAXI + 2);
   /** Interns who handed something over this tick: their tiles (up to 32 a tick on screen). */
   const gave = new Int32Array(32);
-  let nGave = 0, gliding = 0, seenTick = -1;
+  /** (0.4.04) Interns who took something this tick, looked at once every intern has been (notePick). */
+  const took = new Int32Array(32);
+  let nGave = 0, nTook = 0, gliding = 0, seenTick = -1;
   /** DOTS while zoomed out past DOT_ZOOM (items on belts are drawn as dots), else 0: set by draw(). */
   let dots = 0;
   /** Below this zoom (CSS pixels a tile) a glide would be a pixel or two: none are started. */
@@ -909,8 +911,9 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   }
 
   /**
-   * (0.4.03) The Unpaid Intern p on tile i (x, y) has just taken p.h off the belt behind him: notes
-   * where it lay, from his tile's middle, in picked[], so his reach starts there. The rules keep
+   * (0.4.03) The Unpaid Intern p on tile i (x, y) has just taken p.h off the belt behind him (or,
+   * 0.4.04, from another intern's hand): notes where it lay, from his tile's middle, in picked[], so
+   * his reach starts there. The rules keep
    * the row he took it from as `hr`; the spot is that row's front-most item of that code as the
    * belt was last seen (the belt's snapshot is still last tick's: interns are looked at first), a
    * step on. Unseen, the middle of that row.
@@ -919,6 +922,18 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     const c = i * 3;
     picked[c] = 0;
     const j = nb(s, x, y, ((p.d & 3) + 2) & 3), q = j >= 0 ? s.back[j] : 0;
+    // (0.4.04) Handed to him by another intern facing him, one who let go this tick (only he can
+    // have taken it: that intern's front is this tile): from that one's outstretched hand. He is
+    // crossed off, so no belt takes him for the one who put its item down.
+    for (let k = 0; k < nGave; k++) {
+      const g = gave[k], r = g >= 0 ? s.back[g] : 0;
+      if (!r || r.k !== 'intern' || nb(s, g % s.w, (g / s.w) | 0, r.d & 3) !== i) continue;
+      gave[k] = -1;
+      picked[c] = p.h;
+      picked[c + 1] = ((g % s.w) - x) * T + HAND[r.d & 3][0];
+      picked[c + 2] = (((g / s.w) | 0) - y) * T + HAND[r.d & 3][1];
+      return;
+    }
     if (!q || q.k !== 'conv') return;
     const row = p.hr ? 1 : 0, b = j * SNAP, o = b + 1 + row * ROWSNAP;
     let pos = SUB / 2;
@@ -942,7 +957,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     }
     const tick = s.tick;
     const on = F.zoom >= GLIDE_ZOOM;
-    nGave = 0;
+    nGave = 0; nTook = 0;
     const { x0, y0, x1, y1 } = vis;
     // Interns first, so a belt can tell an item from a hand from one from the side, and so where
     // an intern took his item from is read from the belts as they were last tick.
@@ -960,12 +975,16 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
           else if (nGave < gave.length) gave[nGave++] = i;
         }
         // (0.4.03) He has just taken something: from which row, and where it lay.
+        // (Afterwards, 0.4.04: whether another intern handed it to him is known only once every
+        // intern has been looked at.)
         if (p.h && (p.h !== held || p.t > was)) {
-          if (seen) notePick(s, p, i, x, y, tick); else picked[b] = 0;
+          picked[b] = 0;
+          if (seen && nTook < took.length) took[nTook++] = i;
         }
         hands[b] = tick + 1; hands[b + 1] = p.h | 0; hands[b + 2] = p.t | 0;
       }
     }
+    for (let k = 0; k < nTook; k++) { const i = took[k]; notePick(s, back[i], i, i % W, (i / W) | 0, tick); }
     for (let y = y0; y < y1; y++) {
       for (let x = x0, i = y * W + x0; x < x1; x++, i++) {
         const p = back[i];
