@@ -193,6 +193,21 @@ export const BUILD = {
     name: 'Rebrander', cost: 15, group: 'back', back: true, rot: true,
     desc: 'Slaps a better label on any supply: one tier up a pass, slower each tier.',
   },
+  // Sorting the two rows of a belt (0.4.04, the owner's request). `sort`: their own group on the
+  // build bar, after the machines (BACK_GROUPS in src/ui/input.js), so the keys players already
+  // know stay where they are.
+  sidesplit: {
+    name: 'Side Splitter', cost: 15, group: 'back', back: true, rot: true, sort: true,
+    desc: 'Sends the left row of the belt behind it out to the left and the right row out to the right. Whatever a side will not take goes straight on.',
+  },
+  shuffle: {
+    name: 'Shuffler', cost: 15, group: 'back', back: true, rot: true, sort: true,
+    desc: 'Deals what comes in out over both rows evenly. Spite down one side and Cola down the other comes out mixed on both.',
+  },
+  swap: {
+    name: 'Side Swapper', cost: 10, group: 'back', back: true, rot: true, sort: true,
+    desc: 'Puts the left row of the belt on the right and the right row on the left.',
+  },
   // Under every tile of a building with `lift`; it comes and goes with the building (back.js,
   // syncLifts), so nobody buys, removes or turns one.
   lift: {

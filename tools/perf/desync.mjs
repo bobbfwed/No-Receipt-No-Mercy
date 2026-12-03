@@ -128,7 +128,7 @@ function makeLink(clock, rnd) {
 
 // ---- the scripted players ----------------------------------------------------------------------
 const SHOP = ['crate', 'crate', 'crate', 'sprinkler', 'sprinkler', 'forklift', 'wetfloor', 'samples', 'railgun', 'salesman'];
-const BACK = ['conv', 'conv', 'conv', 'conv', 'split', 'over', 'intern', 'still', 'cannery', 'spooler', 'bender', 'rebrand', 'bin'];
+const BACK = ['conv', 'conv', 'conv', 'conv', 'split', 'over', 'intern', 'still', 'cannery', 'spooler', 'bender', 'rebrand', 'bin', 'sidesplit', 'swap', 'shuffle'];
 
 function anchors(s, pred) { const out = []; for (let i = 0; i < s.grid.length; i++) { const b = s.grid[i]; if (b && b.part === undefined && pred(b)) out.push(i); } return out; }
 function backParts(s, pred) { const out = []; for (let i = 0; i < s.back.length; i++) { const p = s.back[i]; if (p && pred(p)) out.push(i); } return out; }

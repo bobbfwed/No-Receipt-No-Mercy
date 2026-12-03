@@ -164,12 +164,14 @@ const REINFORCE_MAX = BUILD.crate.reinforce.max;
 const HITS_WORD = ['no', 'one', 'two', 'three', 'four'][TUNE.smashMax] ?? String(TUNE.smashMax);
 
 // The Back's hotkeys, as its build bar numbers them (BACK_GROUPS in src/ui/input.js: what moves
-// things, then what makes them, in the order of BUILD; keys 1 to 9, 0 and -).
+// things, then what makes them, then what sorts rows (0.4.04), in the order of BUILD; keys 1 to 9,
+// 0, - and =).
 const BACK_ORDER = [
-  ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && k !== 'rebrand'),
+  ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && !BUILD[k].sort && k !== 'rebrand'),
   ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && (BUILD[k].supply || k === 'rebrand')),
+  ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && BUILD[k].sort),
 ];
-const KEY = (k) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-'][BACK_ORDER.indexOf(k)] || '';
+const KEY = (k) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='][BACK_ORDER.indexOf(k)] || '';
 
 /**
  * Marks for a list of [x, y, kind, facing, label] wanted buildings that are not correctly in place

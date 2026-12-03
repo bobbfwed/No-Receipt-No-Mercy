@@ -15,11 +15,12 @@ function nb(W, H, i, d) {
 
 /**
  * Whether a part is one a line may start or end beside (a part a belt cannot go on, but that takes
- * or gives items): a machine, a Rebrander, a Returns Drop, a Dumbwaiter, a Splitter, a Clearance Bin
- * or an Unpaid Intern.
+ * or gives items): a machine, a Rebrander, a Returns Drop, a Dumbwaiter, a Splitter, a Clearance Bin,
+ * an Unpaid Intern, or (0.4.04) a Side Splitter, Side Swapper or Shuffler.
  */
 function isEndPart(p) {
-  return !!p && (p.k === 'drop' || p.k === 'lift' || p.k === 'split' || p.k === 'bin' || p.k === 'intern' || p.k === 'rebrand' || !!(BUILD[p.k] && BUILD[p.k].supply));
+  return !!p && (p.k === 'drop' || p.k === 'lift' || p.k === 'split' || p.k === 'bin' || p.k === 'intern' || p.k === 'rebrand'
+    || p.k === 'sidesplit' || p.k === 'swap' || p.k === 'shuffle' || !!(BUILD[p.k] && BUILD[p.k].supply));
 }
 
 /**
@@ -28,8 +29,8 @@ function isEndPart(p) {
  * Bin, a Dumbwaiter) may be left any way: the line is the player's to judge.
  */
 function startWays(p) {
-  if (p.k === 'split') return [p.d, (p.d + 1) & 3, (p.d + 3) & 3];
-  if (p.k === 'intern' || p.k === 'rebrand' || BUILD[p.k].supply) return [p.d];
+  if (p.k === 'split' || p.k === 'sidesplit') return [p.d, (p.d + 1) & 3, (p.d + 3) & 3];
+  if (p.k === 'intern' || p.k === 'rebrand' || p.k === 'swap' || p.k === 'shuffle' || BUILD[p.k].supply) return [p.d];
   return [0, 1, 2, 3];
 }
 
@@ -41,7 +42,7 @@ function startWays(p) {
  */
 function endTakes(p, h) {
   if (p.k === 'bin' || p.k === 'lift') return true;
-  if (p.k === 'split' || p.k === 'intern') return h === p.d;
+  if (p.k === 'split' || p.k === 'intern' || p.k === 'sidesplit' || p.k === 'swap' || p.k === 'shuffle') return h === p.d;
   if (p.k === 'drop') return false;
   return h !== ((p.d + 2) & 3);
 }

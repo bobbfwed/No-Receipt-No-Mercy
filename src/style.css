@@ -3215,6 +3215,9 @@ html, body { overscroll-behavior: none; }
 .bb-back .bb-label { color: #e5e7eb; }
 .bb-back-machines { border-color: #8b5cf6; }
 .bb-back-machines .bb-label { color: #c4b5fd; }
+/* (0.4.04) The parts that sort a belt's two rows. */
+.bb-back-rows { border-color: #38bdf8; }
+.bb-back-rows .bb-label { color: #7dd3fc; }
 
 /* A security building's supplies in its sheet (0.4): one row per supply it takes. */
 .ts-stock { display: grid; grid-template-columns: auto auto auto auto 1fr; align-items: center; gap: 0.15rem 0.45rem; margin: 0.3rem 0 0.1rem; font-size: 0.78rem; }

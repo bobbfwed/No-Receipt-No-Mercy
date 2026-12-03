@@ -12,6 +12,18 @@
 //                                              it came in on (0 left, 1 right; absent reads 0), the
 //                                              row it goes back onto; r: which way took the last one
 //                                              (0 front, 1 left, 2 right)
+//   Side Splitter { k: 'sidesplit', o, d, h, h2, w }  (0.4.04) two hands: h the item that came in
+//                                              on the left row, h2 the right (0 when empty); the
+//                                              left one goes out of its left side, the right one
+//                                              out of its right, either straight on when its side
+//                                              will not take it; w: the hand that tries straight on
+//                                              first next time (0 left, 1 right)
+//   Side Swapper  { k: 'swap', o, d, h, h2, w }  (0.4.04) h came in on the left row and goes on
+//                                              along the right; h2 the other way round; w as above
+//   Shuffler      { k: 'shuffle', o, d, h, h2, l, l2, r, w }  (0.4.04) h goes on along the left row,
+//                                              h2 the right; l, l2: the last item given to each
+//                                              (0 none yet); r: the row for the next item when the
+//                                              last items do not decide (see shuffleHand); w as above
 //   Overpass      { k: 'over', o, a, a2, b, b2, r }  two lanes that do not mix, each with two rows
 //                                              like a belt's: a (left row) and a2 (right row) east-
 //                                              west, b and b2 north-south, left and right as seen
@@ -90,6 +102,12 @@ export const STOCK_TRACKS = ['dmg', 'spd', 'rng', 'wire'];
 const makes = (p) => p.k === 'rebrand' || !!BUILD[p.k].supply;
 
 /**
+ * The parts with a hand for each row of the belt behind them (0.4.04): the Side Splitter, the Side
+ * Swapper and the Shuffler. Each takes from behind only, and only into an empty hand.
+ */
+const TWO_HANDS = new Set(['sidesplit', 'swap', 'shuffle']);
+
+/**
  * Ticks between two pieces of junk from a Returns Drop with `lv` cash levels. With `state`, the
  * game's cards count too (the offatruck card: cardDrop); without, the plain time.
  */
@@ -147,6 +165,8 @@ export function newPart(k, o, d = 0) {
   else if (k === 'split') { p.h = 0; p.hr = 0; p.r = 2; } // (r 2: the first item goes to the front)
   else if (k === 'over') { p.a = []; p.a2 = []; p.b = []; p.b2 = []; }
   else if (k === 'intern') { p.h = 0; p.hr = 0; p.t = 0; }
+  else if (k === 'sidesplit' || k === 'swap') { p.h = 0; p.h2 = 0; p.w = 0; }
+  else if (k === 'shuffle') { p.h = 0; p.h2 = 0; p.l = 0; p.l2 = 0; p.r = 0; p.w = 0; }
   else if (k === 'rebrand') { p.q = []; p.t = 0; p.out = 0; }
   else if (BUILD[k].supply) { p.n = 0; p.t = 0; p.out = 0; }
   return p;
@@ -157,10 +177,17 @@ export function newPart(k, o, d = 0) {
  * crossings, and a part placed on a belt): an Overpass keeps them all, on the lane that runs the
  * belt's way, each row on its own row (it on a or b, it2 on a2 or b2), at their positions; a
  * Splitter the item furthest along of both rows (level: the left row's), in its hand, with the row
- * it was on (hr), so it goes back onto that row; anything else none.
+ * it was on (hr), so it goes back onto that row; a Side Splitter, Side Swapper or Shuffler (0.4.04)
+ * the front item of each row, in the hand for that row; anything else none.
  */
 export function takeOverBelt(belt, p) {
   const it = belt.it || [], it2 = belt.it2 || [];
+  if (TWO_HANDS.has(p.k)) {
+    if (it.length) p.h = it[0];
+    if (it2.length) p.h2 = it2[0];
+    if (p.k === 'shuffle') { p.l = p.h; p.l2 = p.h2; }
+    return;
+  }
   if (p.k === 'over') {
     const v = belt.d & 1;
     const lane = v ? p.b : p.a, lane2 = v ? p.b2 : p.a2;
@@ -206,7 +233,7 @@ export function fillBack(state) {
 // What a node in the order is. A belt is one lane; an Overpass is two (a and b); the parts that
 // pass items on are one node each. Clearance Bins and Dumbwaiters only take, so they need no turn
 // of their own.
-const CONV = 1, OVA = 2, OVB = 3, SPLIT = 4, INTERN = 5, DROP = 6, MACHINE = 7, REBRAND = 8;
+const CONV = 1, OVA = 2, OVB = 3, SPLIT = 4, INTERN = 5, DROP = 6, MACHINE = 7, REBRAND = 8, SIDES = 9, SWAP = 10, SHUFFLE = 11;
 
 const CACHE = new WeakMap();
 
@@ -219,8 +246,8 @@ function nb(W, H, i, d) {
 /** Whether a part (not an Overpass) puts items out in direction dir. */
 function sendsToward(p, dir) {
   if (!p) return false;
-  if (p.k === 'conv' || p.k === 'intern' || makes(p)) return p.d === dir;
-  if (p.k === 'split') return dir !== ((p.d + 2) & 3);
+  if (p.k === 'conv' || p.k === 'intern' || p.k === 'swap' || p.k === 'shuffle' || makes(p)) return p.d === dir;
+  if (p.k === 'split' || p.k === 'sidesplit') return dir !== ((p.d + 2) & 3);
   // (A Returns Drop shares out to all four sides, 0.4.01.)
   return p.k === 'drop';
 }
@@ -233,7 +260,7 @@ function sendsToward(p, dir) {
  */
 function leadsAway(p, dir) {
   if (!p) return false;
-  if (p.k === 'conv' || p.k === 'split') return p.d === dir;
+  if (p.k === 'conv' || p.k === 'split' || TWO_HANDS.has(p.k)) return p.d === dir;
   if (p.k === 'bin' || p.k === 'lift') return true;
   return makes(p) && dir !== ((p.d + 2) & 3);
 }
@@ -283,8 +310,8 @@ function overpassLanes(back, W, H) {
 function feeds(back, od, j, dir) {
   const p = back[j];
   if (!p) return false;
-  if (p.k === 'conv' || makes(p)) return p.d === dir;
-  if (p.k === 'split') return dir !== ((p.d + 2) & 3);
+  if (p.k === 'conv' || p.k === 'swap' || p.k === 'shuffle' || makes(p)) return p.d === dir;
+  if (p.k === 'split' || p.k === 'sidesplit') return dir !== ((p.d + 2) & 3);
   if (p.k === 'over') return od[j * 2 + (dir & 1)] === dir;
   // (A Returns Drop feeds every side, as a Splitter feeds its three ways: 0.4.01.)
   return p.k === 'drop';
@@ -344,7 +371,7 @@ export function takesFrom(state, j, dir) {
   switch (p.k) {
     case 'conv': return p.d !== ((dir + 2) & 3);
     case 'over': return cacheOf(state).od[j * 2 + (dir & 1)] === dir;
-    case 'split': case 'intern': return p.d === dir;
+    case 'split': case 'intern': case 'sidesplit': case 'swap': case 'shuffle': return p.d === dir;
     case 'bin': case 'lift': return true;
     case 'drop': return false;
     default: return makes(p) && dir !== ((p.d + 2) & 3);
@@ -384,26 +411,29 @@ function build(state) {
     if (p.k === 'conv') add(CONV, i, p.d, 0);
     else if (p.k === 'over') { add(OVA, i, od[i * 2], 0); add(OVB, i, od[i * 2 + 1], 1); }
     else if (p.k === 'split') add(SPLIT, i, p.d, 0);
+    else if (p.k === 'sidesplit') add(SIDES, i, p.d, 0);
+    else if (p.k === 'swap') add(SWAP, i, p.d, 0);
+    else if (p.k === 'shuffle') add(SHUFFLE, i, p.d, 0);
     else if (p.k === 'intern') add(INTERN, i, p.d, 0);
     else if (p.k === 'drop') add(DROP, i, 0, 0);
     else if (p.k === 'rebrand') add(REBRAND, i, p.d, 0);
     else if (BUILD[p.k].supply) add(MACHINE, i, p.d, 0);
   }
   const M = kinds.length;
-  // For each node, up to four tiles it hands to (a Splitter's front, left, right; a Returns Drop's
+  // For each node, up to four tiles it hands to (a Splitter's or a Side Splitter's front, left, right; a Returns Drop's
   // east, south, west and north, 0.4.01; everyone else's front) and the nodes on them (for the order).
   const to = new Int32Array(M * 4).fill(-1), outs = new Int32Array(M * 4).fill(-1);
   // (A machine or a Rebrander is stepped before whatever feeds it, like a belt: downstream first.)
   const entry = (t, dir) => {
     const q = back[t];
     if (!q) return -1;
-    if (q.k === 'conv' || q.k === 'split' || makes(q)) return nodeAt[t * 2];
+    if (q.k === 'conv' || q.k === 'split' || TWO_HANDS.has(q.k) || makes(q)) return nodeAt[t * 2];
     if (q.k === 'over') return nodeAt[t * 2 + (dir & 1)];
     return -1;
   };
   for (let m = 0; m < M; m++) {
     const d = dirs[m];
-    const ways = kinds[m] === SPLIT ? [d, (d + 3) & 3, (d + 1) & 3] : kinds[m] === DROP ? [0, 1, 2, 3] : [d];
+    const ways = kinds[m] === SPLIT || kinds[m] === SIDES ? [d, (d + 3) & 3, (d + 1) & 3] : kinds[m] === DROP ? [0, 1, 2, 3] : [d];
     for (let k = 0; k < ways.length; k++) {
       const t = nb(W, H, tiles[m], ways[k]);
       to[m * 4 + k] = t;
@@ -552,6 +582,9 @@ function roomAt(it, at) {
  *         the near row at the middle (MID), if no item of that row is within GAP of it; never head-on
  *   Overpass: on the lane running the way it travels, from behind, as a belt: on the item's row
  *   Splitter: from behind, when its hand is empty
+ *   Side Splitter, Side Swapper (0.4.04): from behind, into the hand for the item's row, when that
+ *         hand is empty
+ *   Shuffler (0.4.04): from behind, into the hand shuffleHand picks for the item, when it is empty
  *   Clearance Bin: anything, from any side
  *   machine: junk, from any side but its front, while fewer than 2 are waiting
  *   Rebrander: a supply below Platinum (tier 4), from any side but its front, while fewer than 2
@@ -569,6 +602,8 @@ export function wants(state, i, code, dir, over = 0, row = -1) {
     switch (p.k) {
       case 'bin': return true;
       case 'split': return dir === p.d && !p.h;
+      case 'sidesplit': case 'swap': return dir === p.d && !(itemRow(row) ? p.h2 : p.h);
+      case 'shuffle': return dir === p.d && shuffleHand(p, code) >= 0;
       case 'intern': return internWants(state, i, p, code, dir, row);
       case 'lift': return takesSupply(state.grid[p.a], code, state);
       case 'rebrand': {
@@ -634,6 +669,27 @@ function chainWants(state, i, p, code, row) {
   return ok;
 }
 
+/**
+ * Which hand of the Shuffler p takes item `code` (0.4.04): 0 the left, which hands it on along the
+ * left row, 1 the right; -1 if that hand is full (the item waits). Each row goes to the row whose
+ * last item (l, l2) was something else, so with Spite coming in on one row and Cola on the other,
+ * each row goes out Spite, Cola, Spite, Cola. When that does not decide (both last items were
+ * something else, or both were the same), the row whose turn it is (r), or the other if that hand is
+ * full, so one stream comes out spread evenly over both rows. A row it must go to by its last item
+ * is waited for, even with the other hand empty: otherwise a belt in front, which takes an item on
+ * a row only every few ticks, would undo the mixing.
+ */
+export function shuffleHand(p, code) {
+  const dl = (p.l | 0) !== code, dr = (p.l2 | 0) !== code;
+  if (dl !== dr) {
+    const k = dl ? 0 : 1;
+    return (k ? p.h2 : p.h) ? -1 : k;
+  }
+  const k = p.r | 0;
+  if (!(k ? p.h2 : p.h)) return k;
+  return (k ? p.h : p.h2) ? -1 : 1 - k;
+}
+
 /** Puts item `code` on lane `it` at position `at`, keeping the lane in order, front first. */
 function insert(it, code, at) {
   let k = it.length;
@@ -693,6 +749,29 @@ export function give(state, i, code, dir, over = 0, row = -1) {
       if (c && c.running) {
         const n = c.nodeAt[i * 2];
         if (n >= 0 && c.stamp[n] !== c.pass) c.freshA[n * 2] = 0;
+      }
+      return true;
+    }
+    case 'sidesplit':
+    case 'swap':
+    case 'shuffle': {
+      // (0.4.04) Into the hand for the item's row (a Shuffler: the hand shuffleHand picks, and it
+      // remembers what went to that row and passes the turn to the other).
+      let k;
+      if (p.k === 'shuffle') {
+        k = shuffleHand(p, code);
+        if (k) { p.h2 = code; p.l2 = code; } else { p.h = code; p.l = code; }
+        p.r = 1 - k;
+      } else {
+        k = itemRow(row);
+        if (k) p.h2 = code; else p.h = code;
+      }
+      // At the break of a ring it may get an item before its own turn this tick: that hand must
+      // not pass it on in the same tick, or the item would move twice.
+      const c = CACHE.get(state);
+      if (c && c.running) {
+        const n = c.nodeAt[i * 2];
+        if (n >= 0 && c.stamp[n] !== c.pass) c.freshA[n * 2 + k] = 0;
       }
       return true;
     }
@@ -903,6 +982,39 @@ export function stepBack(state, ev = null) {
           const way = k === 0 ? d : k === 1 ? (d + 3) & 3 : (d + 1) & 3;
           if (t >= 0 && give(state, t, p.h, way, 0, hr)) { p.h = 0; p.r = k; break; }
         }
+        break;
+      }
+      case SIDES:
+      case SWAP:
+      case SHUFFLE: {
+        // (0.4.04) Each hand on its own, the one that did not go first last time first (w), so that
+        // where both hand into one single place (straight on into a machine, say) neither starves.
+        // Not what a hand was given earlier this tick, before this turn (a ring's break: see give).
+        // A Side Splitter's left hand gives out of its left side, its right hand out of its right,
+        // each on its own row, and straight on (still on its own row) when that side will not take
+        // it. A Side Swapper's hands give straight on, each onto the other row; a Shuffler's onto
+        // their own (the left hand the left row).
+        const fresh0 = c.freshA[m * 2] >= 0, fresh1 = c.freshA[m * 2 + 1] >= 0;
+        c.freshA[m * 2] = c.freshA[m * 2 + 1] = -1;
+        c.stamp[m] = c.pass;
+        const front = to[m * 4], first = p.w | 0;
+        let last = -1;
+        for (let n = 0; n < 2; n++) {
+          const k = n ? 1 - first : first, code = k ? p.h2 : p.h;
+          if (!code || (k ? fresh1 : fresh0)) continue;
+          let gone = false;
+          if (kind === SIDES) {
+            const side = to[m * 4 + 1 + k];
+            gone = side >= 0 && give(state, side, code, k ? (d + 1) & 3 : (d + 3) & 3, 0, -1 - k);
+          }
+          if (!gone && front >= 0) {
+            const out = kind === SWAP ? 1 - k : k;
+            gone = give(state, front, code, d, 0, -1 - out);
+            if (gone) last = k;
+          }
+          if (gone) { if (k) p.h2 = 0; else p.h = 0; }
+        }
+        if (last >= 0 && (p.w | 0) !== 1 - last) p.w = 1 - last;
         break;
       }
       case INTERN: {

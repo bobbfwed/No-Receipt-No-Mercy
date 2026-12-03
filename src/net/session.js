@@ -229,6 +229,11 @@ export function checksum(s) {
       parts += ((p.h | 0) * 7 + (p.r | 0) * 3 + (p.t | 0) * 5 + (p.lv | 0) * 11 + (p.d | 0) + (p.n | 0) * 17) * wt;
       // (The row a Splitter's or an Intern's held item came from, 0.4.03: it goes back onto it.)
       if (p.hr) parts += 29 * wt;
+      // (0.4.04: the second hand of a Side Splitter, Side Swapper or Shuffler, which hand goes first,
+      // and a Shuffler's last item on each row.)
+      if (p.h2) { n++; codes += p.h2 * wt2; }
+      if (p.w) parts += 31 * wt;
+      if (p.l || p.l2) parts += ((p.l | 0) * 37 + (p.l2 | 0) * 41) * wt;
       // (Who owns it and what was spent on it, 0.4.01: a part laid on a belt, backPrice, and selling
       // it back read them. Whole dollars, and a part bought at its plain price has no `c`.)
       parts += (((p.o ?? -1) + 1) * 19 + (p.c | 0) * 23) * wt;

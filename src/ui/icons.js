@@ -41,6 +41,23 @@ const BUILDING = {
     <path d="M30 5l3-3 3 3-3 3z" fill="#c8915a" stroke="#111" stroke-width="1.2"/>`,
   split: `<path d="M2 15h14q6 0 10-6l4-6M16 25q6 0 10 6l4 6M2 15v10h36" fill="none" stroke="#2b2f36" stroke-width="7" stroke-linejoin="round"/>
     <path d="M10 20l11-4 7-10 5 3-6 11 6 11-5 3-7-10z" fill="#d4d8dc" stroke="#111" stroke-width="2" stroke-linejoin="round"/>`,
+  // The parts that sort a belt's two rows (0.4.04): a belt with a plate on it, its arrows in the
+  // left row's blue and the right row's pink.
+  sidesplit: `<path d="M2 20h36M20 20V2M20 20v18" fill="none" stroke="#2b2f36" stroke-width="9"/>
+    <rect x="8" y="8" width="24" height="24" rx="4" fill="#3b4148" stroke="#f97316" stroke-width="2"/>
+    <path d="M11 16q8 0 8-8" fill="none" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round"/>
+    <path d="M11 24q8 0 8 8" fill="none" stroke="#fca5a5" stroke-width="3" stroke-linecap="round"/>
+    <path d="M14 20h14" stroke="#f5f5f5" stroke-width="2.5" stroke-linecap="round"/>`,
+  swap: `<rect x="2" y="9" width="36" height="22" rx="3" fill="#2b2f36" ${S}/>
+    <rect x="9" y="6" width="22" height="28" rx="4" fill="#3b4148" stroke="#a5b4fc" stroke-width="2"/>
+    <path d="M12 14q8 0 14 12M12 26q8 0 14-12" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/>
+    <path d="M12 14q8 0 14 12" fill="none" stroke="#7dd3fc" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M12 26q8 0 14-12" fill="none" stroke="#fca5a5" stroke-width="2.6" stroke-linecap="round"/>`,
+  shuffle: `<rect x="2" y="9" width="36" height="22" rx="3" fill="#2b2f36" ${S}/>
+    <rect x="7" y="6" width="26" height="28" rx="4" fill="#3b4148" stroke="#fde047" stroke-width="2"/>
+    <path d="M10 14q5 0 6.5 6t6.5 6q5 0 7-6M10 26q5 0 6.5-6t6.5-6q5 0 7 6" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/>
+    <path d="M10 14q5 0 6.5 6t6.5 6q5 0 7-6" fill="none" stroke="#7dd3fc" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M10 26q5 0 6.5-6t6.5-6q5 0 7 6" fill="none" stroke="#fca5a5" stroke-width="2.6" stroke-linecap="round"/>`,
   over: `<rect x="13" y="2" width="14" height="36" fill="#2b2f36" ${S}/>
     <rect x="2" y="13" width="36" height="14" fill="#2b2f36" ${S}/>
     <rect x="10" y="10" width="20" height="20" fill="#facc15" ${S}/>

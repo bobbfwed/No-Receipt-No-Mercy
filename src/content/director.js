@@ -282,7 +282,7 @@ function canEverTake(state, j, code) {
   const q = state.back[j];
   if (!q) return false;
   switch (q.k) {
-    case 'conv': case 'over': case 'split': case 'intern': case 'bin': return true;
+    case 'conv': case 'over': case 'split': case 'intern': case 'bin': case 'sidesplit': case 'swap': case 'shuffle': return true;
     case 'lift': {
       const b = state.grid[q.a];
       const track = SUPPLY_TRACKS[itemType(code)];

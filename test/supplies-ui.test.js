@@ -86,14 +86,18 @@ test('a Returns Drop sheet: junk a minute, the next level, and why MORE JUNK can
   assert.equal(top.next, 0);
 });
 
-test("The Back's build bar: two groups, every part a player can buy once, keys like the shop bar's", () => {
-  assert.deepEqual(BACK_GROUPS.map((g) => g.label), ['BELTS', 'MACHINES']);
+test("The Back's build bar: three groups, every part a player can buy once, keys like the shop bar's", () => {
+  assert.deepEqual(BACK_GROUPS.map((g) => g.label), ['BELTS', 'MACHINES', 'ROWS']);
   assert.deepEqual(BACK_GROUPS[0].keys, ['conv', 'split', 'over', 'intern', 'bin']);
   assert.deepEqual(BACK_GROUPS[1].keys, ['still', 'cannery', 'spooler', 'bender', 'rebrand']);
+  // (0.4.04) The row sorters after the machines, so the keys players know stay put; the top row
+  // runs out of keys for the last one.
+  assert.deepEqual(BACK_GROUPS[2].keys, ['sidesplit', 'shuffle', 'swap']);
   const buyable = Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed);
   assert.deepEqual([...BACK_KEYS].sort(), [...buyable].sort());
-  assert.deepEqual(BACK_HOTKEYS, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
-  assert.equal(new Set(BACK_HOTKEYS).size, BACK_HOTKEYS.length, 'no key twice');
+  assert.deepEqual(BACK_HOTKEYS, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '']);
+  const keyed = BACK_HOTKEYS.filter(Boolean);
+  assert.equal(new Set(keyed).size, keyed.length, 'no key twice');
   assert.equal(hotkeyOf('rebrand'), '0');
   assert.equal(hotkeyOf('still'), '6');
   // The shop floor's own keys (0.4, with the old factory gone): 1 Crates, then security, in the

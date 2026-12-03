@@ -56,6 +56,8 @@ const BELT_PX = (STEP * TILE) / SUB;
 const TRANSIT = 1.5, MAX_GLIDE = 12;
 /** Where a Splitter holds its item, and where the belt feeding it ends, behind its middle. */
 const HOLD_AT = 6, IN_AT = TILE * (1.5 - END / SUB);
+/** (0.4.04) The parts with a hand for each row: Side Splitter, Side Swapper, Shuffler. */
+const TWO = new Set(['sidesplit', 'swap', 'shuffle']);
 /** How long a Clearance Bin's "+$" floats, in milliseconds. */
 const FLOAT_MS = 1300;
 
@@ -284,6 +286,88 @@ function paintSplitPlate(g, d) {
   g.restore();
 }
 
+/** A dark steel plate bolted over a belt, for the parts that sort its rows (0.4.04). */
+function sortPlate(g, color) {
+  g.fillStyle = 'rgba(0,0,0,0.35)';
+  rr(g, -12, -12, 28, 28, 5); g.fill();
+  rr(g, -14, -14, 28, 28, 5);
+  paint(g, '#3b4148', 2.2);
+  rr(g, -11, -11, 22, 22, 3);
+  g.strokeStyle = color; g.lineWidth = 1.4; g.stroke();
+  for (const sx of [-11, 11]) for (const sy of [-11, 11]) circle(g, sx, sy, 1.3, C.steelLight, 0.8);
+}
+
+/** An arrowhead pointing along +x with its tip at (x, y). */
+function head(g, x, y, color) {
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x - 6.5, y - 4.5); g.lineTo(x - 6.5, y + 4.5); g.closePath();
+  g.lineJoin = 'round';
+  paint(g, color, 1.4);
+}
+
+/** A thick line along the current path: ink under colour. */
+function stroke2(g, color) {
+  g.lineCap = 'round';
+  g.strokeStyle = INK; g.lineWidth = 5; g.stroke();
+  g.strokeStyle = color; g.lineWidth = 2.6; g.stroke();
+}
+
+/** The left row's colour on the sorting parts' plates, and the right row's (0.4.04). */
+const ROW_L = '#7dd3fc', ROW_R = '#fca5a5';
+
+/**
+ * Side Swapper facing d (0.4.04): the plate, and two arrows crossing over it, the left row's to the
+ * right and the right row's to the left. (Local +x is the way it faces, +y its right.)
+ */
+function paintSwapPlate(g, d) {
+  g.save();
+  g.rotate(ROT[d]);
+  sortPlate(g, '#a5b4fc');
+  for (const [s, color] of [[-1, ROW_L], [1, ROW_R]]) {
+    g.beginPath(); g.moveTo(-9, s * 6); g.bezierCurveTo(-1, s * 6, -1, -s * 6, 5, -s * 6);
+    stroke2(g, color);
+    head(g, 11, -s * 6, color);
+  }
+  g.restore();
+}
+
+/**
+ * Shuffler facing d (0.4.04): the plate, and the two rows braided over it, crossing twice, in two
+ * colours, so each comes out on both sides.
+ */
+function paintShufflePlate(g, d) {
+  g.save();
+  g.rotate(ROT[d]);
+  sortPlate(g, '#fde047');
+  for (const [s, color] of [[-1, ROW_L], [1, ROW_R]]) {
+    g.beginPath(); g.moveTo(-10, s * 6);
+    g.bezierCurveTo(-6, s * 6, -6, -s * 6, -2, -s * 6);
+    g.bezierCurveTo(2, -s * 6, 2, s * 6, 6, s * 6);
+    stroke2(g, color);
+    head(g, 12, s * 6, color);
+  }
+  g.restore();
+}
+
+/**
+ * Side Splitter facing d (0.4.04): the plate split down the middle, the left row's arrow bending
+ * out to the left, the right row's to the right, and a thin white one straight on for what
+ * overflows.
+ */
+function paintSideSplitPlate(g, d) {
+  g.save();
+  g.rotate(ROT[d]);
+  sortPlate(g, C.orange);
+  g.beginPath(); g.moveTo(-6, 0); g.lineTo(7, 0);
+  stroke2(g, '#f5f5f5');
+  head(g, 12, 0, '#f5f5f5');
+  for (const [s, color] of [[-1, ROW_L], [1, ROW_R]]) {
+    g.beginPath(); g.moveTo(-10, s * 5); g.quadraticCurveTo(-1, s * 5, -1, s * 9);
+    stroke2(g, color);
+    g.save(); g.translate(-1, s * 15); g.rotate(s * Math.PI / 2); head(g, 0, 0, color); g.restore();
+  }
+  g.restore();
+}
+
 /**
  * Overpass: the bridge carrying the north-south lane over the east-west one, running in direction
  * d (1 south or 3 north), its chevrons at animation step `step`. A belt between raised,
@@ -495,6 +579,18 @@ function drawWireLamp(ctx, x, y, k) {
 
 /** One step in each direction (0 east, 1 south, 2 west, 3 north). */
 const AHEAD_X = [1, 0, -1, 0], AHEAD_Y = [0, 1, 0, -1];
+
+/**
+ * (0.4.04) Where hand k (0 left, 1 right) of a part facing d with a hand for each row holds its
+ * item, from the tile's middle (cx, cy), into out = [x, y]: behind its middle like a Splitter's, on
+ * that row's side of the belt.
+ */
+function handAt(cx, cy, d, k, out) {
+  const sd = k ? (d + 1) & 3 : (d + 3) & 3;
+  out[0] = cx - AHEAD_X[d] * HOLD_AT + AHEAD_X[sd] * ROW_OFF;
+  out[1] = cy - AHEAD_Y[d] * HOLD_AT + AHEAD_Y[sd] * ROW_OFF - 1;
+  return out;
+}
 
 /**
  * Where the Unpaid Intern holds his item as he hands it over, from the tile's middle, by the way he
@@ -732,7 +828,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     const out = [[items, 1, 1], [items, DOTS + 1, DOTS + 1]];
     for (const type of SUPPLY_TYPES) for (let tier = 1; tier <= 4; tier++) for (const k of [0, DOTS]) out.push([items, k + type * 10 + tier, k + type * 10 + tier]);
     const add = (kind, d, step) => { const key = kind * 64 + d * 8 + step; out.push([parts, key, key]); };
-    for (let d = 0; d < 4; d++) { add(SPLIT, d, 0); add(INTERN, d, 0); add(INTERN, d, 1); add(INTERN, d, 2); add(REBRAND, d, 0); add(REBRAND, d, 1); }
+    for (let d = 0; d < 4; d++) { add(SPLIT, d, 0); add(SIDESPLIT, d, 0); add(SWAP, d, 0); add(SHUFFLE, d, 0); add(INTERN, d, 0); add(INTERN, d, 1); add(INTERN, d, 2); add(REBRAND, d, 0); add(REBRAND, d, 1); }
     for (let open = 0; open < 16; open++) add(DROP, open >> 2, open & 3);
     for (const id of Object.values(MACHINE_ID)) for (let d = 0; d < 4; d++) { add(id, d, 0); add(id, d, 1); }
     for (const d of [1, 3]) for (let st = 0; st < PHASES; st++) add(BRIDGE, d, st);
@@ -740,7 +836,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     return out;
   }
 
-  const SPLIT = 1, BRIDGE = 2, DROP = 3, BIN = 4, INTERN = 5, REBRAND = 11, LIFT = 12;
+  const SPLIT = 1, BRIDGE = 2, DROP = 3, BIN = 4, INTERN = 5, REBRAND = 11, LIFT = 12, SIDESPLIT = 13, SWAP = 14, SHUFFLE = 15;
   // (A machine's sprite is per kind: 6 to 10. For machines and the Rebrander `step` is 1 at work;
   // for a Dumbwaiter it is 1 on the tile that carries the gauges. A Returns Drop's sprite is one per
   // set of open outlets: bits 2 and 3 of the set in d, bits 0 and 1 in step.)
@@ -748,7 +844,10 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   const PAINT = {
     [SPLIT]: paintSplitPlate, [BRIDGE]: paintBridge, [DROP]: (g, d, step) => paintDrop(g, d * 4 + step), [BIN]: paintBin, [INTERN]: (g, d, pose) => paintIntern(g, d, pose),
     [REBRAND]: (g, d, on) => paintRebrand(g, d, on === 1), [LIFT]: (g, d, on) => paintLift(g, on === 1),
+    [SIDESPLIT]: paintSideSplitPlate, [SWAP]: paintSwapPlate, [SHUFFLE]: paintShufflePlate,
   };
+  /** (0.4.04) The plate sprite of each part with a hand for each row. */
+  const PLATE = { sidesplit: SIDESPLIT, swap: SWAP, shuffle: SHUFFLE };
   for (const [k, id] of Object.entries(MACHINE_ID)) PAINT[id] = (g, d, on) => paintMachine(g, k, d, on === 1);
   function part(kind, d = 0, step = 0) {
     const key = kind * 64 + d * 8 + step;
@@ -832,6 +931,9 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   // Intern tile (0.4.03), the item he last took and where it lay on the belt: [code, x, y] from his
   // tile's middle, so his reach starts from the row it really came off.
   let marks = new Int32Array(0), shown = new Float64Array(0), picked = new Float64Array(0);
+  // (0.4.04) The same as `shown` for the right hand of a part with a hand for each row (its left
+  // hand uses `shown`).
+  let shown2 = new Float64Array(0);
   const pt = [0, 0];
   // Items still crossing a part, drawn after the parts (up to LATE a frame): code; x, y, size.
   const LATE = 96;
@@ -894,6 +996,15 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       o[2] = x; o[3] = y - 1; o[4] = 1; o[5] = BELT_K;
       return true;
     }
+    if (TWO.has(q.k)) {
+      // (0.4.04) Out of whichever hand showed that item; if both did, the one that let go of it.
+      const b = j * 3, in0 = shown[b] === code, in1 = shown2[b] === code;
+      const k = in0 && in1 ? (q.h === code && q.h2 !== code ? 1 : 0) : in1 ? 1 : 0;
+      const sh = k ? shown2 : shown;
+      if (sh[b] === code) { o[0] = sh[b + 1]; o[1] = sh[b + 2]; } else handAt(x, y, q.d, k, o);
+      o[2] = x; o[3] = y - 1; o[4] = 1; o[5] = BELT_K;
+      return true;
+    }
     if (q.k === 'drop') { o[0] = x; o[1] = y - 4; o[4] = 0; o[5] = BELT_K; return true; }
     if (q.k === 'rebrand' || MACHINE_ID[q.k]) { o[0] = x + AHEAD_X[q.d] * 13; o[1] = y + AHEAD_Y[q.d] * 13 - 1; o[4] = 0; o[5] = 1; return true; }
     return false;
@@ -952,7 +1063,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     const back = s.back, W = s.w, n = back.length;
     if (snap.length !== n * SNAP) {
       snap = new Int32Array(n * SNAP); hands = new Int32Array(n * 3); marks = new Int32Array(n); shown = new Float64Array(n * 3);
-      picked = new Float64Array(n * 3);
+      picked = new Float64Array(n * 3); shown2 = new Float64Array(n * 3);
       glides.clear();
     }
     const tick = s.tick;
@@ -1043,6 +1154,13 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
               else if (back[j] && back[j].k === 'split' && back[j].d === d) {
                 const hx = jx - AHEAD_X[d] * HOLD_AT, hy = jy - AHEAD_Y[d] * HOLD_AT - 1;
                 transit(startGlide(2, j, code0, 0, ex, ey, hx, hy, tick), Math.hypot(hx - ex, hy - ey));
+              } else if (back[j] && TWO.has(back[j].k) && back[j].d === d) {
+                // (0.4.04) Into the hand for its row; for a Shuffler, whichever hand it went to.
+                const q = back[j];
+                const k = q.k === 'shuffle' ? (q.h2 === code0 && q.h !== code0 ? 1 : 0) : row;
+                handAt(jx, jy, d, k, pt);
+                const hx = pt[0], hy = pt[1];
+                transit(startGlide(2, j, code0, 0, ex, ey, hx, hy, tick, k), Math.hypot(hx - ex, hy - ey));
               }
             }
           }
@@ -1063,6 +1181,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
     for (let y = y0; y < y1; y++) {
       for (let x = x0, i = y * W + x0; x < x1; x++, i++) {
         const p = back[i];
+        if (p && TWO.has(p.k)) { letGo(s, p, i, x, y, tick); continue; }
         if (!p || p.k !== 'split' || !shown[i * 3]) continue;
         const r = p.h ? glides.held(i, p.h) : null;
         if (p.h && !(r && r.t0 === tick)) continue;
@@ -1072,6 +1191,33 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
         const jx = (j % W) * T + HALF, jy = ((j / W) | 0) * T + HALF;
         startGlide(1, j, shown[i * 3], 0, shown[i * 3 + 1], shown[i * 3 + 2], jx - AHEAD_X[way] * 6, jy - AHEAD_Y[way] * 6, tick).len = 7;
       }
+    }
+  }
+
+  /**
+   * (0.4.04) A part with a hand for each row (p, on tile i at x, y) that let go of what a hand
+   * showed (empty now, or holding one that came in this tick) straight into a machine, a Rebrander,
+   * a Bin or a Dumbwaiter: it goes in there. Out of a Side Splitter's hand, its own side if a part
+   * like that stands there, else straight on; out of the others, straight on. (Onto a belt, the
+   * belt's own glide takes it from the hand.)
+   */
+  function letGo(s, p, i, x, y, tick) {
+    const W = s.w;
+    for (let k = 0; k < 2; k++) {
+      const sh = k ? shown2 : shown, b = i * 3, code = sh[b];
+      if (!code) continue;
+      const h = k ? p.h2 : p.h;
+      const r = h ? glides.held(i, h, k) : null;
+      if (h && !(r && r.t0 === tick)) continue;
+      const side = k ? (p.d + 1) & 3 : (p.d + 3) & 3;
+      let way = p.d, j = nb(s, x, y, way);
+      if (p.k === 'sidesplit') {
+        const js = nb(s, x, y, side);
+        if (sink(s, js) || maker(s, js)) { way = side; j = js; }
+      }
+      if (!(sink(s, j) || maker(s, j))) continue;
+      const jx = (j % W) * T + HALF, jy = ((j / W) | 0) * T + HALF;
+      startGlide(1, j, code, 0, sh[b + 1], sh[b + 2], jx - AHEAD_X[way] * 6, jy - AHEAD_Y[way] * 6, tick).len = 7;
     }
   }
 
@@ -1123,6 +1269,16 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
           drawBeltTile(ctx, x, y, d, 0, takesFrom(s, nb(s, x, y, d), d) ? 0 : 2, phase, belts, base);
           if (takesFrom(s, nb(s, x, y, l), l)) drawBeltTile(ctx, x, y, l, -1, 4, phase, belts, base);
           if (takesFrom(s, nb(s, x, y, r), r)) drawBeltTile(ctx, x, y, r, 1, 4, phase, belts, base);
+        } else if (TWO.has(p.k)) {
+          // (0.4.04) In from behind and straight on; a Side Splitter also curves off to each side
+          // that something takes from, like a Splitter.
+          const d = p.d;
+          drawBeltTile(ctx, x, y, d, 0, takesFrom(s, nb(s, x, y, d), d) ? 0 : 2, phase, belts, base);
+          if (p.k === 'sidesplit') {
+            const l = (d + 3) & 3, r = (d + 1) & 3;
+            if (takesFrom(s, nb(s, x, y, l), l)) drawBeltTile(ctx, x, y, l, -1, 4, phase, belts, base);
+            if (takesFrom(s, nb(s, x, y, r), r)) drawBeltTile(ctx, x, y, r, 1, 4, phase, belts, base);
+          }
         } else if (p.k === 'over') {
           drawBeltTile(ctx, x, y, overpassDirs(s, i)[0], 0, 0, phase, belts, base);
         }
@@ -1172,6 +1328,22 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
               itemSmall(ctx, p.h, hx, hy, BELT_K);
               if (shown.length > i * 3) { shown[i * 3] = p.h; shown[i * 3 + 1] = hx; shown[i * 3 + 2] = hy; }
             } else if (shown.length > i * 3) shown[i * 3] = 0;
+            break;
+          case 'sidesplit':
+          case 'swap':
+          case 'shuffle':
+            // (0.4.04) The plate, then what each hand holds, on its own row's side.
+            stamp(ctx, part(PLATE[p.k], p.d), cx, cy);
+            for (let k = 0; k < 2; k++) {
+              const h = k ? p.h2 : p.h, sh = k ? shown2 : shown;
+              if (!h) { if (sh.length > i * 3) sh[i * 3] = 0; continue; }
+              handAt(cx, cy, p.d, k, pt);
+              let hx = pt[0], hy = pt[1];
+              const r = gliding ? glides.held(i, h, k) : null;
+              if (r) { glidePoint(r, progress(r, t), r.x1, r.y1, pt); hx = pt[0]; hy = pt[1]; }
+              itemSmall(ctx, h, hx, hy, BELT_K);
+              if (sh.length > i * 3) { sh[i * 3] = h; sh[i * 3 + 1] = hx; sh[i * 3 + 2] = hy; }
+            }
             break;
           case 'over': {
             const db = overpassDirs(s, i)[1];
@@ -1357,6 +1529,17 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       case 'over':
         drawBeltTile(ctx, x, y, 0, 0, 0, 0, belts, base);
         stamp(ctx, part(BRIDGE, 1, 0), cx, cy);
+        break;
+      case 'sidesplit':
+        drawBeltTile(ctx, x, y, d, 0, 0, 0, belts, base);
+        drawBeltTile(ctx, x, y, (d + 3) & 3, -1, 4, 0, belts, base);
+        drawBeltTile(ctx, x, y, (d + 1) & 3, 1, 4, 0, belts, base);
+        stamp(ctx, part(SIDESPLIT, d), cx, cy);
+        break;
+      case 'swap':
+      case 'shuffle':
+        drawBeltTile(ctx, x, y, d, 0, 0, 0, belts, base);
+        stamp(ctx, part(PLATE[k], d), cx, cy);
         break;
       case 'intern':
         stamp(ctx, part(INTERN, d), cx, cy);

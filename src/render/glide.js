@@ -112,10 +112,13 @@ export function createGlides(size = 48) {
       }
       return null;
     },
-    /** The newest hold (kind 2) of item `code` into the part on tile `tile`, or null. */
-    held(tile, code) {
+    /**
+     * The newest hold (kind 2) of item `code` into the part on tile `tile`, or null; with `row`
+     * (0.4.04: a part with a hand for each row), into that hand only.
+     */
+    held(tile, code, row = -1) {
       let best = null;
-      for (const r of pool) if (r.on && r.kind === 2 && r.tile === tile && r.code === code && (!best || r.t0 > best.t0)) best = r;
+      for (const r of pool) if (r.on && r.kind === 2 && r.tile === tile && r.code === code && (row < 0 || r.row === row) && (!best || r.t0 > best.t0)) best = r;
       return best;
     },
   };

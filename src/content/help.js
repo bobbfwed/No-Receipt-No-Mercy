@@ -71,6 +71,19 @@ export const BACK_HOW = {
     does: 'Takes items from both rows of the belt behind it and deals them out in turn to the front, the left and the right, skipping any way that is full or has nothing to take them. Straight onto a belt, each item goes back on the row it came in on, and a way whose row is full gets skipped even if the other row is empty. A belt it hands to from the side gets them on the row nearest it.',
     use: 'Put it straight on a belt in a line (it replaces the belt) and lay belts away from any of its three other sides. One line in, up to three out, shared evenly. Press R before placing to turn it.',
   },
+  // The parts that sort a belt's two rows (0.4.04, the owner's request).
+  sidesplit: {
+    does: 'Sends the left row of the belt behind it out of its left side and the right row out of its right, each item on its own row. Whatever a side will not take, because it is full or there is nothing there, goes straight on instead, still on its own row: the overflow.',
+    use: 'Put it straight on a belt in a line (it replaces the belt) and lay belts away from its sides, and one straight on for the overflow. Load Spite down one side of the belt and Cola down the other, and each goes its own way. Press R before placing to turn it.',
+  },
+  swap: {
+    does: 'Takes both rows of the belt behind it and sends them on swapped: the left row goes on along the right, and the right row along the left. Nothing gets mixed.',
+    use: 'Put it straight on a belt in a line (it replaces the belt), with a belt carrying on in front of it. Handy when the row you want ends up on the wrong side for an Intern or a Side Splitter. Press R before placing to turn it.',
+  },
+  shuffle: {
+    does: 'Takes both rows of the belt behind it and deals them out evenly over both rows in front. One line coming in goes out half on each row; Spite down one side and Cola down the other goes out Spite, Cola, Spite, Cola on both rows.',
+    use: 'Put it straight on a belt in a line (it replaces the belt), with a belt carrying on in front of it. Use it to fill both rows from a machine that only loads one, or to feed every building on a line a bit of everything. Press R before placing to turn it.',
+  },
   over: {
     does: 'Two belts crossing without mixing: one runs east-west underneath, the other north-south over the top. Each keeps both its rows, left on the left and right on the right.',
     use: 'Easiest of all: drag a belt line across another one and the crossing becomes an Overpass by itself. Or put one where two lines must cross (straight on a belt, if you like: it replaces it). Each lane goes the way the belt feeding it goes.',

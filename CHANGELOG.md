@@ -8,11 +8,13 @@ The factory moves to a second floor under the shop, called The Back, where belts
 
 ### 0.4.04 - 2 December 2026
 
-**Unpaid Interns can pass items to each other, so a line of them carries supplies hand to hand.**
+**Three new parts sort the two rows of a belt, and Unpaid Interns can pass items to each other.**
 
-- An Unpaid Intern takes from the hand of another Intern facing him, from behind or from either side, holds it for the usual time and hands it on.
-- A line of Interns only picks up what the far end has room for, so it never fills up with items nobody can use.
-- Items keep their row all the way along the line.
+- Side Splitter: sends the left row out to the left and the right row out to the right. Whatever a side will not take goes straight on.
+- Side Swapper: puts the left row on the right and the right row on the left.
+- Shuffler: spreads what comes in evenly over both rows. Spite on one row and Cola on the other comes out taking turns on each row.
+- The three are in a new ROWS group on The Back's build bar, after the machines. All the old keys stay the same.
+- An Unpaid Intern takes from the hand of another Intern facing him, from behind or from either side, and hands it on. A line of Interns only picks up what the far end has room for, and items keep their row all the way along.
 
 ### 0.4.03 - 1 December 2026
 

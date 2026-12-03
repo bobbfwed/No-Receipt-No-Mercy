@@ -55,13 +55,15 @@ const ROW = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
  */
 export const HOTKEYS = BUILD_KEYS.map((k, i) => ROW[i] || '');
 /**
- * The Back's build bar in two groups (0.4): what moves things (belts, Splitter, Overpass, Intern,
- * Bin) and what makes them (the five machines and the Rebrander). Every part a player can buy is in
- * one of them, in the order of BUILD.
+ * The Back's build bar in groups (0.4): what moves things (belts, Splitter, Overpass, Intern, Bin),
+ * what makes them (the machines and the Rebrander), and (0.4.04) what sorts a belt's two rows (the
+ * parts with `sort`: after the machines, so the keys of the first two groups stay as they were).
+ * Every part a player can buy is in one of them, in the order of BUILD.
  */
 export const BACK_GROUPS = [
-  { id: 'belts', label: 'BELTS', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && k !== 'rebrand') },
+  { id: 'belts', label: 'BELTS', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && !BUILD[k].sort && k !== 'rebrand') },
   { id: 'machines', label: 'MACHINES', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && (BUILD[k].supply || k === 'rebrand')) },
+  { id: 'rows', label: 'ROWS', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && BUILD[k].sort) },
 ];
 export const BACK_KEYS = BACK_GROUPS.flatMap((g) => g.keys);
 /** The parts a player can build in The Back (not the map's Returns Drops), keys 1 to 9, 0, - there. */

@@ -24,7 +24,7 @@ export const SECURITY_ORDER = ['sprinkler', 'forklift', 'railgun', 'wetfloor', '
  * The Back's parts (0.4), in the order the junk meets them: the Returns Drop, what carries it, the
  * machines and the Rebrander, and the Dumbwaiter that takes the supplies up.
  */
-export const BACK_ORDER = ['drop', 'conv', 'split', 'over', 'intern', 'bin', 'still', 'cannery', 'spooler', 'bender', 'rebrand', 'lift'];
+export const BACK_ORDER = ['drop', 'conv', 'split', 'sidesplit', 'swap', 'shuffle', 'over', 'intern', 'bin', 'still', 'cannery', 'spooler', 'bender', 'rebrand', 'lift'];
 
 /** How much more patient shoppers are in wave n than in wave 1, by growth alone (the simulation's own). */
 export { patienceGrowth };
@@ -478,6 +478,15 @@ export function backFacts(k) {
     out.push(['Holds', 'one item at a time']);
     out.push(['Deals out', 'to the front, the left and the right in turn, skipping a way that will not take it']);
     out.push(['Rows', 'onto a belt straight ahead of a way, each item goes back on the row it came in on; a way whose row is full is skipped, even with the other row empty. A belt running past a way gets it on the near row']);
+  } else if (k === 'sidesplit') {
+    out.push(['Holds', 'one item from each row of the belt behind it']);
+    out.push(['Deals out', 'the left row out of its left side, the right row out of its right; whatever a side will not take goes straight on, still on its own row']);
+  } else if (k === 'swap') {
+    out.push(['Holds', 'one item from each row of the belt behind it']);
+    out.push(['Rows', 'what came in on the left row goes on along the right, and the right along the left']);
+  } else if (k === 'shuffle') {
+    out.push(['Holds', 'one item for each row of the belt in front of it']);
+    out.push(['Deals out', 'each item onto the row whose last item was something else, otherwise the two rows in turn: one line comes out evenly on both rows, and two kinds side by side come out taking turns on each row']);
   } else if (k === 'over') {
     out.push(['Carries', `two lanes that never mix, east-west and north-south, each ${lane}`]);
     out.push(['Which way', 'each lane runs the way the belt feeding it runs']);

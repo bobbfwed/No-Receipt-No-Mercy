@@ -27,7 +27,7 @@ try { const v = localStorage.getItem(FOLD_KEY); if (v !== null) folded = v === '
 
 const DIR_NAMES = ['east', 'south', 'west', 'north'];
 /** Names short enough for a button; the tooltip has the full one. */
-const SHORT = { conv: 'Belt', intern: 'Intern', bin: 'Bin', still: 'Still', cannery: 'Cannery', spooler: 'Spooler', bender: 'Bender', crate: 'Crates', sprinkler: 'Sprinkler', forklift: 'Forklift', wetfloor: 'Wet Floor', samples: 'Samples', salesman: 'Salesman', railgun: 'Laser' };
+const SHORT = { conv: 'Belt', sidesplit: 'Side Split', swap: 'Swapper', intern: 'Intern', bin: 'Bin', still: 'Still', cannery: 'Cannery', spooler: 'Spooler', bender: 'Bender', crate: 'Crates', sprinkler: 'Sprinkler', forklift: 'Forklift', wetfloor: 'Wet Floor', samples: 'Samples', salesman: 'Salesman', railgun: 'Laser' };
 const DIR_ARROWS = ['→', '↓', '←', '↑'];
 /**
  * The cheapest first level of reinforcement of any kind that can have one (0.4.01: every security
@@ -97,7 +97,8 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
       if (def.back) facts.push('The Back: shoppers never touch it');
       if (def.rot) facts.push('R rotates');
       if (def.size) facts.push(`${def.size[0]} x ${def.size[1]} tiles`);
-      lines.push(h('small', null, `${facts.join(' · ')} · key ${hotkeyOf(k)}`));
+      if (hotkeyOf(k)) facts.push(`key ${hotkeyOf(k)}`);
+      lines.push(h('small', null, facts.join(' · ')));
     } else {
       const t = TOOLS[k];
       lines.push(h('div', { class: 'tip-head' }, h('b', null, t.name)));
@@ -121,7 +122,7 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
     const btn = h('button', {
       type: 'button', class: `bb-btn grp-${def ? def.group : 'tool'} tool-${k}`, 'aria-pressed': 'false',
       'aria-describedby': 'build-tip', 'data-k': k,
-      'aria-label': def ? `${def.name}, $${def.cost}, key ${key}` : `${t.name} tool, key ${key}`,
+      'aria-label': def ? `${def.name}, ${def.cost}${key ? `, key ${key}` : ''}` : `${t.name} tool, key ${key}`,
       onclick: () => (t && t.action ? input.rebuild() : press(k)),
       // A finger has no hover, and a tapped button keeps focus on some phones: the tooltip comes
       // from a long press instead (below).
