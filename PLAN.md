@@ -824,6 +824,68 @@ The owner: "add three belt buildings: one that swaps the left and right side of 
 - Checked: the stuck-item fuzz with the new parts mixed in (about 100,000 items, none stuck); `tools/perf/desync.mjs` with the new parts in its random layouts (4 games, 41,145 comparisons, no differences); screenshots of a Spite Still and a Cola Cannery loading the two rows of one belt, through a Side Swapper or a Shuffler, into a Side Splitter.
 - Balance not rerun: no numbers changed, and the scripted players use none of the new parts.
 
+## Version 0.5: the two floors stop blocking each other (owner's notes of 2026-12-15, planned the same day, NOT BUILT YET)
+
+The owner's notes are at the end of this file ("Gameplay Notes and Feedback"). His complaint: in 0.4 a maze that handles both ordinary shoppers and dads leaves no room to supply anything but the Barb Bender, because every security building needs a Dumbwaiter below it that belts must stop at and go round. 0.5 changes how supplies reach security and how they are upgraded. This section is the plan; nothing in it is built. Work starts unattended on 2026-12-15 at 9:02 am. Questions that come up while the owner is away go in `.claude/reports/2026-12-15-v0.5-questions.md`.
+
+### The owner's answers (2026-12-15)
+- **The duplicating machine has no limit but is slow.** Anything except junk can be copied, copies can be copied again, and a ring of them that feeds itself is allowed. Copying takes as long as that item's top brand took to make (2, 4, 8, 16 seconds), so such a ring needs many machines. (Offered and turned down: copies that cannot be copied; a fixed short time for everything.)
+- **Combining keeps the best of each.** Every item carries a brand for each supply in it. Two identical items make one item with every supply in it one brand higher. Two different items make one item holding every supply either had, at the higher brand where both had it. It never jams; a badly matched pair wastes the weaker half. (Turned down: refusing a mismatch; one brand for the whole item.)
+- **The Back keeps the shop's obstacles.** Shelves, furniture and walls still go all the way down. A Returns Drop is a hatch in one of them, feeding the open tiles beside it.
+- **Names:** **Bundler** (combines two items; replaces the Rebrander), **BOGO Machine** (the duplicator; its copies are "knockoffs" in the jokes only, they are ordinary items), **Side Shover** (pushes both rows onto the row the player picks).
+
+### The rules as planned (the contract goes into `docs/architecture.md`, "The Back", when built)
+1. **Neither floor blocks the other.** The Dumbwaiter is gone as a part. Any part of The Back may stand under any shop building and any shop building over any part. The `'back'` refusal, `syncLifts` and the Dumbwaiters kept under rubble all go.
+2. **A security building takes supplies straight off a belt under it.** Every tile of a Pepper Sprinkler, Forklift Turret, Barcode Laser, Free Samples or TV Salesman is a hatch: each tick the building may take, from the belt under that tile, the item furthest along that it wants, from either row (rows take turns on a tie). The belt does not stop: whatever the building does not want rides on. Under an Overpass it reaches only the top lane (the bridge, the one drawn on top). It takes nothing from machines or other parts standing under it. The first building along a belt fills first.
+3. **An Unpaid Intern also hands upward.** Besides the part in front of him (as now), he serves the security buildings on the shop floor directly above his own tile and above the four tiles beside it. He picks up an item when one of those buildings wants it or the part in front does; buildings first, taking turns between them. Chains of Interns work as now.
+4. **Items carry a brand for each supply.** Junk stays `1`. A supply is `10000 + 1000 x wire + 100 x cord + 10 x cola + spite`, each digit a brand 0 to 4 (0: not in it). Store Brand Spite is 10001; Name Brand Spite with Premium Cola is 10032.
+5. **Stock stays per supply, as now** (6 units a supply, used per shot). A building wants an item if it can use at least one supply in it: it has that track, has room for a unit of it, and for Razor Wire has a wire direction. Taking it stocks every supply in it the building has room for; the rest of the item is wasted. So a building never starves of wire because its Spite is full.
+6. **Bundler** (replaces the Rebrander, about $15). Takes from behind only: one item from the left row and one from the right. It needs both, and takes no junk. Output as the owner chose above. Time by the higher brand going in: 2, 4, 8, 16 seconds (Store Brand counts as the 2 seconds a machine takes; the rest are the Rebrander's old times).
+7. **BOGO Machine** (new, dearer than the Bundler, about $40). Takes one item at a time from behind, either row, not junk. Puts two out: one on each row of a belt straight ahead (each waits for its own row); into anything else, one after the other. Time by the item's top brand: 2, 4, 8, 16 seconds. BOGO Machine into Bundler turns one stream into the next brand up, which is what the Rebrander did.
+8. **Side Shover** (new, about $10). Takes both rows from behind and puts everything on one row of the belt ahead. The side is the player's choice, changed at any time (a `side` command: a button on its sheet and a key), and drawn large in colour so the chosen row is obvious.
+9. **Gone:** Rebrander, Side Splitter, Dumbwaiter. **Staying as they are:** Belt, Splitter, Overpass, Clearance Bin, the four machines, Shuffler, Side Swapper, the Returns Drop's MORE JUNK, Razor Wire and wire directions, reinforcing, Wet Floor Sign upgrades, what thieves steal.
+10. **Returns Drops: half as many again in every store (rounded up), moved into obstacles.** Each stands in a shelf, piece of furniture or wall tile that has open floor beside it, near where the drops are now, shared fairly between the players' areas. A drop takes no open floor on either level. It still shares its junk between everything touching it. The training game keeps its own two drops.
+11. **Clearance Bin** pays the sum of what each supply in the item would pay alone.
+12. **Cards:** As Seen on TV speeds up Bundlers and BOGO Machines; Regifting Season adds 2 units to what every security building holds; Artisanal slows machines, Bundlers and BOGO Machines. The rest are unchanged.
+13. **Old saved games are thrown away** (`STATE_VERSION` 7): item numbers changed and Dumbwaiters are gone.
+14. **Version:** `VERSION` '0.5', `RELEASE` 0, a new "Version 0.5" section in `CHANGELOG.md`.
+
+### What this makes obsolete, and what it needs (thought through for the owner)
+- **Dumbwaiter:** obsolete as a thing that takes a tile. The Back still needs to show where security stands, so each belt tile under a security building is drawn with a hatch and that building's gauges, and the status mark when zoomed out. A security building with no belt under it and no Intern in reach gets a "not supplied" mark in The Back.
+- **Rebrander:** replaced. Upgrading now uses two items for one, so the same junk gives half as much a brand up, a quarter two brands up. The BOGO Machine and the extra Returns Drops are what pay for that.
+- **Side Splitter:** removed at the owner's word. A plain Splitter after a Side Shover or Side Swapper covers what it did.
+- **Unpaid Intern:** no longer needed for a building a belt can run under. Still the way to reach a building one tile off a belt, to serve up to five buildings from one spot, and to take only what is wanted off a busy belt.
+- **Extension Cord and mixed supplies:** in 0.4 the scripted players never found Cord worth its junk. A bundled item delivers Spite, Cola and Cord in one unit on one row, so all three become worth making. That is the owner's "all upgrades to buildings".
+- **A new part needed? No more than the three the owner listed.** The Side Shover and Side Swapper, with the Shuffler, cover every way of arranging two rows for a Bundler.
+- **Training shift:** lessons 10 to 18 and 21 teach the Dumbwaiter and the Rebrander and must be rewritten (belt under the Sprinkler, the Intern handing upward, BOGO Machine into Bundler). **Demo layout, handbook, help, DEB's lines** (about 25 mention the Rebrander or Dumbwaiter), **README and its pictures**, the project notes in `CLAUDE.md`: all follow.
+- **Combined items need a picture:** one token split into a coloured part for each supply in it, each part ringed in its own brand's colour; when zoomed out, a dot split the same way.
+
+### Balance (the owner: "mimic similar difficulty as 0.3.04")
+- Target, Normal, one player, the eight seeds, average sales event lost in: a careless player about 9 to 10, a careful one about 12 to 13 (0.3.04's scripted players: 9.4 / 12.4 / 12.1; 0.4.04: 10.1 / 13.8). A player who builds nothing in The Back should still lose clearly earlier. Two and three players within about 1.5 events of one player.
+- The scripted players are rewritten for the new rules, as the owner asked ("trial new Floor mazes and routes in The Back"): mazes that turn dads as well as shoppers (wire on more than the first wall), belts running under the walls' security, bundled Spite+Cola(+Cord), BOGO Machine into Bundler for brands, and one that builds a self-feeding BOGO ring, to find out how strong that is.
+- Levers, in the order they will be tried: the prices of the Bundler and BOGO Machine, their times, junk per Returns Drop (there are half as many again), event pay, the dad line.
+
+### Work packages, in order (each ends with `node --test` passing and a commit)
+1. **Rules:** items, stock, hatches, Interns, Bundler, BOGO Machine, Side Shover, the removals, cards, save version, checksum, `docs/architecture.md`, tests. Then a review of the diff against this plan.
+2. **Returns Drops in the maps** (can run beside 1: `maps.js` and its tests only).
+3. **Drawing and interface** (after 1): new parts and icons, combined items, hatches and gauges on belts, the Side Shover's side, build bar and keys, sheets, handbook facts, help text.
+4. **Balance** (after 1 and 2, beside 3): new scripted players, tuning, the table in this file.
+5. **Words and teaching** (after 3 and 4): training shift, demo layout, DEB's lines, sounds for the new parts, README and pictures, `CHANGELOG.md`, `CLAUDE.md`.
+6. **Checks:** the whole test run, the two-browser desync tool, the stuck-item fuzz with the new parts, the phone layout check, screenshots of both floors looked at by a second pair of eyes, the training shift played through in a browser.
+
+### When it is pushed (owner, 2026-12-15: "If you end up with a playable version of the game that doesn't have any major flaws or need important questions answered, proceed with committing and pushing v0.5")
+All of these must hold, otherwise it stays committed locally and the report says why: every test passes; the training shift plays start to finish; no difference between host and joined player in the desync tool; no stuck items in the fuzz; the scripted players land within about an event and a half of the targets above; the screenshots show nothing broken; and no open question changes a rule (questions about taste or numbers do not hold it back). This is the one push he authorised for 0.5.00.
+
+### Decisions made on the owner's behalf while planning (each cheap to change)
+- A building takes a bundled item it can only partly use and wastes the rest, rather than waiting until all of it fits.
+- A bundle may hold Razor Wire like any other supply; a building with no wire direction wastes the wire in it.
+- The Bundler and the Side Shover take from behind only, like the Splitter; the Bundler puts out onto the left row of a belt straight ahead, like every machine.
+- Two identical all-Platinum items bundle into one of the same (wasteful, but nothing jams).
+- The BOGO Machine and the Bundler refuse junk.
+- "50% more" Returns Drops is rounded up (3 become 5).
+- The Side Swapper and Shuffler stay; only the Side Splitter was asked to go.
+- The word "Dumbwaiter" leaves the game; the drawn mark under a building is a "hatch".
+
 # Gameplay Notes and Feedback
 
 ## V0.4 has lost the fun and chaos of previous versions of the game
