@@ -824,3 +824,34 @@ The owner: "add three belt buildings: one that swaps the left and right side of 
 - Checked: the stuck-item fuzz with the new parts mixed in (about 100,000 items, none stuck); `tools/perf/desync.mjs` with the new parts in its random layouts (4 games, 41,145 comparisons, no differences); screenshots of a Spite Still and a Cola Cannery loading the two rows of one belt, through a Side Swapper or a Shuffler, into a Side Splitter.
 - Balance not rerun: no numbers changed, and the scripted players use none of the new parts.
 
+# Gameplay Notes and Feedback
+
+## V0.4 has lost the fun and chaos of previous versions of the game
+
+It's nearly impossible to make interesting mazes in the game. Either you can make a maze of most shoppers and completely ignore dads, or you can make a maze for both and it's nearly impossible to use any significant amount of upgrades for buildings beyond the Bender.
+
+## Updates for a 0.5.00 release
+Solution is to change the upgrade method again. The general idea of automating upgrades is good, but each floor blocking building on the other gets in the way of creativity, rather than bolsting it.
+
+### Gameplay changes
+- Don't have one floor's buildings block the other floor's.
+- Intead of dumbwaiters blocking building in The Back, it needs to only be access to pull material from a belt (belts can run the length of maze with no interruptions).
+- I'm certain the balance of the game will need to be refactored. Trial new Floor mazes and routes in The Back that make sense with the change in rules. Balance pricing to mimic similar difficulty as 0.3.04.
+
+### Building changes
+- Add a machine that duplicates what is put into it. More expensive than a rebrander. Take an input from one side of the belt and duplicate it onto both sides.
+  - This causes the building to be a trade-off. If the player wants a material on a given side of the belt, they'll need to use belt routing or the new building mentioned below to get them onto the side they want.
+- Remove the Side Split building.
+- Add a building to move material from either side of a belt to only one side (it will need to be selectable and obvious which side things are going).
+- Add more Returns locations (50% more).
+  - Move Returns locations to be part of obstacles in on The Floor, so they don't block space on The Floor (if there's not enough space to put engouh -- I think there is -- then put some Returns locations in the walls/edges of the map).
+- Replace the Rebrander with a building that combines two materials and turns them into one thing.
+  - Both left and right side of the belt need to be supplied for the new building to work.
+  - If both sides of the belt are the same item, the item is upgraded.
+  - If each side of the belt is different items, they are combined into a an amalgamation that carries the properties of both.
+    - Combined items can be combined again to have more properties.
+  - This will allow a player to get all upgrades to buildings. 
+  - The time it takes for this to be produce the new material should be equal to the time it takes to have rebranded the highest level of the input.
+    - Example: the building is supplied with a level 1 Spite and a level 3 Cola. The building takes the same amount of time to make the combined output as it took to make the level 3 Cola (from the Rebrander).
+  - Upgrading works on the combined materials.
+  - Unlike the Rebrander, the upgrades don't need to take additional time (they should output material as quickly as the inputs arrive), since it requires twice the material to uprade.
