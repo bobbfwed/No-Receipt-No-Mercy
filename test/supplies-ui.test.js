@@ -123,7 +123,9 @@ test("The Back's build bar: three groups, every part a player can buy once, keys
 
 test('DEB moans when a building runs dry: about five lines a supply, naming it, and not every time', () => {
   for (const t of STOCK_TRACKS) assert.ok(LINES.stockOut[t]?.length >= 5, t);
-  assert.ok(NOPE.back.length >= 4 && NOPE.back.length <= 6);
+  // (0.5: neither floor blocks the other, so the refusal for security over a part in The Back, and
+  // its lines, went.)
+  assert.equal(NOPE.back, undefined);
   const state = createGame({ seed: 1 });
   addPlayer(state, 'Dave');
   assert.ok(applyCommand(state, 0, { c: 'place', k: 'sprinkler', x: 5, y: 5, d: 0 }).ok);

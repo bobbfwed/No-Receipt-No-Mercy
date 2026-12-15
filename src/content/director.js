@@ -33,7 +33,7 @@
 //   'holiday' topic), which fades over the game like any other joke. With no holiday, none of it.
 import {
   TICK_HZ, TUNE, BUILD, BACK, DIRS, SUPERS, MAP_SIZES, JUNK, SUPPLY_TRACKS, teamCash, officePlayer, isEndless, bossTier, bossTitle,
-  wireMap, brandOf, itemTop, takesFrom,
+  wireMap, brandOf, itemTop, itemMask, takesFrom, isSupplied,
 } from '../sim/index.js';
 import { SUPPLIES, TIER_NAMES, stockTracks } from './supplies.js';
 import { releaseNo, releaseSize, shareCount } from '../sim/index.js';
@@ -233,8 +233,21 @@ export const TOPICS = {
   firstBelt: { note: true, important: true },
   firstMachine: { note: true, important: true },
   firstStocked: { note: true, important: true },
-  firstRebrand: { note: true, important: true },
   firstPlatinum: { note: true, important: true },
+  // (0.5) The new parts' firsts, said once a game like the others: the first Bundler (it took the
+  // Rebrander's place and its topic, firstRebrand until then), the first bundle of two different
+  // supplies, the first BOGO Machine, the first BOGO Machine copying another's copies, and the first
+  // Unpaid Intern handing up (firstStocked is now the first item taken off a belt under security).
+  firstBundler: { note: true, important: true },
+  firstBundle: { note: true, important: true },
+  firstBogo: { note: true, important: true },
+  bogoChain: { note: true, important: true },
+  firstHandUp: { note: true, important: true },
+  // (0.5) A Bundler waiting with one hand full, and security nothing can feed: notes with long gaps,
+  // from the once-a-second look (backIdle). A Side Shover flipped over and over: a joke.
+  bundlerStuck: { note: true, gap: 120 },
+  unfed: { note: true, gap: 120 },
+  shoveFlip: { joke: true, gap: 60 },
   jam: { note: true, gap: 90 },
   dropIdle: { note: true, gap: 150 },
   noBack: { note: true, important: true, gap: 60 },
@@ -265,6 +278,17 @@ export const NO_BACK_FROM = 3;
 export const BACK_QUIET = 8;
 /** Full speed bonuses in a row that make a streak. */
 export const STREAK = 3;
+/** (0.5) Seconds a Bundler may wait with one hand full and the other empty before DEB says so. */
+export const BUNDLE_WAIT = 45;
+/** (0.5) The sales event from which a security building nothing can feed gets named (once each). */
+export const UNFED_FROM = 4;
+/** (0.5) Flips of Side Shovers by one player within FLIP_SECS that get a word. */
+export const FLIPS = 4;
+export const FLIP_SECS = 12;
+/** (0.5) How many tiles of belt the look for a BOGO Machine feeding another follows back. */
+const CHAIN_LOOK = 24;
+/** Parts an item can ride through on its way into a BOGO Machine (each points where it hands on). */
+const PASS = new Set(['conv', 'split', 'shove', 'swap', 'shuffle']);
 
 /** The tile next to tile i in direction d, or -1 off the map. */
 function ahead(state, i, d) {
@@ -309,6 +333,41 @@ function rowJammed(state, i, p, it) {
   if (!it || it.length < 6 || it[1] < BACK.end) return false;
   const j = ahead(state, i, p.d);
   return !(j >= 0 && state.tiles[j] !== '#' && canEverTake(state, j, it[0]));
+}
+
+/**
+ * Whether the BOGO Machine on Back tile i is fed by another BOGO Machine (0.5, copies of copies): one
+ * straight behind it pointing into it, or one whose output reaches the tile behind it along belts
+ * (and the row parts and Splitters, by their fronts), looking back at most CHAIN_LOOK tiles.
+ * Exported for the tests.
+ */
+export function fedByBogo(state, i) {
+  const back = state.back, p = back && back[i];
+  if (!p || p.k !== 'bogo') return false;
+  const feeds = (j, t) => { const q = back[j]; return !!q && Number.isInteger(q.d) && ahead(state, j, q.d) === t; };
+  const seen = new Set([i]);
+  const todo = [[ahead(state, i, p.d + 2), i]];
+  while (todo.length && seen.size <= CHAIN_LOOK) {
+    const [j, t] = todo.shift();
+    if (j < 0 || seen.has(j) || !feeds(j, t)) continue;
+    seen.add(j);
+    if (back[j].k === 'bogo') return true;
+    if (!PASS.has(back[j].k)) continue;
+    for (let d = 0; d < 4; d++) todo.push([ahead(state, j, d), j]);
+  }
+  return false;
+}
+
+/** Whether a Bundler (0.5) is idle with one hand full and the other empty, nothing made or being made. */
+const halfFull = (p) => !!p && p.k === 'bundle' && !(p.t > 0) && !p.out && !p.h !== !p.h2;
+
+/** True unless the shop tile ai is the anchor of a standing building with hatches (0.5: security). */
+const hatchless = (state, ai) => { const b = state.grid[ai]; return !b || b.part !== undefined || !BUILD[b.k]?.hatch; };
+
+/** The supplies in item `code`, in words: "Bottled Spite and Rage Cola". */
+function supplyNames(code) {
+  const names = SUPPLY_TRACKS.filter((t) => brandOf(code, t)).map((t) => own(SUPPLIES, t)?.name).filter(Boolean);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
 }
 
 /** The LINES.bossIn and LINES.bossOutBy bank for each boss tier (4 and above are all the last). */
@@ -360,6 +419,10 @@ export function createDirector(random = Math.random) {
   let bins = 0, ups = 0, binFrom = 0; // supplies binned and sent up since binFrom
   let streak = 0; // full speed bonuses in a row
   let backPause = -1, backPauseFrom = 0; // the build pause backIdle last saw start, and its tick
+  // (0.5)
+  const waiting = new Map(); // Back tile -> tick a Bundler there was first seen with one hand full
+  const toldUnfed = new Set(); // anchors of security buildings already named as unfed
+  const flips = new Map(); // player id -> ticks of his recent Side Shover flips
 
   /** A "first" topic, said at the first chance DEB gets (once a game; never in training). */
   function first(out, state, topic, bank, vars, o) {
@@ -370,12 +433,24 @@ export function createDirector(random = Math.random) {
   }
 
   /**
-   * Looked at once a second (idle): a belt jammed solid, a building starved of a supply for a
-   * minute, a player with nothing in The Back by event NO_BACK_FROM, a Returns Drop going to waste,
-   * and the supplies going into Clearance Bins rather than upstairs.
+   * (0.5) Notes, once a second, which Bundlers wait with one hand full (halfFull) and since when, so
+   * that one waiting BUNDLE_WAIT seconds on end can be named. Runs even when DEB keeps quiet.
+   */
+  function watchBundlers(state) {
+    const back = state.back;
+    for (const i of waiting.keys()) if (!halfFull(back[i])) waiting.delete(i);
+    for (let i = 0; i < back.length; i++) if (halfFull(back[i]) && !waiting.has(i)) waiting.set(i, state.tick);
+  }
+
+  /**
+   * Looked at once a second (idle): a belt jammed solid, a Bundler waiting with one hand full, a
+   * building starved of a supply for a minute, a player with nothing in The Back by event
+   * NO_BACK_FROM, a security building nothing can feed, a Returns Drop going to waste, and the
+   * supplies going into Clearance Bins rather than upstairs.
    */
   function backIdle(out, state) {
     if (state.training || !state.back || (state.phase !== 'build' && state.phase !== 'wave')) return;
+    watchBundlers(state);
     // In a build pause, only in a quiet stretch of it: not its first seconds (the review, a coming
     // Midnight Release, a holiday joke) and not its last half minute (the friends' jabs, the
     // ten-second warning).
@@ -385,6 +460,13 @@ export function createDirector(random = Math.random) {
     }
     const owner = jammedBelt(state);
     if (owner >= 0 && say(out, state, 'jam', LINES.jam, {}, { pid: state.players[owner] ? owner : undefined, mood: 'angry' })) return;
+    for (const [i, at] of waiting) {
+      if (state.tick - at < BUNDLE_WAIT * TICK_HZ) continue;
+      const o = state.back[i].o;
+      // (Said or not, it waits a while again before it can be named, as the topic's gap would.)
+      waiting.set(i, state.tick);
+      if (say(out, state, 'bundlerStuck', LINES.bundlerStuck, {}, { pid: state.players[o] ? o : undefined, mood: 'angry' })) return;
+    }
     for (const [key, at] of outs) {
       const [ai, track] = key.split(':');
       const b = state.grid[Number(ai)];
@@ -405,6 +487,18 @@ export function createDirector(random = Math.random) {
     if (state.wave >= NO_BACK_FROM) {
       const lazy = store.find((pl) => !parts.get(pl.id) && !toldNoBack.has(pl.id));
       if (lazy && say(out, state, 'noBack', LINES.noBack, { w: state.wave }, { pid: lazy.id, mood: 'angry' })) { toldNoBack.add(lazy.id); return; }
+    }
+    // (0.5) A security building nothing in The Back can feed (isSupplied: no belt under it, no Intern
+    // on or beside it), from event UNFED_FROM, belonging to a store player who has built down there
+    // (one who has not hears noBack instead); each building named once.
+    if (state.wave >= UNFED_FROM && state.grid) {
+      for (const ai of toldUnfed) if (hatchless(state, ai)) toldUnfed.delete(ai);
+      for (let ai = 0; ai < state.grid.length; ai++) {
+        const b = state.grid[ai];
+        if (hatchless(state, ai) || toldUnfed.has(ai) || !parts.get(b.o) || !store.some((pl) => pl.id === b.o) || isSupplied(state, ai)) continue;
+        if (say(out, state, 'unfed', LINES.unfed, { k: thing(b.k) }, { pid: b.o, mood: 'angry' })) { toldUnfed.add(ai); return; }
+        break;
+      }
     }
     if (store.length && store.every((pl) => parts.get(pl.id))) {
       for (let i = 0; i < state.back.length; i++) {
@@ -855,8 +949,9 @@ export function createDirector(random = Math.random) {
           if (state.players[e.by]) backAt.set(e.by, state.tick);
           const pid = state.players[e.by] ? e.by : undefined;
           if (e.k === 'conv') first(out, state, 'firstBelt', LINES.firstBelt, {}, { pid, mood: 'smug' });
-          // (0.5: the Bundler took the Rebrander's place, and its first line for now.)
-          else if (e.k === 'bundle') first(out, state, 'firstRebrand', LINES.firstRebrand, {}, { pid, mood: 'smug' });
+          // (0.5: the Bundler took the Rebrander's place; the BOGO Machine is new.)
+          else if (e.k === 'bundle') first(out, state, 'firstBundler', LINES.firstBundler, {}, { pid, mood: 'smug' });
+          else if (e.k === 'bogo') first(out, state, 'firstBogo', LINES.firstBogo, {}, { pid, mood: 'smug' });
           else if (own(BUILD, e.k)?.supply) first(out, state, 'firstMachine', LINES.firstMachine, { k: thing(e.k) }, { pid, mood: 'smug' });
           break;
         }
@@ -890,17 +985,39 @@ export function createDirector(random = Math.random) {
       // The Back (0.4, stage 6): the first supply to go up, the first Platinum, bins against upstairs.
       case 'stocked': {
         ups++;
-        const b = Number.isInteger(e.i) ? state.grid[e.i] : null;
+        const b = Number.isInteger(e.i) && state.grid ? state.grid[e.i] : null;
         // (0.5: an item may hold several supplies; the first one in it names it.)
         const sup = own(SUPPLIES, SUPPLY_TRACKS.find((t) => brandOf(e.c, t)) || '');
-        if (b && sup) first(out, state, 'firstStocked', LINES.firstStocked, { k: thing(b.k), s: sup.name }, { pid: state.players[b.o] ? b.o : undefined, mood: 'smug' });
+        if (!b || !sup) break;
+        const vars = { k: thing(b.k), s: sup.name };
+        // (0.5) `at` is the Back tile it came from: an Unpaid Intern handing up, or a belt (or the
+        // top lane of an Overpass) under the building, taken through its hatch.
+        const from = Number.isInteger(e.at) && state.back ? state.back[e.at] : null;
+        if (from && from.k === 'intern') first(out, state, 'firstHandUp', LINES.firstHandUp, vars, { pid: state.players[from.o] ? from.o : undefined, mood: 'smug' });
+        else first(out, state, 'firstStocked', LINES.firstStocked, vars, { pid: state.players[b.o] ? b.o : undefined, mood: 'smug' });
         break;
       }
+      // (0.5: from a machine, a Bundler or a BOGO Machine.) A BOGO Machine copying another's copies,
+      // the first bundle of two different supplies, the first Platinum.
       case 'made': {
+        const p = Number.isInteger(e.i) && state.back ? state.back[e.i] : null;
+        const pid = p && state.players[p.o] ? p.o : undefined;
+        if (p && p.k === 'bogo' && !state.training && !firsts.has('bogoChain') && fedByBogo(state, e.i)
+          && first(out, state, 'bogoChain', LINES.bogoChain, {}, { pid, mood: 'smug' })) break;
+        const mask = itemMask(e.c);
+        if ((mask & (mask - 1)) && first(out, state, 'firstBundle', LINES.firstBundle, { s: supplyNames(e.c) }, { pid, mood: 'smug' })) break;
         if (itemTop(e.c) < 4) break;
         const sup = own(SUPPLIES, SUPPLY_TRACKS.find((t) => brandOf(e.c, t) === 4) || '');
-        const p = Number.isInteger(e.i) && state.back ? state.back[e.i] : null;
-        if (sup) first(out, state, 'firstPlatinum', LINES.firstPlatinum, { s: `${TIER_NAMES[4]} ${sup.name}` }, { pid: p && state.players[p.o] ? p.o : undefined, mood: 'smug' });
+        if (sup) first(out, state, 'firstPlatinum', LINES.firstPlatinum, { s: `${TIER_NAMES[4]} ${sup.name}` }, { pid, mood: 'smug' });
+        break;
+      }
+      // (0.5) A Side Shover flipped: the same player flipping them FLIPS times in FLIP_SECS.
+      case 'sided': {
+        if (state.training || !state.players[e.by]) break;
+        const recent = (flips.get(e.by) || []).filter((t) => state.tick - t < FLIP_SECS * TICK_HZ);
+        recent.push(state.tick);
+        if (recent.length >= FLIPS && say(out, state, 'shoveFlip', LINES.shoveFlip, { n: recent.length }, { pid: e.by, mood: 'smug' })) recent.length = 0;
+        flips.set(e.by, recent);
         break;
       }
       case 'binned':

@@ -68,7 +68,7 @@ export function generated() {
   const price = (k) => (k === 'drop' ? 'put down by the store' : `${BUILD[k].cost}`);
   const tiers = tierFacts();
   const back = [
-    `Under the shop is **The Back** (Tab switches floors). Nothing down there gets in a shopper's way. Returns Drops cough up returned junk; belts carry it to machines that turn it into supplies; more belts carry those to the Dumbwaiter under each security building, which sends them up. Security works as built until it is stocked, and better while it is, and every supply is used up as the building works. The Back makes no money, bar a Clearance Bin's pennies for leftovers. ${payText()}`,
+    `Under the shop is **The Back** (Tab switches floors). Nothing down there gets in a shopper's way. Returns Drops, set into the store's walls, pillars and shelving, cough up returned junk; belts carry it to machines that turn it into supplies; more belts carry those under the security buildings, which take what they can use straight off a belt passing under them, and an Unpaid Intern hands them up to security over or beside him. Neither floor blocks the other. Security works as built until it is stocked, and better while it is, and every supply is used up as the building works. The Back makes no money, bar a Clearance Bin's pennies for leftovers. ${payText()}`,
     '',
     '| Part | Price | What it does |',
     '|---|---|---|',
@@ -78,7 +78,7 @@ export function generated() {
     '|---|---|---|',
     ...supplyFacts().map((s) => `| **${s.name}** | ${s.maker} | ${s.track === 'wire' ? 'Stops dads and walls off shoppers: a security building given a wire direction keeps everyone off its tiles and the ' + BACK.wireReach + ' beyond it that way while it holds wire' : `More ${s.gives}`} (${s.track === 'wire' ? 'every security building with a wire direction' : s.takers.length === SECURITY_ORDER.filter((k) => BUILD[k].hatch).length ? `every security building${SECURITY_ORDER.some((k) => !BUILD[k].hatch) ? ` but the ${SECURITY_ORDER.filter((k) => !BUILD[k].hatch).map((k) => BUILD[k].name).join(' and the ')}` : ''}` : s.takers.join(', ')}) |`),
     '',
-    `Every supply comes in four brands. The machines make ${tiers[0].name}; each pass through a Rebrander puts it up one: ${tiers.slice(1).map((t, i) => `${t.name} in ${fmt(t.secs)} s from ${tiers[i].name}`).join(', ')}. A better brand does more: Bottled Spite, Rage Cola and Extension Cord count as ${tiers.map((t) => `+${t.level}`).join(', ')} levels, and a unit of Razor Wire turns away ${tiers.map((t) => t.wire).join(', ')} dads.`,
+    `Every supply comes in four brands. The machines make ${tiers[0].name}; a Bundler makes two of the same into one a brand up: ${tiers.slice(1).map((t, i) => `${t.name} in ${fmt(t.secs)} s from two ${tiers[i].name}`).join(', ')}. Two different items make one bundle holding both, each supply at the better of its brands, and a BOGO Machine turns one item into two, so a BOGO Machine straight into a Bundler puts a whole line up a brand. A better brand does more: Bottled Spite, Rage Cola and Extension Cord count as ${tiers.map((t) => `+${t.level}`).join(', ')} levels, and a unit of Razor Wire turns away ${tiers.map((t) => t.wire).join(', ')} dads.`,
   ].join('\n');
 
   // How the game works (0.4, stage 6), section by section: the Employee Handbook's first tab.

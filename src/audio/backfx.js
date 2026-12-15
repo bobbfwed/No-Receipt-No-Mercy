@@ -1,11 +1,15 @@
 // Sounds for 0.4 (stage 6): The Back and what it does for the shop floor. A part going down in The
-// Back, a machine finishing a unit, a unit going up a Dumbwaiter, a building running dry, a dad
-// snagging on Razor Wire, laying wire, reinforcing a crate, the event pay with its speed bonus,
-// and MORE JUNK. Each is a play function shaped like the entries in effects.js (ctx, dest, t, opts)
-// and returns the time it ends; opts.seed picks the version and nudges pitch and timing.
+// Back, a machine finishing a unit, an item taken up to security (0.5: through a hatch off a belt
+// under it, or handed up by an Unpaid Intern; up a Dumbwaiter until then), a building running dry,
+// a dad snagging on Razor Wire, laying wire, reinforcing a crate, the event pay with its speed
+// bonus, and MORE JUNK. And for 0.5: a Bundler finishing a bundle, a BOGO Machine finishing its
+// two copies, and a Side Shover flipped. Each is a play function shaped like the entries in
+// effects.js (ctx, dest, t, opts) and returns the time it ends; opts.seed picks the version and
+// nudges pitch and timing.
 //
-// They are meant to be lived with for an hour: the frequent ones (a unit made, a delivery) are
-// short and quiet and only play while The Back is on screen (sound.js), and crowd.js spaces them.
+// They are meant to be lived with for an hour: the frequent ones (a unit made, a bundle, a copy, a
+// delivery) are short and quiet and only play while The Back is on screen (sound.js), and crowd.js
+// spaces them.
 import { voice, tone, noise, bell, mtof, vary } from './synth.js';
 import { clang } from './newfx.js';
 
@@ -27,9 +31,9 @@ export function placeBack(ctx, dest, t, o = {}) {
 }
 
 /**
- * A machine or Rebrander finishing a unit (only heard looking at The Back): a soft pneumatic "pff"
- * and a small high "tink" whose pitch says the brand that came out (Store Brand lowest, Platinum
- * highest, with a second shimmer).
+ * A machine finishing a unit (only heard looking at The Back): a soft pneumatic "pff" and a small
+ * high "tink" whose pitch says the brand that came out (Store Brand lowest, Platinum highest, with
+ * a second shimmer). (Until 0.5 the Rebrander's too; the Bundler and BOGO Machine have their own.)
  */
 export function madeSound(ctx, dest, t, o = {}) {
   const v = voice(ctx, dest, o.level);
@@ -43,16 +47,90 @@ export function madeSound(ctx, dest, t, o = {}) {
 }
 
 /**
- * A unit going up a Dumbwaiter (only heard looking at The Back): a very soft rope-and-pulley
- * "whoop" rising, and the hatch's tiny click.
+ * An item taken up to a security building (only heard looking at The Back). Through a hatch, off a
+ * belt running under it (0.5): a quick suck upward, a soft "fwip" as it leaves the belt, and the
+ * hatch flap clacking shut. Handed up by an Unpaid Intern (`hand`): the old Dumbwaiter's soft
+ * rising "whoop", slower, as a man lifting it over his head, and the same click.
  */
 export function stockedSound(ctx, dest, t, o = {}) {
   const v = voice(ctx, dest, o.level);
   const x = vary(o.seed, 2);
   const p = x.j(0.08);
-  tone(v, { t, f: 260 * p, f1: 640 * p, glide: 0.14, type: 'triangle', peak: 0.03, a: 0.01, h: 0.04, d: 0.08 });
-  noise(v, { t, type: 'bandpass', f: 600, f1: 2000, glide: 0.14, q: 3, peak: 0.018, a: 0.01, h: 0.04, d: 0.06 });
-  noise(v, { t: t + 0.16, type: 'bandpass', f: 4200 * p, q: 5, peak: 0.04, a: 0.001, d: 0.012 });
+  if (o.hand) {
+    tone(v, { t, f: 260 * p, f1: 640 * p, glide: 0.14, type: 'triangle', peak: 0.03, a: 0.01, h: 0.04, d: 0.08 });
+    noise(v, { t, type: 'bandpass', f: 600, f1: 2000, glide: 0.14, q: 3, peak: 0.018, a: 0.01, h: 0.04, d: 0.06 });
+    noise(v, { t: t + 0.16, type: 'bandpass', f: 4200 * p, q: 5, peak: 0.04, a: 0.001, d: 0.012 });
+    return v.end;
+  }
+  // The suck: a short rising band of air, and a little upward chirp under it.
+  noise(v, { t, type: 'bandpass', f: 900 * p, f1: 3400 * p, glide: 0.07, q: 2.2, peak: 0.03, a: 0.006, h: 0.02, d: 0.04 });
+  tone(v, { t, f: 420 * p, f1: 980 * p, glide: 0.07, type: 'sine', peak: 0.02, a: 0.006, d: 0.06 });
+  // The flap: a small hollow clack.
+  noise(v, { t: t + 0.09, type: 'bandpass', f: 1500 * p, q: 4, peak: 0.04, a: 0.001, d: 0.02 });
+  tone(v, { t: t + 0.09, f: 190 * p, f1: 150 * p, glide: 0.03, type: 'triangle', peak: 0.025, a: 0.002, d: 0.05 });
+  return v.end;
+}
+
+/**
+ * A Bundler finishing (0.5; only heard looking at The Back): a shrink-wrap film zipped round the
+ * pair (a quick rising rip of plastic), then the band snapping tight. A bundle of several supplies
+ * (`mixed`) gets a second, higher snap; the brand that came out (`tier`) lifts the snap a little.
+ */
+export function bundledSound(ctx, dest, t, o = {}) {
+  const v = voice(ctx, dest, o.level);
+  const x = vary(o.seed, 3);
+  const p = x.j(0.06) * (1 + (Math.max(1, Math.min(4, o.tier | 0 || 1)) - 1) * 0.05);
+  const zip = [0.09, 0.12, 0.07][x.shape];
+  // The film: a crackly rising band of noise, with a thin squeal of stretched plastic.
+  noise(v, { t, type: 'bandpass', f: 1600 * p, f1: 5200 * p, glide: zip, q: 3, peak: 0.035, a: 0.008, h: zip * 0.6, d: 0.03 });
+  tone(v, { t, f: 1900 * p, f1: 2600 * p, glide: zip, type: 'triangle', peak: 0.008, a: 0.01, h: zip * 0.5, d: 0.03 });
+  // The band: a dry snap and a tiny low thump of the pair pulled together.
+  const s = t + zip + 0.02;
+  noise(v, { t: s, type: 'highpass', f: 2600 * p, q: 0.8, peak: 0.035, a: 0.001, d: 0.018 });
+  tone(v, { t: s, f: 160 * p, f1: 110 * p, glide: 0.04, peak: 0.03, a: 0.002, d: 0.06 });
+  if (o.mixed) noise(v, { t: s + 0.06, type: 'bandpass', f: 4200 * p, q: 3, peak: 0.035, a: 0.001, d: 0.015 });
+  return v.end;
+}
+
+/**
+ * A BOGO Machine finishing its two copies (0.5; only heard looking at The Back): a photocopier's
+ * pass (a soft hum with the scanning lamp's whirr sliding across), then the till's double ding for
+ * "two for one", the second a step higher. Higher overall for a better brand (`tier`).
+ */
+export function bogoSound(ctx, dest, t, o = {}) {
+  const v = voice(ctx, dest, o.level);
+  const x = vary(o.seed, 3);
+  const tier = Math.max(1, Math.min(4, o.tier | 0 || 1));
+  const p = x.j(0.04);
+  const pass = [0.16, 0.2, 0.13][x.shape];
+  // The copier: a low hum and the lamp's carriage whirring across under it.
+  tone(v, { t, f: 110 * p, type: 'sawtooth', lp: 500, peak: 0.022, a: 0.02, h: pass, d: 0.05 });
+  noise(v, { t, type: 'bandpass', f: 900 * p, f1: 1700 * p, glide: pass, q: 5, peak: 0.022, a: 0.02, h: pass * 0.8, d: 0.05 });
+  // Ding-ding.
+  const f = mtof(81 + (tier - 1) * 2) * x.j(0.02);
+  const d0 = t + pass + 0.05;
+  bell(v, { t: d0, f, ratio: 2.4, index: 0.7, peak: 0.045, d: 0.16 });
+  bell(v, { t: d0 + 0.1, f: f * 1.26, ratio: 2.4, index: 0.7, peak: 0.045, d: 0.22 });
+  return v.end;
+}
+
+/**
+ * A Side Shover flipped (0.5): a heavy steel lever thrown over, a dull clunk as the blade lands on
+ * its stop and a short ratchet catch. The side it went to (`sd`, 1 the right row) is a shade lower.
+ */
+export function shoveSound(ctx, dest, t, o = {}) {
+  const v = voice(ctx, dest, o.level);
+  const x = vary(o.seed, 2);
+  const p = x.j(0.05) * (o.sd ? 0.9 : 1);
+  // The throw: a short scrape of steel.
+  noise(v, { t, type: 'bandpass', f: 2200 * p, f1: 1200 * p, glide: 0.06, q: 2, peak: 0.04, a: 0.004, d: 0.05 });
+  // The landing.
+  const s = t + 0.07;
+  tone(v, { t: s, f: 120 * p, f1: 70 * p, glide: 0.08, peak: 0.16, a: 0.002, d: 0.12 });
+  noise(v, { t: s, type: 'lowpass', f: 800 * p, q: 0.8, peak: 0.1, a: 0.002, d: 0.05 });
+  clang(v, s + 0.004, 380 * p, 0.05, 0.14, 2.5);
+  // The catch: two ratchet ticks.
+  for (const dt of [0.11, 0.15]) noise(v, { t: s + dt * x.j(0.1), type: 'bandpass', f: 3400 * x.j(0.1), q: 6, peak: 0.05, a: 0.001, d: 0.012 });
   return v.end;
 }
 

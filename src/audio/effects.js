@@ -23,7 +23,10 @@ import { popSound, noPop, waah, babyTill, nursery } from './preggo.js';
 import { releaseSound, ripSound } from './trader.js';
 import { litterSound, whimper, pupTill, kennel, drunkSound, boughtSound, trailSound, wrongway, petSound } from './cardfx.js';
 import { cardDealSound, cardInSound, cardSlotSound, cardHandSound } from './cards.js';
-import { placeBack, madeSound, stockedSound, stockOutSound, wireSnag, wireLay, reinforceSound, payout, moreJunkSound } from './backfx.js';
+import {
+  placeBack, madeSound, stockedSound, stockOutSound, wireSnag, wireLay, reinforceSound, payout, moreJunkSound,
+  bundledSound, bogoSound, shoveSound,
+} from './backfx.js';
 
 /**
  * The fifteen kinds of shopper (SHOPPERS in src/sim/constants.js) and the boss (BOSS, which is not
@@ -1213,17 +1216,40 @@ export const SOUNDS = {
     play: placeBack,
   },
   made: {
-    about: 'A machine or Rebrander finishing a unit, heard only while looking at The Back: a soft pneumatic "pff" and a small "tink", higher for a better brand; Platinum shimmers.',
+    about: 'A machine finishing a unit, heard only while looking at The Back: a soft pneumatic "pff" and a small "tink", higher for a better brand; Platinum shimmers.',
     max: 0.5,
     shapes: 3,
     variants: [{ label: 'Store Brand', opts: { tier: 1 } }, { label: 'Platinum', opts: { tier: 4 } }],
     play: madeSound,
   },
+  // (0.5) The Bundler and the BOGO Machine finishing, heard only while looking at The Back.
+  bundled: {
+    about: 'A Bundler finishing, heard only while looking at The Back: shrink-wrap film zipped round the pair and the band snapping tight; a bundle of different supplies snaps twice.',
+    max: 0.5,
+    shapes: 3,
+    variants: [{ label: 'a brand up', opts: { tier: 2 } }, { label: 'two supplies', opts: { tier: 1, mixed: 1 } }],
+    play: bundledSound,
+  },
+  bogo: {
+    about: 'A BOGO Machine finishing its two copies, heard only while looking at The Back: a photocopier pass (a hum and the lamp whirring across), then a till\'s double "ding-ding", higher for a better brand.',
+    max: 0.8,
+    shapes: 3,
+    variants: [{ label: 'Store Brand', opts: { tier: 1 } }, { label: 'Platinum', opts: { tier: 4 } }],
+    play: bogoSound,
+  },
   stocked: {
-    about: 'A unit going up a Dumbwaiter, heard only while looking at The Back: a very soft rising pulley "whoop" and the hatch clicking shut.',
+    about: 'A security building taking an item, heard only while looking at The Back: through a hatch off a belt under it, a quick suck upward and the flap clacking shut; handed up by an Unpaid Intern, a soft rising "whoop" and a click.',
     max: 0.4,
     shapes: 2,
+    variants: [{ label: 'hatch', opts: {} }, { label: 'Intern', opts: { hand: 1 } }],
     play: stockedSound,
+  },
+  shove: {
+    about: 'A Side Shover flipped to its other row (0.5): a steel lever thrown over, a clunk as the blade lands and a ratchet catching; a shade lower for the right row.',
+    max: 0.5,
+    shapes: 2,
+    variants: [{ label: 'left row', opts: { sd: 0 } }, { label: 'right row', opts: { sd: 1 } }],
+    play: shoveSound,
   },
   stockOut: {
     about: 'A security building has run out of a supply (heard from either floor): a falling two-note "bom-bowm" like an empty can knocked, and a dry rattle; out of Razor Wire adds a low buzzer.',
@@ -1294,6 +1320,8 @@ export const GROUP_OF = {
   rebuilt: 'store', place: 'store', remove: 'store', rotate: 'store', rebuild: 'store',
   // (0.4, stage 6: The Back, and the wire and crates. Running dry is the machines' business too.)
   placeBack: 'store', made: 'store', stocked: 'store', stockOut: 'store', wireSnag: 'store', wireLay: 'store', reinforce: 'store',
+  // (0.5: the Bundler, the BOGO Machine and the Side Shover.)
+  bundled: 'store', bogo: 'store', shove: 'store',
   // Announcements.
   begun: 'events', ready: 'events', side: 'events', waveStart: 'events', waveEnd: 'events',
   won: 'events', lost: 'events', endless: 'events', bossIn: 'events', release: 'events',

@@ -5,7 +5,8 @@
 //   const sound = createSound();
 //   sound.attach(session, { floor })   listen to 'fx', 'say', 'review', 'report', 'players'; returns an
 //                           unsubscribe. floor() (0.4): the floor looked at, 1 for The Back, where
-//                           a unit made or sent up is heard, and a part placed clunks differently
+//                           a unit made (bundled, copied) or taken up is heard, and a part placed
+//                           clunks differently
 //   sound.unlock()          call from a click or key press: browsers only allow audio after one
 //   sound.play(name, opts)  interface sounds: select, place, remove, rotate, nope, click, tutorial,
 //                           rebuild, chat; and the deal of the cards (0.3.01): cardDeal,
@@ -32,7 +33,7 @@ import { hashText, built } from './synth.js';
 import { createGate } from './crowd.js';
 import { readSettings, settingsToSave, setLevel, toggleLevel, isOn, GROUP_KEYS } from './groups.js';
 import { SOUND_CHECK } from '../content/lines.js';
-import { TUNE, itemTop } from '../sim/index.js';
+import { TUNE, itemTop, itemMask } from '../sim/index.js';
 
 const STORE_KEY = 'returnsDept.sound';
 /** The four effect groups the old "Sound effects" switch stood for (get/set 'sfx'). */
@@ -161,6 +162,8 @@ export function createSound() {
   /** The floor this player looks at (0.4), from attach(); the shop floor if nobody said. */
   let viewFloor = null;
   const backView = () => { try { return !!viewFloor && viewFloor() === 1; } catch { return false; } };
+  /** (0.5) The kind of the part on Back tile i of the attached game, or '' (none, or no game). */
+  const partAt = (i) => (Number.isInteger(i) && session?.state?.back?.[i]?.k) || '';
 
   /** One tick of simulation events from the session. */
   function onFx(list) {
@@ -235,9 +238,21 @@ export function createSound() {
         case 'upgrade': if (!mine(e.by)) fire('reinforce', { r: (e.u | 0) * 2 }, { gain: OTHERS }); break;
         // The Back (0.4, stage 6). A unit finished and a unit sent up are only heard while The Back
         // is on screen (they happen all the time); running dry is heard from either floor.
-        // (0.5: the item's best brand, an item may hold several supplies.)
-        case 'made': if (backView()) fire('made', { tier: itemTop(e.c) }); break;
-        case 'stocked': if (backView()) fire('stocked'); break;
+        // (0.5: the item's best brand, an item may hold several supplies. A Bundler and a BOGO
+        // Machine have sounds of their own, told apart by the part on the event's tile; an item
+        // taken up through a hatch and one handed up by an Unpaid Intern by the tile it came from.)
+        case 'made': {
+          if (!backView()) break;
+          const k = partAt(e.i);
+          const tier = itemTop(e.c);
+          if (k === 'bundle') fire('bundled', { tier, mixed: itemMask(e.c) & (itemMask(e.c) - 1) ? 1 : 0 });
+          else if (k === 'bogo') fire('bogo', { tier });
+          else fire('made', { tier });
+          break;
+        }
+        case 'stocked': if (backView()) fire('stocked', { hand: partAt(e.at) === 'intern' ? 1 : 0 }); break;
+        // (0.5) A Side Shover flipped: heard by whoever flipped it, and by anyone looking at The Back.
+        case 'sided': if (mine(e.by) || backView()) fire('shove', { sd: e.sd ? 1 : 0 }); break;
         case 'stockOut': fire('stockOut', { t: e.t }); break;
         case 'dropUp': fire('moreJunk', { lv: e.lv | 0 }); break;
         // left > 0: the building took a hit and stands (the small clang); 0: destroyed (the wreck).

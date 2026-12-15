@@ -143,6 +143,12 @@ export const RULES = {
   // snagging on wire comes in bursts at a fence. The rest are one person's doing.
   made: { gap: 0.3, soft: 2, per: 1, common: true, delay: 0 },
   stocked: { gap: 0.35, soft: 2, per: 1, common: true, delay: 0 },
+  // (0.5) A Bundler or a BOGO Machine finishing: slower than a machine (2 to 16 seconds a job), but a
+  // big Back has many, so background too and spaced further apart. A Side Shover flipped is one
+  // person's doing.
+  bundled: { gap: 0.4, soft: 2, per: 1, common: true, delay: 0 },
+  bogo: { gap: 0.6, soft: 2, per: 1, common: true, delay: 0 },
+  shove: { gap: 0.08, delay: 0 },
   stockOut: { gap: 1.2, soft: 1, per: 1, delay: 0.3 },
   wireSnag: { gap: 0.15, soft: 2, per: 2 },
   placeBack: { gap: 0.04, delay: 0 }, wireLay: { gap: 0.05, delay: 0 }, reinforce: { gap: 0.06, delay: 0 },

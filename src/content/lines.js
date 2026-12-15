@@ -114,7 +114,7 @@ export const LINES = {
     "Shoplifter at the {k}. He didn't even hide it. That's how little he fears you, {p}.",
     'Somebody stole your {s}. Hide your stock better, {p}. Hide it where you hide the bills from your wife.',
     "{s} gone. Somebody's pocket is full and the {k} is empty. Story of {p}'s payslip.",
-    u('A shopper just walked off with a unit of {s}. She has no idea what it does. Neither does {p}. Nobody does. It came up a dumbwaiter.'),
+    u('A shopper just walked off with a unit of {s}. She has no idea what it does. Neither does {p}. Nobody does. It came up through a hole in the floor.'),
     u("Theft at the {k}. Call the police, {p}. They'll laugh. I'll listen in."),
     r('Somebody robbed the {k}. When I was installed, I was promised a world-class workforce. I would like to file a grievance about that lie.'),
     'The intern carried that {s} up a whole floor, and a shopper took it home. Unpaid labour, stolen goods. Very on brand, {p}.',
@@ -1080,37 +1080,84 @@ export const LINES = {
     u("{p} built a {k}. Feed it junk. It's like feeding you, {p}, except something good comes out the other end."),
     r("A {k}, {p}. You've built a machine that turns trash into weapons. Every divorced dad's garage, finally industrialised."),
   ],
-  // The first unit of supply to reach a security building this game: said once. {k} the building,
-  // {s} the supply, {p} the building's owner.
+  // The first item a security building takes off a belt running under it this game (0.5: through
+  // a hatch; until then up a Dumbwaiter): said once. {k} the building, {s} the supply, {p} the
+  // building's owner. (An Unpaid Intern handing up has firstHandUp.)
   firstStocked: [
-    "{s} just came up the Dumbwaiter into the {k}. Look at the pip light up, {p}. That's what joy looks like. You won't know it.",
+    "The {k} just grabbed {s} off the belt running under it. Look at the pip light up, {p}. That's what joy looks like. You won't know it.",
     'The {k} got its first unit of {s}, {p}. It is stronger now. That makes one of you.',
-    "First delivery: {s}, straight up into the {k}. It went up a hole in the floor. {p}, I know you're giggling. Stop it.",
+    "First delivery: {s}, straight up into the {k}. It came up through a hole in the floor. {p}, I know you're giggling. Stop it.",
     "The {k} is stocked with {s}. Something in this store is finally on the juice, {p}, and for once it isn't you.",
     "{s} has arrived at the {k}. {p}, the supply chain works. It's the only chain in this store that does.",
-    u("A unit of {s} went up into the {k}. The Dumbwaiter is the best-performing employee here, {p}. It's a box on a rope."),
+    u("The {k} reached down through a hatch and took {s} off a moving belt without slowing it down. Smoother than any move {p} has ever made."),
     r("{s}, up from The Back and into the {k}. {p} built a working supply chain. Corporate wants to know who really did it."),
   ],
-  // The first Rebrander anybody builds this game: said once. {p} who built it.
-  firstRebrand: [
-    "{p} built a Rebrander. Same junk, fancier label, higher price. The entire retail industry in one box.",
-    "A Rebrander, {p}. It takes Store Brand and calls it Name Brand. You've done the same with your dating profile.",
-    "{p}'s Rebrander is running. Nothing about the stuff changes except the sticker, and somehow it works better. Like Viagra. Allegedly.",
-    'The first Rebrander. {p} has discovered marketing. God help us.',
-    "{p} built a Rebrander. It's slower every tier, like your stamina, but at least it gets somewhere.",
-    u("A Rebrander, {p}. If it could relabel you, it would have to start below Store Brand. There's no tier for 'clearance'."),
+  // The first time an Unpaid Intern hands an item up to a security building this game (0.5): said
+  // once. {k} the building, {s} the supply, {p} the Intern's owner.
+  firstHandUp: [
+    "{p}'s Unpaid Intern just hoisted {s} up into the {k}. Over his head. For no money. Best employee you've got, {p}.",
+    'The Intern handed {s} up to the {k}, {p}. Lifting things over his head all day for nothing, like a stripper at a hen do who forgot to ask for tips.',
+    "First hand-up of the game: an Unpaid Intern shoving {s} into the {k} from below. {p}, I'm not saying it. HR is writing it down.",
+    "{p}, your Intern just lifted {s} up to the {k}. Arms over his head, nothing in his pay packet. The only honest day's work in this building.",
+    'The Intern reached up and stuffed {s} into the {k}. He has done more for that building in one second than {p} has all game.',
+    u("An Unpaid Intern just pushed {s} up into the {k} with both hands. Unpaid, unthanked, lifting overhead. {p}, he's the closest thing you have to a husband."),
+    r("{p}'s Intern is holding {s} over his head like the Lion King, then into the {k} it goes. He'll do it a thousand more times and nobody will learn his name."),
+  ],
+  // The first Bundler anybody builds this game (0.5; the first Rebrander until then): said once.
+  // {p} who built it.
+  firstBundler: [
+    "{p} built a Bundler. Two things go in, one better thing comes out. It's how marriage is meant to work, {p}. Ask your ex how yours went.",
+    "A Bundler, {p}. It does nothing until both rows bring it something. Like you needing two beers before you can talk to a woman.",
+    "{p}'s Bundler is in. It shrink-wraps two items into one and calls it an upgrade. The entire retail industry in one box.",
+    'The first Bundler. {p} has discovered that two cheap things taped together sell for more. God help us.',
+    '{p} built a Bundler. Two of the same go in, one better one comes out. Like a threesome, except somebody actually improves.',
+    u("A Bundler, {p}. It won't start until both hands are full. Finally, something in this store with standards."),
+    r("{p} built a machine that takes two things and makes one better thing out of them. His parents tried that once. The Bundler has the better success rate."),
+  ],
+  // The first item holding two or more different supplies made this game (0.5, a "bundle", the
+  // made event): said once. {s} the supplies in it ("Bottled Spite and Rage Cola"), {p} the owner
+  // of the part that made it.
+  firstBundle: [
+    "{p} just bundled {s} into one item. One shrink-wrap, several ways to hurt. It's a combo meal for violence.",
+    "First bundle of the game: {s}, all in one wrapper. {p}, that's the closest you'll ever get to a threesome.",
+    "A bundle, {p}. {s}, wrapped so tight they can't get away from each other. Like you and your mother's basement.",
+    'More than one supply in a single item, {p}. Security swallows the lot in one go. More action than this team has had since college.',
+    "{s} in one package. {p} has invented the value meal of crowd control. Supersize it. You always do.",
+    u('{p} made a bundle. Different things stuck together, pretending it was the plan all along. Sounds like your marriage.'),
+    r("{s}, all in one. {p}, it's the first thing in this store that is more than one thing at once. You can't even be awake and competent at the same time."),
+  ],
+  // The first BOGO Machine anybody builds this game (0.5): said once. {p} who built it.
+  firstBogo: [
+    "A BOGO Machine, {p}. One goes in, two come out. It's the only thing in this store that reproduces. Unlike you.",
+    "{p} bought a copier for supplies. Everything it makes is a knockoff. You'll fit right in, {p}.",
+    'First BOGO Machine of the game. {p} found the one thing down there that makes more of something. Your sperm count is jealous.',
+    "BOGO Machine's in, {p}. Buy one, get one free. The store's motto, the shoppers' religion, and now your whole business plan.",
+    "{p} built a BOGO Machine. Two for the price of one. Finally {p} has something that doubles. It certainly isn't his salary.",
+    u("{p} built a BOGO Machine. It makes knockoffs of whatever you feed it. A machine that copies other people's work. HR calls that middle management."),
+    r("A BOGO Machine, {p}. Two for the price of one. Your mother said that about you and your brother at the hospital, and she's been trying to return you both since."),
+  ],
+  // A BOGO Machine copying what another BOGO Machine made (0.5, its made event with one feeding
+  // it): said once. {p} the owner of the second one.
+  bogoChain: [
+    "{p} is feeding a BOGO Machine into a BOGO Machine. Knockoffs of knockoffs. That's how you end up with a Rolex from a car boot sale.",
+    "Copies of copies, {p}. Somewhere down that line is a bottle of Spite with a label that just says 'SPTIE'.",
+    "{p} has BOGO Machines copying each other's copies. It's the office photocopier at the Christmas party, with fewer arses on the glass.",
+    "Knockoff of a knockoff, {p}. What comes out of that line is the store's own brand of the store's own brand.",
+    "Two BOGO Machines in a row. {p} is breeding knockoffs down there. It's a puppy farm for bottles.",
+    u('A BOGO Machine fed by a BOGO Machine. {p}, that is not a supply line, that is a pyramid scheme. Your uncle would be proud.'),
+    r('{p} chained BOGO Machines together, every copy breeding two more. In a few minutes The Back will be the most fertile place any of you have ever been.'),
   ],
   // The first unit of Platinum anything this game: said once. {s} what it is ("Platinum Rage Cola"), {p} anyone.
   firstPlatinum: [
-    "{s}. Platinum. Three rebrands deep. {p}, it's the most polished thing in this store, and I've seen your head.",
+    "{s}. Platinum. Three Bundlers deep. {p}, it's the most polished thing in this store, and I've seen your head.",
     'First {s} of the game. Gold ring and everything. {p}, this is the closest you will get to jewellery that is not from a vending machine.',
-    'The Back just made {s}. Three trips through the Rebrander. {p}, it has had more work done than a Real Housewife.',
+    'The Back just made {s}. Bundled three times over. {p}, it has had more work done than a Real Housewife.',
     "{s} is rolling off the line. Top shelf. Good enough for corporate. Too good for you, {p}.",
     u('Platinum. {s}. {p}, do not let a card trader near it. They will lick it.'),
     r("{s}. Nothing in this store has ever been Platinum before. Not the stock, not the staff, and certainly not {p}'s credit rating."),
   ],
-  // A belt's front item cannot go anywhere and the belt behind it is full (0.4: junk into a
-  // Dumbwaiter, a supply nobody takes, a belt running into nothing). {p} the belt's owner.
+  // A belt's front item cannot go anywhere and the belt behind it is full (junk into a Bundler, a
+  // supply nobody takes, a belt running into a wall or nothing). {p} the belt's owner.
   jam: [
     "{p}, one of your belts is jammed solid. Something nobody wants is sat at the end, and the whole line is waiting behind it. Classic {p}.",
     "Belt jam in The Back, {p}. Put a Clearance Bin at the end. It's like a colon: things have to come out somewhere.",
@@ -1122,10 +1169,11 @@ export const LINES = {
     r("One of {p}'s belts has been stuck so long the junk on it has applied for a pension. End it in a bin, {p}. Let it go. Let something go, for once."),
   ],
   // A Returns Drop with nothing touching it that takes junk, everybody having built something in
-  // The Back (junk going nowhere; 0.4.01: a drop feeds every side). {p} anyone.
+  // The Back (junk going nowhere; 0.4.01: a drop feeds every side; 0.5: every open side of the
+  // wall, shelf or pillar it is set into). {p} anyone.
   dropIdle: [
     'There is a Returns Drop down there with nothing touching it, {p}. Junk is piling up in the ceiling. One more piece and it comes through.',
-    "One of the Returns Drops has nowhere to put its junk, {p}. Four sides and not one belt. It's a free supply line and you're ignoring it. Like your doctor.",
+    "One of the Returns Drops has nowhere to put its junk, {p}. Not one belt at its chute. It's a free supply line and you're ignoring it. Like your doctor.",
     "{p}, a Returns Drop is going to waste. Free junk, no belt. You're leaving money on the table, which is the only place you ever leave anything.",
     "Somebody stick a belt on any side of that Returns Drop before the ceiling clogs. Nobody likes clogged, {p}. Ask your plumber.",
     u("A whole Returns Drop is backing up, {p}. Junk is free. You won't take free junk. Your ex would be amazed you've got standards now."),
@@ -1141,7 +1189,7 @@ export const LINES = {
     u("Still nothing in The Back from {p}. He's scared of basements. Something happened at a sleepover. We don't talk about it."),
     r("{p} has not set foot in The Back all game. I checked. I put a camera down there. It's just junk and a lonely Returns Drop asking where Daddy went."),
   ],
-  // Most of the store's supplies are going into a Clearance Bin instead of up a Dumbwaiter. {p} anyone.
+  // Most of the store's supplies are going into a Clearance Bin instead of up to security. {p} anyone.
   binning: [
     "Everything is going in the bin, {p}. You built a supply line to the rubbish. Some men make art. You make landfill.",
     "{p}, the Clearance Bin is getting more supplies than your security. It's eating well. Your sprinklers aren't.",
@@ -1173,9 +1221,9 @@ export const LINES = {
   // A thief walked off with a Platinum unit (a grab or a Card Trader's rip). {s} what ("Platinum
   // Bottled Spite"), {k} the building, {p} its owner.
   platStolen: [
-    "Somebody just walked off with {s} from the {k}, {p}. Three rebrands of work, gone in a coat pocket.",
+    "Somebody just walked off with {s} from the {k}, {p}. Three rounds of bundling, gone in a coat pocket.",
     "{s}, stolen. The good stuff. {p}, that's like someone stealing the steak and leaving you the parsley.",
-    "A thief took {s} out of your {k}, {p}. You spent longer rebranding it than you've spent on your marriage.",
+    "A thief took {s} out of your {k}, {p}. You spent longer bundling it than you've spent on your marriage.",
     'There goes {s}. Platinum. Top shelf. Out the door in a reusable shopping bag. {p}, lock your good stuff up.',
     "The {k} just lost {s} to a shoplifter, {p}. He'll sell it on Facebook Marketplace next to a used treadmill.",
     u('{s}, nicked. {p}, the only Platinum thing you had, and a man in a fleece just walked off with it.'),
@@ -1255,6 +1303,40 @@ export const LINES = {
     '{p} upgraded a Returns Drop to level {n}. Junk is now pouring in faster than his ex-wife\'s lawyer\'s letters.',
     "{p} spent money to get more returns. In any other business that's called failure. Here it's called strategy. God help us.",
     u("MORE JUNK, says {p}, waving his wallet. It's the most enthusiastic I've ever seen him about anything that wasn't a buffet."),
+  ],
+  // (0.5) A Bundler that has held an item in one hand for a long while with the other hand empty
+  // (nothing coming on its other row). {p} the Bundler's owner.
+  bundlerStuck: [
+    "{p}'s Bundler is stood there holding one thing, waiting for a second. Feed the other row. It can't finish one-handed. Unlike you, {p}.",
+    'One of {p}\'s Bundlers has been holding one item and waiting for its partner longer than you waited for a second date.',
+    "{p}, a Bundler wants one from each row. Yours has one. Put a BOGO Machine behind it or something on the other row. It's not maths, it's manners.",
+    "Something is stuck in one of {p}'s Bundlers, alone, one hand full and the other row bare. Classic {p}: half a plan and no follow-through.",
+    "{p}'s Bundler has had one hand full for ages. Two in, one out. One in, nothing. Like your love life, it needs a second participant.",
+    u("{p}, your Bundler is holding one item like a man holding a single rose outside a restaurant. Nobody is coming. Fill the other row."),
+    r("A Bundler of {p}'s has been waiting with one hand full so long it has a dating profile. 'Looking for something on the other row. No timewasters.'"),
+  ],
+  // (0.5) A security building that nothing in The Back can feed (no belt under it, no Unpaid Intern
+  // on or beside it), some way into a game, once its owner has built down there. {k} the building,
+  // {p} its owner.
+  unfed: [
+    "{p}, your {k} has no belt under it and no Intern beside it. Nothing will ever feed it. Very you: lonely and badly supplied.",
+    "{p}'s {k} has nothing under it in The Back. It's waiting for a delivery that will never come. Like your Tinder matches.",
+    "Nobody feeds {p}'s {k}. No belt below, no Intern next to it. It's dying of thirst over a dry basement.",
+    "{p}, run a belt under that {k}. Right now it's a gun with no bullets, and we all know how you feel about firing blanks.",
+    "There's a {k} of {p}'s without a single belt under it. Security in name only. Like the lock on your bathroom door.",
+    u("{p}'s {k} is cut off from The Back completely. No belt, no Intern, no future. It's the store's version of your pension."),
+    r("{p} built a {k} where nothing in The Back can reach it. Up there on its own, hungry, unloved, staring at the floor. I've seen this before. It was you at the school disco."),
+  ],
+  // (0.5) One player flipped a Side Shover several times in a few seconds (the sided event). {n}
+  // how many flips, {p} that player.
+  shoveFlip: [
+    "Left. Right. Left. {p} is flipping the Side Shover like a man who can't decide what to order. Pick a row. The junk is getting dizzy.",
+    "{p}, stop flipping the Side Shover. It's a lever, not a fidget toy. Although I've seen what you do with your hands when you're nervous.",
+    "{p} has changed his mind about that Side Shover {n} times in a few seconds. Now I see why your wife does the ordering.",
+    'That Side Shover has been flipped more times than a pancake at a hangover breakfast. Make your mind up, {p}.',
+    '{n} flips of one Side Shover, {p}. The belt has filed a complaint. It says you keep switching sides on it. Like at your divorce hearing.',
+    u("{p} keeps flicking the Side Shover. Left row, right row, left row. Most action that lever's ever had, and it's still more than you get."),
+    r("{p} has been yanking that Side Shover's lever back and forth for a while now. I'm not going to say it. I'm just going to make a note in his file, and draw a little picture."),
   ],
 };
 
@@ -1736,14 +1818,8 @@ export const NOPE = {
     u("Nice try, {p}. That hole has been spewing returns since 1987. It'll be spewing them at your funeral. Put belts round it and make it useful."),
     r("{p} is trying to remove the Returns Drop. That's like trying to remove the shit end of the pipe, {p}. It's the whole point of the pipe."),
   ],
-  // The Back (0.4): a security building over a part in The Back, where its Dumbwaiters must go.
-  back: [
-    "There's something in The Back right under that, {p}. Security needs a Dumbwaiter down there. Move your crap first.",
-    "Can't build that there, {p}. Your belts are in the way downstairs. Press Tab and look at the mess you made.",
-    "Not on top of the factory, {p}. That needs the floor below it clear for its Dumbwaiter. It's called plumbing. Look it up.",
-    'Something underneath is in the way, {p}. The Dumbwaiter needs the space. Like your wife needs the whole bed.',
-    u("You're putting security on top of a conveyor belt, {p}. Downstairs is screaming. Clear those tiles in The Back first."),
-  ],
+  // (From 0.4 to 0.4.04 a security building over a part in The Back was refused with 'back', and had
+  // a bank here. Since 0.5 neither floor blocks the other, so the bank went with the refusal.)
   // The Back (0.4): a shop building in The Back, or a Back part on the shop floor. (The interface
   // only offers the right floor's kinds, so this is for a joined player whose screen lagged.)
   kind: [
@@ -1801,12 +1877,13 @@ export const NOPE = {
     u("Refused. If those men can't reach a till they'll just stand there sighing until the building falls down. Give them a way round, {p}."),
     r("{p} wants to cage the dads in with razor wire. Corporate says no. Corporate's lawyer says HELL no. Their wives asked if they can borrow some."),
   ],
-  // Razor Wire on something with no Dumbwaiter: a Crate Stack (the `wire` command's 'kind').
+  // Razor Wire on something with no hatches, which The Back cannot stock: a Crate Stack or a Wet
+  // Floor Sign (the `wire` command's 'kind'; 0.5, no Dumbwaiter until then).
   wireKind: [
-    "That's a crate, {p}. No Dumbwaiter under it, so nothing to feed the wire up. Wire goes on security. Try to keep up.",
-    'Razor wire needs a security building, {p}. Something with a Dumbwaiter. Not a box of returned dildos.',
+    "That's a crate, {p}. Nothing in The Back can feed a crate, so nothing feeds it wire. Wire goes on security. Try to keep up.",
+    'Razor wire needs a security building, {p}. Something The Back can stock. Not a box of returned dildos.',
     "You can't wire that, {p}. Only security gets wire. Crates just stand there. Like you at a party.",
-    "No Dumbwaiter, no wire, {p}. You can't stock what can't be stocked. Same reason nobody stocks you.",
+    "No hatch, no wire, {p}. You can't stock what can't be stocked. Same reason nobody stocks you.",
     u("Wiring a crate, {p}? It's cardboard. Put a security building there and wire THAT, Picasso."),
   ],
   // Reinforcing something that cannot be reinforced (the `reinforce` command's 'kind'; from 0.4.01

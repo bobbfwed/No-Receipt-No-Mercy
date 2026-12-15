@@ -1,14 +1,18 @@
 // Tests for DEB's lines and the director that picks them. Run with: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDirector, TALK, jammedBelt, STARVED_SECS, NO_BACK_FROM, BACK_QUIET } from '../src/content/director.js';
+import {
+  createDirector, TALK, jammedBelt, STARVED_SECS, NO_BACK_FROM, BACK_QUIET, BUNDLE_WAIT, UNFED_FROM, FLIPS, FLIP_SECS, fedByBogo,
+} from '../src/content/director.js';
 import {
   LINES, INTRO, SUPER_INTRO, ESCAPE_REVIEWS, LEFT_REVIEWS, STAMPS, EMPLOYEES_OF_THE_WAVE, NOPE, FRIENDS,
   SHOPPER_NOUNS, fill, textOf, weightOf, choose, placeholders, friendOf, nopeLine,
 } from '../src/content/lines.js';
 import { HostSession, ClientSession } from '../src/net/session.js';
 import { memoryPair } from '../src/net/transports.js';
-import { createGame, addPlayer, setPlayerOnline, applyCommand, TICK_HZ, bossTier, bossTitle, itemCode, supplyCode } from '../src/sim/index.js';
+import {
+  createGame, addPlayer, setPlayerOnline, applyCommand, TICK_HZ, bossTier, bossTitle, itemCode, supplyCode, singleSupply,
+} from '../src/sim/index.js';
 
 /** A seeded random number generator, so every run of these tests sees the same numbers. */
 function seeded(seed = 1) {
@@ -60,11 +64,13 @@ const VARS = {
   // Version 0.4 (stage 4b): Razor Wire turning a dad away, and the first wire to go live.
   turned: 'p', wireLive: 'p',
   // Version 0.4 (stage 6): The Back's firsts and troubles, wire running out, crates, MORE JUNK.
-  firstBelt: 'p', firstMachine: 'pk', firstStocked: 'pks', firstRebrand: 'p', firstPlatinum: 'ps',
+  firstBelt: 'p', firstMachine: 'pk', firstStocked: 'pks', firstBundler: 'p', firstPlatinum: 'ps',
   jam: 'p', dropIdle: 'p', noBack: 'pw', binning: 'p', backHide: 'p', starved: 'pks', platStolen: 'pks',
   wireRush: 'pk', dadUnwired: 'p', crateTop: 'p', speedStreak: 'pnm', moreJunk: 'pn',
   // Version 0.4.01.
   secReinforce: 'pk', dropShare: 'p', wetUpgrade: 'pn',
+  // Version 0.5: the Bundler, bundles, the BOGO Machine, hatches, the Intern handing up, the Side Shover.
+  firstBundle: 'ps', firstBogo: 'p', bogoChain: 'p', firstHandUp: 'pks', bundlerStuck: 'p', unfed: 'pk', shoveFlip: 'pn',
 };
 
 /** At least this many lines per bank: three times what each had before, and plenty for new ones. */
@@ -98,11 +104,13 @@ const AT_LEAST = {
   // Version 0.4 (stage 4b): Razor Wire.
   turned: 6, wireLive: 4,
   // Version 0.4 (stage 6).
-  firstBelt: 6, firstMachine: 6, firstStocked: 6, firstRebrand: 6, firstPlatinum: 6, jam: 6, dropIdle: 6,
+  firstBelt: 6, firstMachine: 6, firstStocked: 6, firstBundler: 6, firstPlatinum: 6, jam: 6, dropIdle: 6,
   noBack: 6, binning: 6, backHide: 6, starved: 6, platStolen: 6, wireRush: 6, dadUnwired: 6, crateTop: 6,
   speedStreak: 6, moreJunk: 6,
   // Version 0.4.01.
   secReinforce: 6, dropShare: 6, wetUpgrade: 6,
+  // Version 0.5.
+  firstBundle: 6, firstBogo: 6, bogoChain: 6, firstHandUp: 6, bundlerStuck: 6, unfed: 6, shoveFlip: 6,
 };
 const OLD_ESCAPES = { hunter: 5, clipper: 3, dad: 6, karen: 3, scooter: 2, teen: 3, mom: 3, blind: 3, gymbro: 2 };
 const OLD_LEFT = { hunter: 3, clipper: 2, dad: 5, karen: 1, scooter: 1, teen: 2, mom: 2, blind: 1, gymbro: 2 };
@@ -164,7 +172,11 @@ test('every bank has about three times the lines it had, and every new event and
   assert.ok(EMPLOYEES_OF_THE_WAVE.length >= 18);
   const oldNope = { cash: 3, blocked: 2 };
   for (const [k, list] of Object.entries(NOPE)) assert.ok(list.length >= 3 * (oldNope[k] || 1), `refusals for ${k}`);
-  for (const k of ['fit', 'max', 'bank', 'kind', 'back', 'fixed']) assert.ok(NOPE[k]?.length >= 3, `refusal ${k}`);
+  for (const k of ['fit', 'max', 'bank', 'kind', 'fixed']) assert.ok(NOPE[k]?.length >= 3, `refusal ${k}`);
+  // (0.5) Neither floor blocks the other, so the refusal for security over a part in The Back went;
+  // the Bundler took the Rebrander's place, and its first line.
+  assert.equal(NOPE.back, undefined);
+  assert.equal(LINES.firstRebrand, undefined);
   // (0.4) Bought upgrades are gone, and every line about buying them with them.
   for (const k of ['upgraded', 'upgradedBy', 'maxed', 'rebuiltShort']) assert.equal(LINES[k], undefined, k);
   assert.equal(NOPE.noup, undefined);
@@ -668,7 +680,7 @@ test('the director handles every new event, with all its fields or none, and ign
   const names = ['pee', 'flash', 'fall', 'pitch', 'kidtv', 'rail', 'shield', 'smash', 'rebuilt', 'caught',
     'waveStart', 'crawl', 'kid', 'begun', 'side', 'ready', 'gave', 'mess', 'bolt', 'escape', 'left', 'grab', 'slip',
     'placed', 'removed', 'waveEnd', 'won', 'lost', 'joined', 'quit', 'bossIn', 'bossOut', 'pep', 'endless', 'rip',
-    'pop', 'nopop', 'rebuildHeld', 'watching', 'somethingNew', undefined];
+    'pop', 'nopop', 'rebuildHeld', 'watching', 'made', 'stocked', 'sided', 'somethingNew', undefined];
   for (const random of [() => 0, () => 0.999, seeded(1)]) {
     const director = createDirector(random);
     const state = game('Dave', 'Bobb');
@@ -881,7 +893,7 @@ test('refusals: the same rules, and a refusal does not repeat straight away', ()
   let same = 0;
   let last = '';
   for (let i = 0; i < 200; i++) {
-    const t = nopeLine('back', 'Kev', random);
+    const t = nopeLine('kind', 'Kev', random);
     if (t === last) same++;
     last = t;
   }
@@ -975,8 +987,9 @@ test('The Back: its firsts are each said once a game, never in training', () => 
   const firsts = [
     [{ e: 'placed', x: 3, y: 3, k: 'conv', d: 0, by: 0, f: 1 }, LINES.firstBelt],
     [{ e: 'placed', x: 4, y: 3, k: 'still', d: 0, by: 0, f: 1 }, LINES.firstMachine],
-    // (0.5: the Bundler, in the Rebrander's place, with its line for now.)
-    [{ e: 'placed', x: 5, y: 3, k: 'bundle', d: 0, by: 0, f: 1 }, LINES.firstRebrand],
+    // (0.5: the Bundler in the Rebrander's place, and the BOGO Machine.)
+    [{ e: 'placed', x: 5, y: 3, k: 'bundle', d: 0, by: 0, f: 1 }, LINES.firstBundler],
+    [{ e: 'placed', x: 6, y: 3, k: 'bogo', d: 0, by: 0, f: 1 }, LINES.firstBogo],
   ];
   const director = createDirector(() => 0);
   const state = backGame();
@@ -994,7 +1007,8 @@ test('The Back: its firsts are each said once a game, never in training', () => 
   const up = says(director.handle([{ e: 'stocked', i: 5 * state.w + 12, c: itemCode(2, 1) }], state));
   assert.ok(holds(up, LINES.firstStocked, { p: 'Dave', k: 'Pepper Sprinkler', s: 'Rage Cola' }), up.join(' | '));
   state.tick += 60 * TICK_HZ;
-  assert.deepEqual(says(director.handle([{ e: 'made', i: 4, c: supplyCode(3, 3, 3) }], state)), [], 'Premium is not Platinum');
+  // (0.5: a single supply; an item holding several is a bundle, with a first of its own.)
+  assert.deepEqual(says(director.handle([{ e: 'made', i: 4, c: singleSupply('dmg', 3) }], state)), [], 'Premium is not Platinum');
   const plat = says(director.handle([{ e: 'made', i: 4, c: itemCode(1, 4) }], state));
   assert.ok(holds(plat, LINES.firstPlatinum, { p: 'Dave', s: 'Platinum Bottled Spite' }, { p: 'Steve', s: 'Platinum Bottled Spite' }), plat.join(' | '));
   // Not a word of it in training.
@@ -1116,4 +1130,149 @@ test('The Back: crates at the top level, MORE JUNK, a stolen Platinum unit and a
   assert.ok(streak(end(150), 3), 'the third in a row');
   end(0);
   assert.ok(!streak(end(150), 1), 'a missed bonus ends the streak');
+});
+
+// ---------------------------------------------------------------------------------------------
+// The Back in 0.5: hatches, the Intern handing up, the Bundler, the BOGO Machine, the Side Shover
+
+test('nothing DEB says mentions the Dumbwaiter, the Rebrander or the Side Splitter (0.5)', () => {
+  const gone = /dumbwaiter|rebrand|side splitter/i;
+  for (const [name, list] of allBanks()) for (const l of list) assert.ok(!gone.test(textOf(l)), `${name}: "${textOf(l)}"`);
+});
+
+test('The Back (0.5): the first item off a belt under security and the first Intern handing up are each said once', () => {
+  const director = createDirector(() => 0);
+  const state = backGame();
+  const w = state.w;
+  assert.ok(applyCommand(state, 0, { c: 'place', k: 'sprinkler', x: 12, y: 5, d: 0 }).ok);
+  assert.ok(applyCommand(state, 0, { c: 'place', k: 'conv', x: 12, y: 5, d: 0, f: 1 }).ok);
+  assert.ok(applyCommand(state, 1, { c: 'place', k: 'intern', x: 12, y: 6, d: 1, f: 1 }).ok);
+  const vars = (p) => ({ p, k: 'Pepper Sprinkler', s: 'Bottled Spite' });
+  // Through the hatch, off the belt under it: the building's owner is named.
+  state.tick += 60 * TICK_HZ;
+  const hatch = says(director.handle([{ e: 'stocked', i: 5 * w + 12, c: singleSupply('dmg', 1), at: 5 * w + 12 }], state));
+  assert.ok(holds(hatch, LINES.firstStocked, vars('Dave')), hatch.join(' | '));
+  assert.ok(!holds(hatch, LINES.firstHandUp, vars('Dave'), vars('Steve')));
+  // Handed up by Steve's Intern: his own first, naming the Intern's owner.
+  state.tick += 60 * TICK_HZ;
+  const up = says(director.handle([{ e: 'stocked', i: 5 * w + 12, c: singleSupply('dmg', 1), at: 6 * w + 12 }], state));
+  assert.ok(holds(up, LINES.firstHandUp, vars('Steve')), up.join(' | '));
+  // Once each.
+  state.tick += 60 * TICK_HZ;
+  assert.deepEqual(says(director.handle([{ e: 'stocked', i: 5 * w + 12, c: singleSupply('dmg', 1), at: 6 * w + 12 }], state)), []);
+  assert.deepEqual(says(director.handle([{ e: 'stocked', i: 5 * w + 12, c: singleSupply('dmg', 1), at: 5 * w + 12 }], state)), []);
+});
+
+test('The Back (0.5): the first bundle of two supplies, and a BOGO Machine copying another\'s copies', () => {
+  const director = createDirector(() => 0);
+  const state = backGame();
+  const w = state.w;
+  // Steve's Bundler makes an item holding Spite and Cola.
+  assert.ok(applyCommand(state, 1, { c: 'place', k: 'bundle', x: 14, y: 3, d: 0, f: 1 }).ok);
+  state.tick += 60 * TICK_HZ;
+  assert.deepEqual(says(director.handle([{ e: 'made', i: 3 * w + 14, c: singleSupply('dmg', 2) }], state)), [], 'one supply is no bundle');
+  state.tick += 60 * TICK_HZ;
+  const made = says(director.handle([{ e: 'made', i: 3 * w + 14, c: supplyCode(1, 2) }], state));
+  assert.ok(holds(made, LINES.firstBundle, { p: 'Steve', s: 'Bottled Spite and Rage Cola' }), made.join(' | '));
+  state.tick += 60 * TICK_HZ;
+  assert.deepEqual(says(director.handle([{ e: 'made', i: 3 * w + 14, c: supplyCode(1, 1, 1) }], state)), [], 'once');
+  // Dave's BOGO Machine at (14, 8) into a belt into his BOGO Machine at (16, 8): copies of copies.
+  for (const [k, x] of [['bogo', 14], ['conv', 15], ['bogo', 16]]) assert.ok(applyCommand(state, 0, { c: 'place', k, x, y: 8, d: 0, f: 1 }).ok);
+  assert.equal(fedByBogo(state, 8 * w + 14), false, 'nothing feeds the first');
+  assert.equal(fedByBogo(state, 8 * w + 16), true);
+  state.tick += 60 * TICK_HZ;
+  assert.deepEqual(says(director.handle([{ e: 'made', i: 8 * w + 14, c: singleSupply('spd', 1) }], state)), [], 'the first copier');
+  state.tick += 60 * TICK_HZ;
+  const chain = says(director.handle([{ e: 'made', i: 8 * w + 16, c: singleSupply('spd', 1) }], state));
+  assert.ok(holds(chain, LINES.bogoChain, { p: 'Dave' }), chain.join(' | '));
+  state.tick += 60 * TICK_HZ;
+  assert.deepEqual(says(director.handle([{ e: 'made', i: 8 * w + 16, c: singleSupply('spd', 1) }], state)), [], 'once');
+  // Straight behind, no belt between, counts too; a belt turned away from it does not.
+  const s2 = backGame();
+  for (const [k, x] of [['bogo', 14], ['bogo', 15]]) assert.ok(applyCommand(s2, 0, { c: 'place', k, x, y: 8, d: 0, f: 1 }).ok);
+  assert.equal(fedByBogo(s2, 8 * w + 15), true);
+  assert.ok(applyCommand(s2, 0, { c: 'remove', x: 14, y: 8, f: 1 }).ok);
+  assert.ok(applyCommand(s2, 0, { c: 'place', k: 'bogo', x: 13, y: 8, d: 0, f: 1 }).ok);
+  assert.ok(applyCommand(s2, 0, { c: 'place', k: 'conv', x: 14, y: 8, d: 1, f: 1 }).ok);
+  assert.equal(fedByBogo(s2, 8 * w + 15), false);
+  // Not in training.
+  const tr = createGame({ seed: 1, training: true });
+  addPlayer(tr, 'Dave');
+  assert.deepEqual(createDirector(() => 0).handle([{ e: 'made', i: 4, c: supplyCode(1, 1) }], tr), []);
+});
+
+test('The Back (0.5): a Bundler waiting with one hand full is named after a while, and one that gets its pair is not', () => {
+  const director = createDirector(() => 0);
+  const state = backGame(3);
+  const i = 6 * state.w + 14;
+  state.back[i] = { k: 'bundle', o: 1, d: 0, h: singleSupply('dmg', 1), h2: 0, m: 0, t: 0, out: 0 };
+  state.phase = 'wave';
+  state.tick += 60 * TICK_HZ;
+  const look = () => says(director.idle(state));
+  assert.deepEqual(look(), []);
+  state.tick += (BUNDLE_WAIT - 5) * TICK_HZ;
+  assert.ok(!holds(look(), LINES.bundlerStuck, { p: 'Steve' }), 'not yet');
+  state.tick += 10 * TICK_HZ;
+  const said = look();
+  assert.ok(holds(said, LINES.bundlerStuck, { p: 'Steve' }), said.join(' | '));
+  // Another one that gets its second item, and starts, before the time is up: nothing.
+  const quiet = createDirector(() => 0);
+  const j = 9 * state.w + 14;
+  state.back[i] = 0;
+  state.back[j] = { k: 'bundle', o: 0, d: 0, h: 0, h2: singleSupply('spd', 1), m: 0, t: 0, out: 0 };
+  quiet.idle(state);
+  state.tick += (BUNDLE_WAIT - 10) * TICK_HZ;
+  quiet.idle(state);
+  Object.assign(state.back[j], { h2: 0, m: supplyCode(1, 1), t: 60 });
+  quiet.idle(state);
+  Object.assign(state.back[j], { h: singleSupply('dmg', 1), m: 0, t: 0, out: 0 });
+  state.tick += 20 * TICK_HZ;
+  assert.ok(!holds(says(quiet.idle(state)), LINES.bundlerStuck, { p: 'Dave' }), 'the wait starts again');
+});
+
+test('The Back (0.5): security nothing can feed is named once, from a few events in, and only once its owner builds down there', () => {
+  const state = backGame(UNFED_FROM - 1);
+  assert.ok(applyCommand(state, 0, { c: 'place', k: 'forklift', x: 12, y: 5, d: 0 }).ok);
+  // Both have a belt somewhere in The Back (a player with nothing there hears noBack instead).
+  assert.ok(applyCommand(state, 0, { c: 'place', k: 'conv', x: 20, y: 2, d: 0, f: 1 }).ok);
+  assert.ok(applyCommand(state, 1, { c: 'place', k: 'conv', x: 22, y: 2, d: 0, f: 1 }).ok);
+  state.phase = 'build';
+  state.phaseT = 40 * TICK_HZ;
+  const director = createDirector(() => 0);
+  const look = () => {
+    state.tick += 200 * TICK_HZ;
+    const said = says(director.idle(state));
+    state.tick += (BACK_QUIET + 1) * TICK_HZ;
+    return [...said, ...says(director.idle(state))];
+  };
+  const named = (said) => holds(said, LINES.unfed, { p: 'Dave', k: 'Forklift Turret' });
+  assert.ok(!named(look()), 'too early in the game');
+  state.wave = UNFED_FROM;
+  // A belt under it: it can be fed.
+  assert.ok(applyCommand(state, 0, { c: 'place', k: 'conv', x: 12, y: 5, d: 0, f: 1 }).ok);
+  assert.ok(!named(look()), 'a belt runs under it');
+  assert.ok(applyCommand(state, 0, { c: 'remove', x: 12, y: 5, f: 1 }).ok);
+  const said = look();
+  assert.ok(named(said), said.join(' | '));
+  assert.ok(!named(look()), 'once');
+  // An Unpaid Intern beside a second building is enough to feed it.
+  assert.ok(applyCommand(state, 1, { c: 'place', k: 'sprinkler', x: 5, y: 10, d: 0 }).ok);
+  assert.ok(applyCommand(state, 1, { c: 'place', k: 'intern', x: 6, y: 10, d: 0, f: 1 }).ok);
+  assert.ok(!holds(look(), LINES.unfed, { p: 'Steve', k: 'Pepper Sprinkler' }));
+});
+
+test('The Back (0.5): a Side Shover flipped over and over gets a word, a flip now and then does not', () => {
+  const state = backGame(3);
+  state.tick += 60 * TICK_HZ;
+  const director = createDirector(() => 0);
+  const flip = () => { state.tick += 2 * TICK_HZ; return says(director.handle([{ e: 'sided', x: 4, y: 4, sd: state.tick & 1, by: 1, f: 1 }], state)); };
+  for (let n = 1; n < FLIPS; n++) assert.deepEqual(flip(), [], `flip ${n}`);
+  const said = flip();
+  assert.ok(holds(said, LINES.shoveFlip, { p: 'Steve', n: FLIPS }), said.join(' | '));
+  // Spread out, never.
+  const calm = createDirector(() => 0);
+  for (let n = 0; n < 3 * FLIPS; n++) {
+    state.tick += FLIP_SECS * TICK_HZ;
+    assert.deepEqual(says(calm.handle([{ e: 'sided', x: 4, y: 4, sd: n & 1, by: 0, f: 1 }], state)), []);
+  }
 });
