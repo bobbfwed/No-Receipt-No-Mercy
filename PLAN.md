@@ -836,6 +836,8 @@ Solution is to change the upgrade method again. The general idea of automating u
 ### Gameplay changes
 - Don't have one floor's buildings block the other floor's.
 - Intead of dumbwaiters blocking building in The Back, it needs to only be access to pull material from a belt (belts can run the length of maze with no interruptions).
+  - Security can only pull from the top belt of an overpass (not both belts).
+  - Unpaid interns can hand materials to the security building directly above it or to any side of them (within one block N/S/E/W).
 - I'm certain the balance of the game will need to be refactored. Trial new Floor mazes and routes in The Back that make sense with the change in rules. Balance pricing to mimic similar difficulty as 0.3.04.
 
 ### Building changes
