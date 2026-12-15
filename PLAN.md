@@ -824,9 +824,9 @@ The owner: "add three belt buildings: one that swaps the left and right side of 
 - Checked: the stuck-item fuzz with the new parts mixed in (about 100,000 items, none stuck); `tools/perf/desync.mjs` with the new parts in its random layouts (4 games, 41,145 comparisons, no differences); screenshots of a Spite Still and a Cola Cannery loading the two rows of one belt, through a Side Swapper or a Shuffler, into a Side Splitter.
 - Balance not rerun: no numbers changed, and the scripted players use none of the new parts.
 
-## Version 0.5: the two floors stop blocking each other (owner's notes of 2026-12-15, planned the same day, NOT BUILT YET)
+## Version 0.5: the two floors stop blocking each other (owner's notes of 2026-12-15, planned and built the same day, not yet played by a person)
 
-The owner's notes are at the end of this file ("Gameplay Notes and Feedback"). His complaint: in 0.4 a maze that handles both ordinary shoppers and dads leaves no room to supply anything but the Barb Bender, because every security building needs a Dumbwaiter below it that belts must stop at and go round. 0.5 changes how supplies reach security and how they are upgraded. This section is the plan; nothing in it is built. Work starts unattended on 2026-12-15 at 9:02 am. Questions that come up while the owner is away go in `.claude/reports/2026-12-15-v0.5-questions.md`.
+The owner's notes are at the end of this file ("Gameplay Notes and Feedback"). His complaint: in 0.4 a maze that handles both ordinary shoppers and dads leaves no room to supply anything but the Barb Bender, because every security building needs a Dumbwaiter below it that belts must stop at and go round. 0.5 changes how supplies reach security and how they are upgraded. The plan below was written before the work and is kept as written; "As built" at the end of this section says what was built and where it differs. The work was done unattended on 2026-12-15. Questions that came up while the owner was away are in `.claude/reports/2026-12-15-v0.5-questions.md`, and the report is `.claude/reports/2026-12-15-v0.5.md`.
 
 ### The owner's answers (2026-12-15)
 - **The duplicating machine has no limit but is slow.** Anything except junk can be copied, copies can be copied again, and a ring of them that feeds itself is allowed. Copying takes as long as that item's top brand took to make (2, 4, 8, 16 seconds), so such a ring needs many machines. (Offered and turned down: copies that cannot be copied; a fixed short time for everything.)
@@ -885,6 +885,37 @@ All of these must hold, otherwise it stays committed locally and the report says
 - "50% more" Returns Drops is rounded up (3 become 5).
 - The Side Swapper and Shuffler stay; only the Side Splitter was asked to go.
 - The word "Dumbwaiter" leaves the game; the drawn mark under a building is a "hatch".
+
+### As built (2026-12-15)
+Everything in "The rules as planned" was built as written, with the differences and additions below. The contract is `docs/architecture.md`, "The Back", marked 0.5. 814 tests pass.
+
+- **Prices and numbers after balance:** Bundler $40 (planned about $15), BOGO Machine $80 (planned about $40), Side Shover $10. A Returns Drop gives junk every 3.5 seconds (was 1.5): with half as many drops again and security taking straight off belts, the scripted players' security was stocked over 90% of the time and the careful one reached sales event 19. The Outlet's five drops now give 86 junk a minute (0.4's three gave 120). Event pay grows by $34 a sales event (was $40): $194 for the first, $500 for the tenth, $840 for the twentieth. Bundler and BOGO Machine times are 2, 4, 8, 16 seconds by brand, as planned.
+- **Returns Drops:** every store has ceil(1.5 x its old count): 3, 5, 5, 6, 9, 11, 14, 17 from the smallest size to the largest (the Strip Mall 18). Each old position moved to the nearest shelf, pillar, piece of furniture or wall with plain floor beside it; the extra ones went wherever was furthest from every other drop, inside obstacles before the outer wall, at least 3 tiles apart. The Strip Mall has no inside obstacles, so all of its drops are in walls. Before-and-after pictures: `.claude/reports/img/0.5/drops.txt`.
+- **A Bundler needs both rows** (question 1 in the questions file): an item with no row, which is what a machine or a Bundler puts out of its front, goes to a Bundler's left hand only. A machine pointing straight into a Bundler fills one hand and waits; a BOGO Machine straight into a Bundler, or a second feed on the right row, is what makes it work.
+- **The flip key for a Side Shover is E** (F shows the whole map). Its sheet has LEFT / RIGHT.
+- **Keys in The Back:** the Bundler has the Rebrander's old key (0), the Side Shover the Side Splitter's (-), the BOGO Machine none, so every key players know stayed where it was.
+- **The training shift is 23 lessons** (was 22). Part 2: Downstairs; Junk into a Spite Still; Run the belt under the Sprinkler (into a Clearance Bin); An Unpaid Intern hands it up; Share a line: the Splitter; Running dry; A better brand: the BOGO Machine and the Bundler; Two supplies in one (new: a Cola Cannery on the other row, so one item carries Spite and Cola); Razor Wire: pick a direction; Razor Wire: the Barb Bender. The training game's two Returns Drops start with MORE JUNK already bought (the lowest level that gives a piece at least every 2.5 seconds), so no lesson waits more than 16 seconds; the lessons say so.
+- **DEB:** 11 lines reworded, two dead banks removed, eight new banks (the first Bundler, the first bundle, the first BOGO Machine, copies of copies, a Bundler waiting with one hand full, an Intern's first hand-up, a security building nothing can feed, a Side Shover flipped back and forth). **Sounds** for the Bundler, the BOGO Machine, the Side Shover and an item going through a hatch.
+- **Drawing:** in The Back a belt tile under security has corner brackets and the building's gauges; a building nothing can feed is outlined in red; a bundle is one token sliced per supply, each slice rimmed in its brand's colour; a Returns Drop is a chute in its wall. Holding an Intern lights the five tiles he hands up to. Placing security on the shop floor says whether a belt runs below. Pictures: `.claude/reports/img/0.5/` (names starting `draw-`, `train-`, `final-`).
+- **Found by the review and fixed:** a BOGO Machine could jam a Bundler for good when the Bundler's left hand was already full.
+- **A known quirk, left alone:** a Bundler that already holds one item when a BOGO Machine starts feeding it pairs each copy with the one before, not with its twin. On a steady stream nothing differs; when the stream changes kind, one mismatched item comes out (the weaker half wasted, as the owner's rule says).
+
+### Balance as built (`node tools/balance.mjs --table`, about 20 seconds; full write-up in `.claude/reports/2026-12-15-v0.5-balance.md`)
+- **The scripted players.** `nothing` and `floor` as before. `honest`: at each Returns Drop a Spite Still behind a belt and a Cola Cannery beside it, so Spite rides the left row and Cola the right; the belt runs under the security it serves and ends in a Clearance Bin; Razor Wire has a belt of its own from fence post to fence post on the first wall. `keen`: the same, plus BOGO Machine and Bundler pairs for brands, bundled Spite and Cola, Returns Drop levels and reinforcing. `focus`: keen with his forklifts in the first channel, where the fence sends the dads. `ring`: self-feeding rings of four BOGO Machines beside the belt.
+- **Normal, one player, Outlet Open Warehouse, average sales event lost in (a win counts 21):**
+
+  | | nothing | floor | honest | keen | focus | ring |
+  |---|---|---|---|---|---|---|
+  | New players, numbers as first built | 3.0 | 7.9 | 11.5 | 18.8 | 17.5 | 20.3 |
+  | As built, eight seeds | 3.0 | 7.4 | 10.1 | 12.3 | 14.3 | 10.6 |
+  | As built, 24 seeds | | 7.4 | 10.5 | 12.1 | 13.7 | 11.3 |
+  | Target (0.3.04: 9.4 / 12.4 / 12.1) | 3 | 7 to 8 | 9 to 10 | 12 to 13 | as keen | |
+
+  Per seed as built (11, 5, 23, 7, 42, 3, 99, 1234): honest 10 11 10 10 10 11 9 10; keen 13 10 13 12 12 14 10 14; focus 15 10 15 16 16 16 10 16.
+- **Other settings, not tuned separately:** Hard: floor 6.3, honest 8.0, keen 7.8 (keen loses before his brands come in). Two players, Superstore: honest 8.9, keen 11.1 (both 1.2 below one player). Three players, Megastore: honest 9.0, keen 14.8.
+- **Outside the target, and why.** Three players are 2.5 events easier than one for keen: the Megastore fits a fourth maze wall and he fences every wall there (alone, fencing every wall does worse: 10.8 against 13.3). A bigger crowd per player or shorter-lived wire brought him down but took honest further below one player, so nothing was changed; the multiplayer pay formula was not touched. `focus` is two events above `keen` because of where he puts his forklifts, which no price can tell apart; the Bundler's price was raised until both sit near the target. Keen is uneven: three of the eight seeds end at event 10.
+- **The BOGO ring** (the owner's "no limit, but slow"): one ring of four BOGO Machines, filled once, uses no junk and puts out 85 Store Brand Spite-and-Cola items a minute, 48 Name Brand, 26 Premium or 14 Platinum, against the 26 units a minute keen's whole Back delivers. In a game the ring player does no better than keen (10.6): the brands a ring needs first cost too much early. A person who saves for a Premium ring in the middle of a game may do much better than the scripts. Levers if it proves too strong: the BOGO Machine's price, then `BACK.bogoSecs` for Name Brand and Premium.
+- **Not tried:** Extension Cord in bundles; a ring player tuned to its best.
 
 # Gameplay Notes and Feedback
 
