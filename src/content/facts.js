@@ -8,7 +8,7 @@ import {
   makeTicks, bundleTicks, bogoTicks, stockCap, dropUpCost, reinforceCost, upgradeCost, takesSupply, singleSupply,
 } from '../sim/index.js';
 import { EDGE_HELP } from './help.js';
-import { TIER_NAMES, SUPPLIES, stockTracks, junkPerMinute } from './supplies.js';
+import { TIER_NAMES, SUPPLIES, SIDE_KEY, stockTracks, junkPerMinute } from './supplies.js';
 
 /**
  * The order shoppers are listed in: the order they first turn up, worked out from the rules (the
@@ -469,8 +469,8 @@ export function backFacts(k) {
     const ups = [];
     for (let lv = 0; lv < BACK.dropUpMax; lv++) ups.push(`${money(dropUpCost(lv))} (${fmt(junkPerMinute(lv + 1))} a minute)`);
     out.push(['MORE JUNK', `any player can pay to speed it up, ${BACK.dropUpMax} times at most: ${ups.join(', ')}. Nobody gives that money back`]);
-    out.push(['Hands out', 'to every side something takes junk from: a belt leading away or running past, a machine. Shared out in turn, passing over a side that is backed up']);
-    out.push(['Where', 'put down by the store; nobody buys, moves, turns or removes one']);
+    out.push(['Hands out', 'to every side with open floor that something takes junk from: a belt leading away or running past, a machine. Shared out in turn, passing over a side that is backed up']);
+    out.push(['Where', 'set by the store into its walls, pillars and shelving, a chute door on every side that meets open floor, so it takes no floor on either level; nobody buys, moves, turns or removes one']);
   } else if (k === 'conv') {
     out.push(['Carries', lane]);
     out.push(['Takes from', 'behind and both sides, never head-on']);
@@ -483,7 +483,8 @@ export function backFacts(k) {
     out.push(['Rows', 'onto a belt straight ahead of a way, each item goes back on the row it came in on; a way whose row is full is skipped, even with the other row empty. A belt running past a way gets it on the near row']);
   } else if (k === 'shove') {
     out.push(['Holds', 'one item from each row of the belt behind it']);
-    out.push(['Rows', 'everything goes on along one row: the left as built, the right once flipped. Flip it any time']);
+    out.push(['Rows', 'everything from both rows goes on along one row ahead, the one its green arrow points along; the other row is blocked off. Into anything but a belt, as items of that row']);
+    out.push(['Flipping', `${SIDE_KEY.toUpperCase()} with the mouse on it, or LEFT ROW / RIGHT ROW on its card: free, at any time, by anyone. Holding one, ${SIDE_KEY.toUpperCase()} picks the side it goes down with`]);
   } else if (k === 'swap') {
     out.push(['Holds', 'one item from each row of the belt behind it']);
     out.push(['Rows', 'what came in on the left row goes on along the right, and the right along the left']);
@@ -508,12 +509,13 @@ export function backFacts(k) {
     out.push(['Takes', 'junk only, at the back and both sides; the supply comes out of the front']);
     out.push(['Stocks', takers(track).join(', ')]);
   } else if (k === 'bundle') {
-    out.push(['Takes', 'one item from each row of the belt behind it, never junk; it needs both']);
-    out.push(['Makes', `two the same: one a brand up (${[2, 3, 4].map((t) => `${TIER_NAMES[t]} in ${fmt(bundleSecsTo(t))} s`).join(', ')}). Two different: one item holding every supply of both, the better brand where both have it`]);
-    out.push(['Time', `by the best brand going in: ${TIER_NAMES.slice(1).map((name, t) => `${name} ${fmt(BACK.bundleSecs[t + 1])} s`).join(', ')}`]);
+    out.push(['Takes', 'one item from each row of the belt behind it into a hand for each row, never junk; it needs both, and its hands fill again while it works']);
+    out.push(['Makes', `two the same: one a brand up (${[2, 3, 4].map((t) => `${TIER_NAMES[t]} in ${fmt(bundleSecsTo(t))} s`).join(', ')}; two Platinum make one Platinum). Two different: one bundle holding every supply of both, the better brand where both have it`]);
+    out.push(['Time', `by the best brand going in: ${TIER_NAMES.slice(1).map((name, t) => `${name} ${fmt(secs(bundleTicks(PLAIN, singleSupply('dmg', t + 1), singleSupply('rng', t + 1))))} s`).join(', ')}`]);
+    out.push(['Out', 'of its front: onto the left row of a belt straight ahead, the near row of a belt running past']);
   } else if (k === 'bogo') {
-    out.push(['Takes', 'one supply at a time from the belt behind it, never junk']);
-    out.push(['Makes', 'two of it: one on each row of a belt straight ahead, or one after the other into anything else']);
+    out.push(['Takes', 'one item at a time from the belt behind it, either row, never junk; the next only once both copies have gone']);
+    out.push(['Makes', 'two of it: one on each row of a belt straight ahead (each waits for its own row), or one after the other into anything else. A copy is an ordinary item: it can be copied again']);
     out.push(['Time', `by the item's best brand: ${TIER_NAMES.slice(1).map((name, t) => `${name} ${fmt(secs(bogoTicks(PLAIN, singleSupply('dmg', t + 1))))} s`).join(', ')}`]);
   }
   // (0.4.01, the owner) Put down on a plain belt, a part takes its place: no removing it first.
@@ -553,6 +555,19 @@ export function tierFacts() {
 }
 
 /**
+ * (0.5) Bundles, items holding several supplies, in words for the handbook's Supplies card, from the
+ * rules (a Clearance Bin's pay by brand, BACK.binPay).
+ */
+export function bundleText() {
+  return `One item can hold several supplies, each at its own brand: a bundle, made by a Bundler from two different items (two identical bundles make one with every supply a brand up). On a belt it is one token split into a slice per supply in that supply's colour, each slice's rim in its own brand's colour (dark steel for ${TIER_NAMES[1]}); point at a belt in The Back with nothing held to read what is on it. Security takes a bundle if it can use any supply in it, stocks one unit of every supply in it that it has room for, and wastes the rest. A Clearance Bin pays for each supply in it, as if they were apart (${TIER_NAMES.slice(1).map((n, t) => `${cents(BACK.binPay[t + 1])} ${n}`).join(', ')}).`;
+}
+
+/** (0.5) The hatches under the shop's security, in words for the handbook's Supplies card. */
+export function hatchText() {
+  return `Every tile of a security building that takes supplies (${SECURITY_ORDER.filter((k) => BUILD[k].hatch).map((k) => BUILD[k].name).join(', ')}) is a hatch: it takes what it can use off a belt running under it, from either row, one item a tile at a time, or off the top lane (the bridge) of an Overpass; never off any other part. In The Back each such tile wears a yellow frame, bright where it can take from and grey where it cannot, with the building's gauges in its top corner. An Unpaid Intern on one of its tiles or beside one hands things up to it, taking turns between the buildings he reaches. A building with neither is outlined in red with a struck-out belt: nothing can feed it.`;
+}
+
+/**
  * How long one unit of Bottled Spite, Rage Cola or Extension Cord lasts in each security building
  * ([{ k, name, uses, per ('shots' or 'shoppers') }]): a tower's shots, or the shoppers anything else
  * acts on. Whatever the tier; the tier sets how much it does.
@@ -587,15 +602,15 @@ export function howItWorks(difficulty = SETTINGS.defaults.difficulty) {
     },
     {
       id: 'back', title: 'The Back: the factory under the shop',
-      text: `Tab (or the floor switch) takes you down. Same grid, same walls, and nothing down there gets in a shopper's way. Returns Drops, put down by the store, cough up returned junk (${fmt(junkPerMinute(0))} pieces a minute each) and share it out between every belt or machine touching them. Belts carry anything, ${fmt(laneSpeed())} tiles a second, the way their arrows point: with Belt (press on the first tile, drag to the last, let go) you lay a whole line, a plain belt it crosses becomes an Overpass, and the line stops where your money does. A machine turns a piece of junk into a unit of supply every ${fmt(secs(makeTicks(PLAIN)))} seconds and puts it out of its front. Neither floor blocks the other: a belt can run under any building, and security over a belt takes what it can use straight off it as it passes (only the top lane of an Overpass), holding up to ${stockCap(null)} units of each supply it takes; the rest rides on. An Unpaid Intern lifts what security over or beside him, or the tile in front of him, wants off a passing belt, a Splitter shares one line between up to three, an Overpass lets two lines cross, and a Clearance Bin at the end of a line takes the leftovers for pennies so nothing jams. Any of them put down on a plain belt replaces it, for its price less the belt's. Q puts down whatever you are holding.`,
+      text: `Tab (or the floor switch) takes you down. Same grid, same walls, and nothing down there gets in a shopper's way. Returns Drops, set by the store into its walls, pillars and shelving, cough up returned junk (${fmt(junkPerMinute(0))} pieces a minute each) through a chute door on every side that meets open floor, and share it out between every belt or machine touching them. Belts carry anything, ${fmt(laneSpeed())} tiles a second, in two rows, the way their arrows point: with Belt (press on the first tile, drag to the last, let go) you lay a whole line, a plain belt it crosses becomes an Overpass, and the line stops where your money does. A machine turns a piece of junk into a unit of supply every ${fmt(secs(makeTicks(PLAIN)))} seconds and puts it out of its front. Neither floor blocks the other: a belt can run under any building, and security over a belt takes what it can use straight off it as it passes (only the top lane, the bridge, of an Overpass), holding up to ${stockCap(null)} units of each supply it takes; the rest rides on. Down there each tile of security shows as a yellow hatch frame, bright over a belt it can take from. An Unpaid Intern lifts what security over or beside him, or the tile in front of him, wants off a passing belt and hands it up, a Splitter shares one line between up to three, an Overpass lets two lines cross, a Side Shover pushes both rows onto the one its green arrow points along (${SIDE_KEY.toUpperCase()} flips it), and a Clearance Bin at the end of a line takes the leftovers for pennies so nothing jams. Any of them put down on a plain belt replaces it, for its price less the belt's. Q puts down whatever you are holding.`,
     },
     {
       id: 'supplies', title: 'Supplies and brands',
-      text: `Bottled Spite (Spite Still) makes security hit harder, Rage Cola (Cola Cannery) fire faster, Extension Cord (Cord Spooler) reach further, and Razor Wire (Barb Bender) stops dads and walls off shoppers. The machines make ${tiers[0].name}. A Bundler takes an item from each row: two the same make one a brand up (${tiers.slice(1).map((t) => `${t.name} in ${fmt(t.secs)} s`).join(', ')}), two different make one item holding both. A BOGO Machine turns one item into two, so a BOGO Machine straight into a Bundler puts a whole line up a brand. For Spite, Cola and Cord the brands count as ${tiers.map((t) => `+${t.level}`).join(', ')} levels; a ring round the pip shows the brand (bronze, silver, gold).`,
+      text: `Bottled Spite (Spite Still) makes security hit harder, Rage Cola (Cola Cannery) fire faster, Extension Cord (Cord Spooler) reach further, and Razor Wire (Barb Bender) stops dads and walls off shoppers. The machines make ${tiers[0].name}. A Bundler takes an item from each row: two the same make one a brand up (${tiers.slice(1).map((t) => `${t.name} in ${fmt(t.secs)} s`).join(', ')}), two different make one bundle holding both, each supply at the better of its brands. A BOGO Machine turns one item into two, so a BOGO Machine straight into a Bundler puts a whole line up a brand. A bundle is drawn as one token split into a slice per supply, each slice's rim in its brand's colour; security takes a bundle if it can use any supply in it, stocks every one it has room for and wastes the rest. For Spite, Cola and Cord the brands count as ${tiers.map((t) => `+${t.level}`).join(', ')} levels; a ring round the item or the pip shows the brand (bronze, silver, gold; none for ${tiers[0].name}).`,
     },
     {
       id: 'stock', title: 'Stock, and running dry',
-      text: `Stock is used up as a building works: a unit of Spite, Cola or Cord lasts ${units.map((u) => `${u.name} ${u.uses} ${u.per}`).join(', ')}, whatever its brand. A building that is not working keeps what it has, so a fed one refills between shoppers and between events. When a supply runs out a red OUT OF ... bubble pops up over it and it is back to as built. The pips over a building show what it holds; zoomed out, a green disc means everything it takes is stocked, amber some, a red ring none. A blinking red lamp on a building's mark in The Back means its building has a wire direction and no Razor Wire: it is asking for some. A building wrecked or removed loses its stock.`,
+      text: `Stock is used up as a building works: a unit of Spite, Cola or Cord lasts ${units.map((u) => `${u.name} ${u.uses} ${u.per}`).join(', ')}, whatever its brand. A building that is not working keeps what it has, so a fed one refills between shoppers and between events. When a supply runs out a red OUT OF ... bubble pops up over it and it is back to as built. The pips over a building show what it holds, and so do its gauges in The Back; zoomed out, a green disc means everything it takes is stocked, amber some, a red ring none. A blinking red lamp on a building in The Back means it has a wire direction and no Razor Wire: it is asking for some. One outlined in red down there with a struck-out belt has nothing to feed it: no belt under it and no Intern beside it. A building wrecked or removed loses its stock.`,
     },
     {
       id: 'dads', title: 'Dads and Razor Wire',

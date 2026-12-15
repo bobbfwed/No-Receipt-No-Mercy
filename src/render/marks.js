@@ -1,13 +1,15 @@
-// Supply status marks (0.4, stage 5b). Zoomed out, a Dumbwaiter's gauges and the supply pips over a
-// security building are a few pixels across and say nothing. Below MARK_ZOOM both are replaced by
-// one mark per building, never smaller than MARK_PX on screen:
+// Supply status marks (0.4, stage 5b). Zoomed out, a building's gauges in The Back (over its
+// hatches since 0.5; on its Dumbwaiter until then) and the supply pips over a security building
+// are a few pixels across and say nothing. Below MARK_ZOOM both are replaced by one mark per
+// building, never smaller than MARK_PX on screen:
 //   a full green disc   every supply it takes is stocked
 //   an amber half disc  some are
 //   an empty red ring   none are
 // and round it a purple ring of barbs when its Razor Wire is live, a dashed purple ring when its wire
 // is only planned (a direction set, no wire in stock), with a red lamp on it (0.4.01: the building
-// is asking for Razor Wire, as the lamp on its Dumbwaiter says). Which supplies count: every one the building
-// takes, except Razor Wire while it has no wire direction (wire with nowhere to go is not missing).
+// is asking for Razor Wire, as its red lamp in The Back says). Which supplies count: every one the
+// building takes, except Razor Wire while it has no wire direction (wire with nowhere to go is not
+// missing).
 //
 // stockMark() and the numbers are pure (tested in Node); markSprite() paints, in a browser.
 import { wireLive } from '../sim/index.js';
@@ -93,8 +95,8 @@ function paintMark(g, level, wire) {
     g.lineWidth = 2.6; g.strokeStyle = '#d8b4fe'; g.stroke();
     g.setLineDash([]);
   }
-  // (0.4.01) Planned wire is wire asking for Razor Wire: a red lamp on the ring, as on the
-  // Dumbwaiter, drawn after the disc so nothing covers it.
+  // (0.4.01) Planned wire is wire asking for Razor Wire: a red lamp on the ring, as beside the
+  // gauges in The Back, drawn after the disc so nothing covers it.
   const lamp = wire === PLANNED;
   g.beginPath(); g.arc(0, 0, R, 0, TAU);
   g.fillStyle = level === NONE ? '#2a1414' : '#1d2125'; g.fill();

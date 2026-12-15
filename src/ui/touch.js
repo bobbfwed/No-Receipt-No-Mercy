@@ -12,10 +12,12 @@
 // The pad, the bar buttons and the placing aid are only shown on a touch screen (CSS:
 // `(pointer: coarse)`); the sheet is for everyone.
 import { BUILD, TUNE, levelOf, spentOn, statsOf, tracksOf, carriesWire } from '../sim/index.js';
-import { stockRows, dropInfo, trackName, trackNumbers, reinforceInfo, upgradeInfo, wireWhyText } from '../content/supplies.js';
+import { stockRows, dropInfo, trackName, trackNumbers, reinforceInfo, upgradeInfo, wireWhyText, partInfo, itemColors } from '../content/supplies.js';
+import { supplyRoute, SUPPLY_WORDS, SUPPLY_SHORT } from '../render/hatches.js';
 import { h, setText, setClass, money } from './dom.js';
 import { buildingIcon } from './icons.js';
 import { WIRE_CYCLE, wireArrow, wireName, wirePicker } from './wiretool.js';
+import { SIDE_KEY, BACK_SHEETS } from './input.js';
 import { prefs } from './prefs.js';
 
 const coarse = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
@@ -168,7 +170,23 @@ export function createTouchControls({ input, session, renderer, playSound = () =
   });
   const sheetWire = h('div', { class: 'ts-wire hidden' },
     h('b', { class: 'ts-wlabel' }, 'WIRE'), h('div', { class: 'ts-wbtns', role: 'group', 'aria-label': 'Razor Wire direction' }, wireBtns), wireNote);
-  const sheet = h('section', { class: `touch-sheet hidden${pf.get('sheetMore') ? '' : ' compact'}`, 'aria-label': 'Building' }, sheetHead, sheetNums, sheetNote, sheetStock, sheetWire, sheetBtns);
+  // (0.5) How a security building is supplied from The Back: a belt under it, an Intern beside it, or nothing.
+  const sheetFeed = h('p', { class: 'ts-feed hidden' });
+  // (0.5) A working part of The Back (Bundler, BOGO Machine, Side Shover, Unpaid Intern): what it
+  // holds, makes or copies, one row each, with a swatch of the item.
+  const sheetPart = h('div', { class: 'ts-part hidden' });
+  // (0.5) A Side Shover's side, the owner's "selectable and obvious which side things are going": two
+  // big buttons, the row everything goes on lit green. Built once and updated in place. Left and right
+  // as the belt travels, as the rows are everywhere.
+  let sideAt = null, sideNow = 0;
+  const sideBtns = [0, 1].map((sd) => h('button', {
+    type: 'button', class: 'ts-sd', 'data-side': String(sd), 'aria-pressed': 'false',
+    title: `Everything goes on along the ${sd ? 'right' : 'left'} row (${SIDE_KEY.toUpperCase()} flips it with the mouse on the Side Shover)`,
+    onclick: () => { if (sideAt && sideNow !== sd) act({ c: 'side', f: 1, x: sideAt.x, y: sideAt.y }, 'rotate'); },
+  }, sd ? 'RIGHT ROW' : 'LEFT ROW'));
+  const sheetSide = h('div', { class: 'ts-side hidden' },
+    h('b', { class: 'ts-wlabel ts-slabel' }, 'GOES ON'), h('div', { class: 'ts-sbtns', role: 'group', 'aria-label': 'Which row everything goes on' }, sideBtns));
+  const sheet = h('section', { class: `touch-sheet hidden${pf.get('sheetMore') ? '' : ' compact'}`, 'aria-label': 'Building' }, sheetHead, sheetNums, sheetNote, sheetFeed, sheetPart, sheetSide, sheetStock, sheetWire, sheetBtns);
   let sheetSig = '';
   let measuredSig = '';
   let sheetOpen = false;
@@ -236,10 +254,16 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     const rf = reinforceInfo(b, Math.floor(mine ? mine.cash : 0), s);
     // (0.4.01) The Wet Floor Sign takes no supplies: it is upgraded with cash, levels that never run out.
     const upg = upgradeInfo(b, Math.floor(mine ? mine.cash : 0), s);
+    const route = routeOf(s, t);
     const sig = JSON.stringify([t.x, t.y, b.k, b.d, hit, b.off > 0, back, nums, owner ? owner.name : '', s.players.length,
-      stock.map((r) => [r.tier, r.units, r.gives]), rf, upg]);
+      stock.map((r) => [r.tier, r.units, r.gives]), rf, upg, route]);
     if (sig === sheetSig) return;
     sheetSig = sig;
+    showPart(false);
+    // (0.5) One line on how The Back supplies it (none for a building that takes no supplies).
+    setText(sheetFeed, route ? SUPPLY_WORDS[route] : '');
+    setClass(sheetFeed, 'hidden', !route);
+    setClass(sheetFeed, 'none', route === 'none');
     // (replaceChildren would write a null out as the word "null")
     sheetHead.replaceChildren(...[
       h('span', { class: 'ts-icon', html: buildingIcon(b.k) }),
@@ -251,6 +275,8 @@ export function createTouchControls({ input, session, renderer, playSound = () =
       owner && s.players.length > 1 ? h('span', { class: 'ts-owner' }, `${owner.name}'s`) : null,
       // On a phone (0.4): the stock in one line of dots, the rows themselves behind DETAILS.
       stockSummary(stock),
+      // (0.5) And how it is supplied, in a word (the sentence is behind DETAILS).
+      route ? h('span', { class: `ts-feedchip${route === 'none' ? ' none' : ''}`, title: SUPPLY_WORDS[route] }, SUPPLY_SHORT[route]) : null,
       detailsBtn(),
       h('button', { type: 'button', class: 'ts-x', 'aria-label': 'Close', onclick: () => input.select(null) }, '×'),
     ].filter(Boolean));
@@ -331,6 +357,71 @@ export function createTouchControls({ input, session, renderer, playSound = () =
       h('small', { class: 'ts-sgives' }, r.gives))));
   }
 
+  // (0.5) How the building on tile t is supplied (supplyRoute), worked out again only when the layout
+  // of either floor changes.
+  let routeKey = '', routeVal = null;
+  function routeOf(s, t) {
+    const key = `${t.x},${t.y},${s.gridVer},${s.backVer | 0},${s.w}`;
+    if (key !== routeKey) { routeKey = key; routeVal = supplyRoute(s, t.y * s.w + t.x); }
+    return routeVal;
+  }
+
+  /** Shows or hides the rows of a working part of The Back (and a Side Shover's side), and the supply line. */
+  function showPart(on, side = false) {
+    setClass(sheetPart, 'hidden', !on);
+    setClass(sheetSide, 'hidden', !side);
+    if (!side) sideAt = null;
+    if (on) setClass(sheetFeed, 'hidden', true);
+  }
+
+  /**
+   * (0.5) The sheet for a working part of The Back: a Bundler, a BOGO Machine, a Side Shover or an
+   * Unpaid Intern (partInfo in supplies.js): one row for each thing it holds, makes or copies, with a
+   * swatch of the item and its full name (a bundle's every supply and brand); a line on how it works;
+   * a Side Shover's LEFT ROW / RIGHT ROW buttons; Rotate and Remove.
+   */
+  function renderPart(s, t, p) {
+    const i = t.y * s.w + t.x, def = BUILD[p.k];
+    const info = partInfo(p, s, i);
+    const back = Math.floor(spentOn(p) * TUNE.sellBack);
+    const owner = s.players[p.o];
+    if (info.side !== undefined) {
+      sideAt = { x: t.x, y: t.y };
+      if (sideNow !== info.side || !sheetSide.dataset.set) {
+        sideNow = info.side;
+        sheetSide.dataset.set = '1';
+        sideBtns.forEach((b, n) => { setClass(b, 'on', n === sideNow); b.setAttribute('aria-pressed', String(n === sideNow)); });
+      }
+    }
+    const sig = JSON.stringify(['part', t.x, t.y, p.k, p.d, info, back, owner ? owner.name : '', s.players.length]);
+    if (sig === sheetSig) return;
+    sheetSig = sig;
+    showPart(true, info.side !== undefined);
+    sheetHead.replaceChildren(...[
+      h('span', { class: 'ts-icon', html: buildingIcon(p.k) }),
+      h('b', null, def.name),
+      owner && s.players.length > 1 ? h('span', { class: 'ts-owner' }, `${owner.name}'s`) : null,
+      h('button', { type: 'button', class: 'ts-x', 'aria-label': 'Close', onclick: () => input.select(null) }, '×'),
+    ].filter(Boolean));
+    sheetPart.replaceChildren(...info.rows.map((r) => h('div', { class: 'ts-prow' },
+      h('b', null, `${r.label}: `),
+      r.code ? h('i', { class: 'ts-tok', style: { background: itemColors(r.code) } }) : null,
+      h('span', null, r.text))));
+    setText(sheetNote, info.note);
+    setClass(sheetNote, 'hidden', !info.note);
+    sheetNote.classList.add('ts-plain', 'ts-pnote');
+    setClass(sheetNums, 'hidden', true);
+    renderStock([]);
+    const btns = [];
+    if (def.rot) {
+      btns.push(h('button', { type: 'button', class: 'ts-btn', onclick: () => act({ c: 'rotate', f: 1, x: t.x, y: t.y }, 'rotate') },
+        h('b', null, '⟳ Rotate'), h('small', null, `faces ${ARROWS[p.d & 3]}`)));
+    }
+    btns.push(h('button', { type: 'button', class: 'ts-btn ts-remove', onclick: () => { act({ c: 'remove', f: 1, x: t.x, y: t.y }, 'remove'); input.select(null); } },
+      h('b', null, '✕ Remove'), h('small', null, `+${money(back)} back`)));
+    sheetBtns.replaceChildren(...btns);
+  }
+
   /** The sheet for a Returns Drop in The Back (0.4): its junk a minute and the MORE JUNK button. */
   function renderDrop(s, t, p) {
     const mine = s.players[session.me];
@@ -339,6 +430,8 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     const sig = JSON.stringify(['drop', t.x, t.y, d]);
     if (sig === sheetSig) return;
     sheetSig = sig;
+    showPart(false);
+    setClass(sheetFeed, 'hidden', true);
     sheetHead.replaceChildren(
       h('span', { class: 'ts-icon', html: buildingIcon('drop') }),
       h('b', null, 'Returns Drop'),
@@ -347,6 +440,7 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     setText(sheetNote, `${d.perMin} junk a minute comes down it.${d.next ? ` One more level: ${d.next} a minute.` : ' It is as fast as it goes.'}`);
     setClass(sheetNote, 'hidden', false);
     sheetNote.classList.add('ts-plain');
+    sheetNote.classList.remove('ts-pnote');
     setClass(sheetNums, 'hidden', true);
     renderStock([]);
     const why = d.why;
@@ -361,15 +455,16 @@ export function createTouchControls({ input, session, renderer, playSound = () =
   function update(s) {
     // The sheet: only for a building tapped with nothing held.
     const t = input.selected;
-    // In The Back (0.4) only a Returns Drop has a sheet.
+    // In The Back (0.4) only a Returns Drop had a sheet; 0.5 adds the working parts (BACK_SHEETS).
     const back = input.floor === 1;
     const b = t && !input.tool ? (back ? s.back?.[t.y * s.w + t.x] : s.grid[t.y * s.w + t.x]) : 0;
     const office = s.players[session.me]?.side === 'office';
-    const show = !!b && (!back || b.k === 'drop') && !office && s.phase !== 'won' && s.phase !== 'lost' && s.phase !== 'lobby';
+    const show = !!b && (!back || BACK_SHEETS.has(b.k)) && !office && s.phase !== 'won' && s.phase !== 'lost' && s.phase !== 'lobby';
     if (!show && t && !b) input.select(null); // it was removed (or never was)
     if (show) {
-      if (back) renderDrop(s, t, b);
-      else { sheetNote.classList.remove('ts-plain'); renderSheet(s, t, b); }
+      if (back && b.k === 'drop') renderDrop(s, t, b);
+      else if (back) renderPart(s, t, b);
+      else { sheetNote.classList.remove('ts-plain', 'ts-pnote'); renderSheet(s, t, b); }
     }
     updatePicker(s, show && !back ? t : null, show && !back ? b : null);
     if (show !== sheetOpen) {

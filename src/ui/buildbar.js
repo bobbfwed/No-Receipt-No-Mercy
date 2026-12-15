@@ -3,7 +3,7 @@
 import { BUILD, TUNE, rebuildDeal, buildPrice, reinforceCost } from '../sim/index.js';
 import { h, setClass, money } from './dom.js';
 import { buildingIcon } from './icons.js';
-import { BUILD_KEYS, BACK_GROUPS, hotkeyOf } from './input.js';
+import { BUILD_KEYS, BACK_GROUPS, hotkeyOf, SIDE_KEY } from './input.js';
 import { WIRE_KEY, REINFORCE_KEY } from './wiretool.js';
 import { longPress, touchedLast } from './touch.js';
 import { HOW, BACK_HOW, HOW_REMOVE, HOW_REBUILD, HOW_WIRE, HOW_REINFORCE } from '../content/help.js';
@@ -96,6 +96,7 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
       if (how && how.maze) facts.push(how.maze.replace(/\.$/, ''));
       if (def.back) facts.push('The Back: shoppers never touch it');
       if (def.rot) facts.push('R rotates');
+      if (k === 'shove') facts.push(`${SIDE_KEY.toUpperCase()} flips its side`);
       if (def.size) facts.push(`${def.size[0]} x ${def.size[1]} tiles`);
       if (hotkeyOf(k)) facts.push(`key ${hotkeyOf(k)}`);
       lines.push(h('small', null, facts.join(' · ')));
@@ -151,8 +152,11 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
     h('span', { class: 'bb-label' }, 'TOOLS'), h('div', { class: 'bb-btns' }, ...Object.keys(TOOLS).map((k) => makeButton(k, -1))));
 
   const dirEl = h('b');
+  // (0.5) With a Side Shover held: the row it goes down set to, and the key that flips it.
+  const sideEl = h('b');
+  const sideHint = h('span', { class: 'hidden' }, ' · Goes on the ', sideEl, ' row · ', h('kbd', null, SIDE_KEY.toUpperCase()), ' flip');
   const hint = h('div', { class: 'bb-hints' },
-    h('div', null, 'Facing ', dirEl, ' · ', h('kbd', null, 'R'), ' rotate'),
+    h('div', null, 'Facing ', dirEl, ' · ', h('kbd', null, 'R'), ' rotate', sideHint),
     h('div', null, h('kbd', null, 'WASD'), ' move the view · ', h('kbd', null, 'Wheel'), ' zoom · ', h('kbd', null, 'H'), ' my entrance'),
     h('div', null, h('kbd', null, 'Right-click'), ' remove · ', h('kbd', null, 'Esc'), ' drop it'));
 
@@ -182,7 +186,7 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
   });
   // A folded card opens with a tap anywhere on it, not only on its small button.
   info.addEventListener('click', (e) => { if (folded && !e.target.closest('button')) toggleFold(); });
-  let lastCash = null, lastTool, lastDir, lastRubble = '';
+  let lastCash = null, lastTool, lastDir, lastSide, lastRubble = '';
   const rebuildBtn = buttons.get('rebuild'), rebuildNote = rebuildBtn.querySelector('.bb-price');
 
   /** The card's "Don't show these" button (0.4): cards stay away until turned back on in settings. */
@@ -210,6 +214,8 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
         foldBtn()),
       h('p', null, worded(how.does)),
       h('p', null, h('b', null, 'How: '), worded(how.use)));
+    // (0.5) A Side Shover: the row it will go down set to.
+    if (k === 'shove') info.append(h('p', { class: 'bbi-side' }, 'Goes down pushing everything onto the ', h('b', null, input.side ? 'RIGHT' : 'LEFT'), ` row · ${isTouch() ? 'tap it once it is down to flip it' : `${SIDE_KEY.toUpperCase()} flips it`}`));
     // On a touch screen: how a finger places it (0.3.03). (The belt's "How" already says drag.)
     if (def && k !== 'conv' && isTouch()) info.append(h('p', { class: 'bbi-touch' }, PLACE_BY_TOUCH));
   }
@@ -298,6 +304,15 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
     if (input.dir !== lastDir) {
       lastDir = input.dir;
       dirEl.textContent = `${DIR_ARROWS[input.dir]} ${DIR_NAMES[input.dir]}`;
+    }
+    const side = input.tool === 'shove' ? (input.side ? 1 : 0) : -1;
+    if (side !== lastSide) {
+      // (A flip while it is held: the card says the new side too.)
+      const flipped = side >= 0 && lastSide >= 0;
+      lastSide = side;
+      setClass(sideHint, 'hidden', side < 0);
+      if (side >= 0) sideEl.textContent = side ? 'right' : 'left';
+      if (flipped) showInfo(input.tool);
     }
   }
 

@@ -356,7 +356,7 @@ function foundations(g, info, r) {
 /**
  * A square concrete support pillar seen from above and a little in front, as the shop's buildings
  * are: a pale concrete top, and its front face painted with hazard stripes at the base. (Light
- * concrete, not a dark square in a striped frame, so it never passes for a Dumbwaiter's hatch.)
+ * concrete, not a dark square in a striped frame, so it never passes for a Returns Drop's chute.)
  */
 function pillar(g, px, py) {
   g.fillStyle = 'rgba(0,0,0,0.3)';

@@ -29,6 +29,9 @@ const RULES = [
   // (A big building in the wrong place or lying the wrong way: the training shift's hint, 0.3.03.)
   [/press R until the arrow on the preview points (\w+)/g, 'tap the rotate button at the end of the bar until its arrow points $1'],
   [/Press it \(or B\) once\./g, 'Tap it once.'],
+  // (0.5) The Side Shover's card: its side is flipped from its card on a finger (there is no E key).
+  [/Press [A-Z] with the mouse on it to flip its side, or tap it and pick LEFT ROW or RIGHT ROW; free, whenever you like\. Holding one, [A-Z] picks the side it goes down with, and R turns it\./g,
+    'Tap it with nothing picked and choose LEFT ROW or RIGHT ROW on its card to flip its side; free, whenever you like. The rotate button at the end of the bar turns it before placing.'],
   [/Click or drag over buildings\. Right-clicking does the same without picking this tool\./g, 'Tap a building to remove it, or slide your finger onto it and lift. Tapping a building with nothing picked also offers Remove.'],
   // The Wire tool's card (0.4): a tap steps the wire round, and round to off.
   [/ Right-click takes it off\./g, ' Tapping on round to off takes it off, or tap the building with nothing picked and use its card.'],

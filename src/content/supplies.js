@@ -4,7 +4,7 @@
 // and the README tool read it too. The numbers all come from the rules.
 import {
   BUILD, BACK, TICK_HZ, SHOPPERS, STOCK_TRACKS, unitsIn, usesIn, stockLevel, stockCap, dropTicks, dropUpCost,
-  reinforceCost, upgradeCost, statsOf, SUPPLY_TRACKS, isSupply, brandOf,
+  reinforceCost, upgradeCost, statsOf, SUPPLY_TRACKS, isSupply, brandOf, bundleOf, bundleTicks, bogoTicks, internReach, singleSupply,
 } from '../sim/index.js';
 
 /**
@@ -28,6 +28,16 @@ export const SUPPLIES = {
 export function itemName(code) {
   if (!isSupply(code)) return 'junk';
   return SUPPLY_TRACKS.filter((t) => brandOf(code, t)).map((t) => `${TIER_NAMES[brandOf(code, t)]} ${SUPPLIES[t].name}`).join(' + ');
+}
+
+/**
+ * (0.5) An item's name in a few words, for a label on the floor: "Junk", "Premium Spite", or for a
+ * bundle "Store Brand Spite + Premium Cola" (each supply by the word on its warning).
+ */
+export function shortItemName(code) {
+  if (!isSupply(code)) return 'Junk';
+  return SUPPLY_TRACKS.filter((t) => brandOf(code, t))
+    .map((t) => `${TIER_NAMES[brandOf(code, t)]} ${SUPPLIES[t].word[0]}${SUPPLIES[t].word.slice(1).toLowerCase()}`).join(' + ');
 }
 
 /** The brand tiers' names, by tier (index 0: nothing in stock). */
@@ -181,6 +191,79 @@ export function stockRows(b, state = null) {
     };
   });
 }
+
+/**
+ * (0.5) An item as a small round swatch in the interface: a CSS background, the supply's colour for a
+ * single supply (cardboard for junk), and for a bundle a slice of each supply's colour, as the floor
+ * draws it.
+ */
+export function itemColors(code) {
+  if (!isSupply(code)) return '#c8924f';
+  const cols = SUPPLY_TRACKS.filter((t) => brandOf(code, t)).map((t) => SUPPLIES[t].color);
+  if (cols.length === 1) return cols[0];
+  const step = 100 / cols.length;
+  return `conic-gradient(${cols.map((c, n) => `${c} ${n * step}% ${(n + 1) * step}%`).join(', ')})`;
+}
+
+/** Ticks as seconds on a sheet: "2 s", "3.5 s". */
+const secsOf = (ticks) => `${Math.round((ticks / TICK_HZ) * 10) / 10} s`;
+
+/**
+ * (0.5) What the sheet of one of The Back's working parts says, from the part itself (p, on Back tile
+ * i of game s): { rows: [{ label, code (an item, or 0), text }], note, side (a Side Shover's row, 0
+ * left or 1 right; absent for the others) }. A Bundler: each hand, what it is making and how long is
+ * left, or what it will make next and how long that takes, and what waits at its front. A BOGO
+ * Machine: what it is copying and how long is left, and the copies waiting. A Side Shover: its hands
+ * and its side. An Unpaid Intern: what he holds and the security he hands up to. Null for anything else.
+ */
+export function partInfo(p, s, i) {
+  if (!p) return null;
+  const item = (label, code, none = 'empty') => ({ label, code: code || 0, text: code ? itemName(code) : none });
+  const line = (label, text) => ({ label, code: 0, text });
+  if (p.k === 'bundle') {
+    const rows = [item('Left hand', p.h), item('Right hand', p.h2)];
+    if (p.t > 0 && p.m) rows.push({ label: 'Making', code: p.m, text: `${itemName(p.m)} · ${secsOf(p.t)} left` });
+    else if (p.h && p.h2) rows.push({ label: 'Next', code: bundleOf(p.h, p.h2), text: `${itemName(bundleOf(p.h, p.h2))}, in ${secsOf(bundleTicks(s, p.h, p.h2))}` });
+    else rows.push(line('Waiting', 'for an item on each row of the belt behind it'));
+    if (p.out) rows.push(item('Made, waiting to go out', p.out));
+    const times = TIER_NAMES.slice(1).map((name, t) => `${name} ${secsOf(bundleTicks(s, singleOf(t + 1), singleOf(t + 1)))}`).join(', ');
+    return { rows, note: `Two the same come out one brand better; two different, as one item holding both. A job takes as long as the best brand going in: ${times}.` };
+  }
+  if (p.k === 'bogo') {
+    const rows = [];
+    if (p.t > 0 && p.h) rows.push({ label: 'Copying', code: p.h, text: `${itemName(p.h)} · ${secsOf(p.t)} left of ${secsOf(bogoTicks(s, p.h))}` });
+    else if (p.h) rows.push(item('Holding', p.h));
+    else rows.push(line('Waiting', p.cp || p.cp2 ? 'for its copies to go out' : 'for an item from the belt behind it'));
+    rows.push(item('Left copy', p.cp, 'none waiting'), item('Right copy', p.cp2, 'none waiting'));
+    const times = TIER_NAMES.slice(1).map((name, t) => `${name} ${secsOf(bogoTicks(s, singleOf(t + 1)))}`).join(', ');
+    return { rows, note: `Buy one, get one: one item in, two out, one on each row of a belt straight ahead. Copying takes as long as the item's best brand: ${times}.` };
+  }
+  if (p.k === 'shove') {
+    const sd = p.sd ? 1 : 0;
+    return {
+      rows: [item('Left hand', p.h), item('Right hand', p.h2)],
+      note: `Everything from both rows goes on along the ${sd ? 'right' : 'left'} row. Flip it with the buttons, or ${SIDE_KEY_NAME} with the mouse on it.`,
+      side: sd,
+    };
+  }
+  if (p.k === 'intern') {
+    const up = s && s.grid ? internReach(s, i).map((ai) => s.grid[ai] && BUILD[s.grid[ai].k] ? BUILD[s.grid[ai].k].name : '').filter(Boolean) : [];
+    return {
+      rows: [item('Holding', p.h, 'nothing'), line('Hands up to', up.length ? up.join(', ') : 'no security over him or beside him')],
+      note: `He takes what security over him or beside him can use off the belt behind him and hands it up, taking turns between them; anything else that the tile in front of him wants, he puts there. ${BACK.internSecs} s an item.`,
+    };
+  }
+  return null;
+}
+
+/**
+ * (0.5) The key that flips a Side Shover (input.js listens for it; the words here and in the handbook
+ * name it). F was taken: it shows the whole map. E sits beside R, which turns things.
+ */
+export const SIDE_KEY = 'e';
+const SIDE_KEY_NAME = SIDE_KEY.toUpperCase();
+/** One supply's item at a brand, for working out times by brand (Bottled Spite; any would do). */
+const singleOf = (brand) => singleSupply('dmg', brand);
 
 /**
  * Pieces of junk a minute from a Returns Drop with `lv` cash levels, to one decimal place. With

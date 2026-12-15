@@ -44,6 +44,7 @@ import { startDrag, gridLine } from './drag.js';
 import { liftFraction, createPress, liftedSpot, edgeVelocity, barGesture, EDGE } from './lift.js';
 import { rebuildStatus } from './rebuild.js';
 import { WIRE_KEY, REINFORCE_KEY, dragDir, wireBuilding, clickWireDir, startReinforce } from './wiretool.js';
+import { SIDE_KEY } from '../content/supplies.js';
 
 // The shop floor's kinds. The Back's parts (0.4) have their own bar and keys: BACK_KEYS below.
 export const BUILD_KEYS = SHOP_KINDS;
@@ -85,6 +86,14 @@ const isLine = (k) => k === 'conv';
 export const TOOL_KEYS = { remove: 'x', wire: WIRE_KEY, reinforce: REINFORCE_KEY };
 /** Puts down whatever is held or selected (0.4.01, the owner's request). */
 export const PUT_DOWN_KEY = 'q';
+/**
+ * (0.5) Flips a Side Shover's side: the one under the mouse, or the one whose sheet is open; with a
+ * Side Shover held, the side it will be put down with. (Defined with the words that name it, in
+ * supplies.js: E.)
+ */
+export { SIDE_KEY };
+/** (0.5) The parts of The Back that open a sheet when clicked or tapped with nothing held. */
+export const BACK_SHEETS = new Set(['drop', 'bundle', 'bogo', 'shove', 'intern']);
 /** The tools that belong to the shop floor only. */
 const SHOP_TOOLS = ['wire', 'reinforce'];
 
@@ -134,6 +143,9 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
   // across, 1 up or down: the way the drag first left the start tile; null while it is on it),
   // left (it has been off the start tile), touch }, or null. Nothing is placed until it is let go.
   let line = null;
+  // (0.5) The row a Side Shover is put down set to (0 left, 1 right): the E key flips it while one is
+  // held, and the placement preview shows it.
+  let side = 0;
   const held = new Set(); // view-moving keys that are down
   const cursors = new Map(); // player id -> { x, y, t }
 
@@ -145,8 +157,9 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
   function anchorTile(t) {
     const s = session.state;
     if (!t || !s || !at(t)) return null;
-    // (In The Back only a Returns Drop has a sheet, 0.4: nothing else can be selected there.)
-    if (floor) return at(t).k === 'drop' ? { x: t.x, y: t.y } : null;
+    // (In The Back only a Returns Drop had a sheet, 0.4; 0.5 adds the Bundler, the BOGO Machine, the
+    // Side Shover and the Unpaid Intern. Nothing else can be selected there.)
+    if (floor) return BACK_SHEETS.has(at(t).k) ? { x: t.x, y: t.y } : null;
     const i = anchorOf(s, t.y * s.w + t.x);
     return { x: i % s.w, y: (i / s.w) | 0 };
   }
@@ -177,8 +190,10 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
   function send(cmds) {
     let did = null, last = null;
     for (const c of cmds) {
-      // In The Back, building, selling and turning say so (0.4).
-      if (floor && (c.c === 'place' || c.c === 'remove' || c.c === 'rotate')) c.f = 1;
+      // In The Back, building, selling and turning say so (0.4), and (0.5) flipping a Side Shover.
+      if (floor && (c.c === 'place' || c.c === 'remove' || c.c === 'rotate' || c.c === 'side')) c.f = 1;
+      // (0.5) A Side Shover goes down set to the side chosen while it was held.
+      if (c.c === 'place' && c.k === 'shove' && side) c.sd = side;
       // The host answers at once. A client hears nothing back unless it is refused, so assume yes.
       const r = session.send(c);
       if (!r || r.ok) { did = c.c; last = r; }
@@ -189,6 +204,8 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
     // (0.4: everyone else hears these from the event, sound.js; this player at once, as for a build.)
     // (0.4, stage 6: their own sounds, sound.js; until then the rotate ratchet and the place sound.)
     if (did === 'wire') playSound('wireLay');
+    // (0.5) A Side Shover flipped: the ratchet a turn makes.
+    if (did === 'side') playSound('rotate');
     if (did === 'reinforce') playSound('reinforce');
     // A Rebuild press that only paid for wrecks that must wait builds nothing yet: its own sound
     // comes with the rebuildHeld event (sound.js). The host knows at once. A joined player hears
@@ -221,6 +238,32 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
   function turn(t) {
     send([{ c: 'rotate', x: t.x, y: t.y }]);
     playSound('rotate');
+  }
+
+  /** (0.5) The Side Shover on Back tile t, or null. */
+  const shoverAt = (t) => {
+    if (!t || floor !== 1) return null;
+    const p = at(t);
+    return p && p.k === 'shove' ? p : null;
+  };
+
+  /**
+   * (0.5) The E key: with a Side Shover held, flips the side it will be put down with; otherwise
+   * flips the Side Shover under the mouse, or else the one whose sheet is open (the `side` command,
+   * which anyone may send at any time). Returns true if it did anything.
+   */
+  function flipSide() {
+    if (isOffice()) return false;
+    if (placeKind() === 'shove') {
+      side ^= 1;
+      playSound('rotate');
+      onChange();
+      return true;
+    }
+    const t = shoverAt(hover) ? hover : shoverAt(selected) ? selected : null;
+    if (!t) return false;
+    send([{ c: 'side', x: t.x, y: t.y }]);
+    return true;
   }
 
   /**
@@ -928,6 +971,10 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
         const b = at(hover);
         if (b && BUILD[b.k]?.rot) turn(hover);
       }
+    } else if (lower === SIDE_KEY) {
+      // (0.5) A Side Shover's side. Only in The Back; on the shop floor E does nothing.
+      e.preventDefault();
+      if (!e.repeat && floor === 1) flipSide();
     } else if (lower === 'b') {
       e.preventDefault();
       // (With Shift or without: Shift+B switched auto-rebuild until 0.3.04, and there is none now.)
@@ -1051,11 +1098,12 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
     return nextDir;
   }
 
-  const view = { tool: null, dir: 0, hover: null, aim: false, lift: null, cursors, floor: 0, wirePreview: null, wireNext: null, line: null };
+  const view = { tool: null, dir: 0, sd: 0, hover: null, aim: false, lift: null, cursors, floor: 0, wirePreview: null, wireNext: null, line: null };
   const liftAt = { x: 0, y: 0 };
   function getView() {
     view.tool = placeKind();
     view.dir = dir;
+    view.sd = side;
     view.hover = hover;
     view.floor = floor;
     view.wirePreview = floor ? null : wirePreview();
@@ -1120,6 +1168,11 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
     /** A wire direction being tried with the Wire tool ({ x, y, d }), or null. */
     get wirePreview() { return wirePreview(); },
     get dir() { return dir; },
+    /** (0.5) The row a Side Shover is put down set to: 0 left, 1 right. */
+    get side() { return side; },
+    /** (0.5) Test pages only (?hold=shove&side=1): the row a held Side Shover goes down set to. */
+    setSide(v) { side = v ? 1 : 0; onChange(); },
+    flipSide,
     get hover() { return hover; },
     /** The building a finger tapped with nothing held, or null. */
     get selected() { return selected; },

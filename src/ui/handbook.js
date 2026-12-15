@@ -4,15 +4,19 @@
 // and what each part of The Back does. Opened from the menu and from the game (the book button, or
 // the ? screen). In a game it uses that game's length, difficulty and number of players; from the
 // menu, the standard game.
-import { BUILD, SHOPPERS, TUNE, SETTINGS, SUPPLY_TRACKS, shareCount, difficultyOf, tracksOf, statsOf } from '../sim/index.js';
+import { BUILD, SHOPPERS, TUNE, SETTINGS, SUPPLY_TRACKS, shareCount, difficultyOf, tracksOf, statsOf, supplyCode } from '../sim/index.js';
 import { HOW, BACK_HOW, SHOPPER_HELP, SUPER_HELP, BOSS_HELP, HOW_WIRE, HOW_REINFORCE } from '../content/help.js';
 import {
   SHOPPER_ORDER, WALL_ORDER, SECURITY_ORDER, BACK_ORDER, shopperFacts, shopperTraits, patienceAt, countIn, sampleWaves,
   tierRows, crateFacts, backFacts, supplyFacts, tierFacts, unitFacts, fmt, bossFacts, lengthText, toughnessAt, LONGEST,
   paceText, edgeFacts, payText, wireText, reinforceText, reinforceToolText, howItWorks, upgradeRows, upgradeText,
+  bundleText, hatchText,
 } from '../content/facts.js';
 import { releaseWaves } from '../content/facts.js';
-import { trackName, SUPPLIES } from '../content/supplies.js';
+import { trackName, SUPPLIES, itemColors } from '../content/supplies.js';
+
+/** (0.5) The bundle whose colours stand for bundles on the Supplies card: Spite, Cola and Cord. */
+const bundleSample = supplyCode(1, 2, 1);
 import { worded } from '../content/touch.js';
 import { versionText } from '../version.js';
 import { h, money } from './dom.js';
@@ -203,7 +207,12 @@ function suppliesCard() {
   const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
   return h('article', { class: 'hb-card hb-supplies' },
     h('header', { class: 'hb-head' }, h('div', null, h('h3', null, 'Supplies'), h('p', { class: 'hb-when' }, 'What The Back makes, and what it does upstairs'))),
-    facts(supplyFacts().map((s) => [[h('i', { class: 'hb-swatch', style: { background: s.color } }), ` ${s.name}`], say(s)])),
+    facts([
+      ...supplyFacts().map((s) => [[h('i', { class: 'hb-swatch', style: { background: s.color } }), ` ${s.name}`], say(s)]),
+      // (0.5) Items holding several supplies, from a Bundler.
+      [[h('i', { class: 'hb-swatch', style: { background: itemColors(bundleSample) } }), ' Bundles'], bundleText()],
+      [[h('i', { class: 'hb-swatch hb-hatch' }), ' Hatches'], hatchText()],
+    ]),
     h('h4', null, 'Brand tiers'),
     table('hb-levels', ['Tier', 'Spite, Cola, Cord count as', 'A unit of Razor Wire turns away', 'Clearance Bin pays', 'Made by'],
       tiers.map((t, i) => [t.name, `+${t.level} levels`, plural(t.wire, 'dad'), `$${t.bin.toFixed(2)}`,
@@ -305,7 +314,7 @@ export function handbook({ state = null, onClose }) {
       note.textContent = `The Back is the floor under the shop: Tab, or the floor switch at the bottom right, takes you down. Nothing down here is in a shopper's way. Returns Drops put out junk; belts carry it to the machines, which make supplies; more belts carry those under your security, which takes what it can use as they pass. Security works as built until it is stocked, and better while it is. The Back makes no money, bar a Clearance Bin's pennies. ${payText(ctx.difficulty)} Selling a part back returns ${pct(TUNE.sellBack)} of what was spent on it. The numbers here are for a game without cards.`;
       body.replaceChildren(suppliesCard(), ...BACK_ORDER.map((k) => backCard(k)));
     } else {
-      note.textContent = `Crate Stacks and security are the maze: shoppers walk round them, and only gym bros and dads go through (a dad walks through anything but a wall or live Razor Wire: see The Back's Supplies). Security hits harder only on supplies from The Back, sent up its Dumbwaiter (a new building starts empty; the Wet Floor Sign has no Dumbwaiter and is upgraded with cash instead, UPGRADE on its card): Bottled Spite (damage), Rage Cola (speed), Extension Cord (range), and Razor Wire for its wire. Each is used up as the building works, a unit at a time, and the better the brand (a Rebrander puts it up a tier), the more it does. Empty, it works as built. Cash buys toughness: Reinforce (U, or REINFORCE on its card) makes a crate or a security building take one more gym bro hit a sales event per level. "Hit" is patience taken per hit: compare it with the patience numbers under Known offenders. A Karen in earshot makes security fire at half speed. A gym bro's hits wear a building down; the count starts again every sales event. Press Rebuild (B) to put a wreck back for ${pct(TUNE.rebuildShare)} of what was paid for it, all or nothing: the money goes at once, the building as soon as nothing is in the way (its stock does not come back), and every new wreck needs another press.`;
+      note.textContent = `Crate Stacks and security are the maze: shoppers walk round them, and only gym bros and dads go through (a dad walks through anything but a wall or live Razor Wire: see The Back's Supplies). Security hits harder only on supplies from The Back, taken off a belt running under it or handed up by an Unpaid Intern beside it (a new building starts empty; the Wet Floor Sign takes no supplies and is upgraded with cash instead, UPGRADE on its card): Bottled Spite (damage), Rage Cola (speed), Extension Cord (range), and Razor Wire for its wire. Each is used up as the building works, a unit at a time, and the better the brand (a Bundler puts two of a brand up one), the more it does. Holding one shows The Back more strongly, and says whether a belt runs under where it would stand. Empty, it works as built. Cash buys toughness: Reinforce (U, or REINFORCE on its card) makes a crate or a security building take one more gym bro hit a sales event per level. "Hit" is patience taken per hit: compare it with the patience numbers under Known offenders. A Karen in earshot makes security fire at half speed. A gym bro's hits wear a building down; the count starts again every sales event. Press Rebuild (B) to put a wreck back for ${pct(TUNE.rebuildShare)} of what was paid for it, all or nothing: the money goes at once, the building as soon as nothing is in the way (its stock does not come back), and every new wreck needs another press.`;
       body.replaceChildren(...WALL_ORDER.map((k) => crateCard(k)), ...SECURITY_ORDER.map((k) => securityCard(k)),
         toolCard('wire', 'Wire', 'Z', HOW_WIRE, wireText()), toolCard('reinforce', 'Reinforce', 'U', HOW_REINFORCE, reinforceToolText()));
     }

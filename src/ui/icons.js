@@ -43,10 +43,15 @@ const BUILDING = {
     <path d="M10 20l11-4 7-10 5 3-6 11 6 11-5 3-7-10z" fill="#d4d8dc" stroke="#111" stroke-width="2" stroke-linejoin="round"/>`,
   // The parts that sort a belt's two rows (0.4.04): a belt with a plate on it, its arrows in the
   // left row's blue and the right row's pink.
-  // (0.5) Placeholder pictures for the Side Shover, Bundler and BOGO Machine: a later step draws them.
+  // (0.5) The Side Shover, as on the floor: a plough blade across the belt, the closed row behind it
+  // hazard-striped, and the bright green arrow along the row everything goes on.
   shove: `<rect x="2" y="9" width="36" height="22" rx="3" fill="#2b2f36" ${S}/>
-    <rect x="8" y="6" width="24" height="28" rx="4" fill="#3b4148" stroke="#7dd3fc" stroke-width="2"/>
-    <path d="M12 26q8 0 14-12M12 14h14" fill="none" stroke="#7dd3fc" stroke-width="2.8" stroke-linecap="round"/>`,
+    <path d="M6 30L24 21H37V30z" fill="#f2c21b"/>
+    <path d="M14 30l6-3M20 30l8-9M26 30l8-9M32 30l5-6" stroke="#222" stroke-width="2.6"/>
+    <path d="M6 30L24 21H37V30z" fill="none" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="M6 30L24 21" stroke="#111" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M6 30L24 21" stroke="#d4d8dc" stroke-width="3" stroke-linecap="round"/>
+    <path d="M3 12.5h22v-4l12 6-12 6v-4H3z" fill="#7cfc00" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/>`,
   swap: `<rect x="2" y="9" width="36" height="22" rx="3" fill="#2b2f36" ${S}/>
     <rect x="9" y="6" width="22" height="28" rx="4" fill="#3b4148" stroke="#a5b4fc" stroke-width="2"/>
     <path d="M12 14q8 0 14 12M12 26q8 0 14-12" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/>
@@ -95,14 +100,25 @@ const BUILDING = {
     <circle cx="20" cy="19" r="9.5" fill="#fbfbf4" stroke="#111" stroke-width="1.8"/>
     <ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/>
     <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
+  // (0.5) The Bundler: two intakes (the left row's blue, the right row's pink) running into its
+  // wrapping ring, a bundle of Spite and Cola in it, and one way out. Two in, one out.
   bundle: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
     <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#2f8fe0" stroke="#111" stroke-width="1.6"/>
-    <circle cx="15" cy="19" r="5" fill="#e0402f" stroke="#111" stroke-width="1.4"/><circle cx="25" cy="19" r="5" fill="#3fae49" stroke="#111" stroke-width="1.4"/>
+    <path d="M13 11.5l7 6M13 28.5l7-6" stroke="#111" stroke-width="4" stroke-linecap="round"/><path d="M13 11.5l7 6M13 28.5l7-6" stroke="#f5f5f5" stroke-width="2" stroke-linecap="round"/>
+    <rect x="6.5" y="7" width="8" height="8" rx="1.5" fill="#15191d" stroke="#7dd3fc" stroke-width="1.8"/><rect x="6.5" y="25" width="8" height="8" rx="1.5" fill="#15191d" stroke="#fca5a5" stroke-width="1.8"/>
+    <circle cx="22.5" cy="20" r="7.5" fill="none" stroke="#111" stroke-width="4"/><circle cx="22.5" cy="20" r="7.5" fill="none" stroke="#d4d8dc" stroke-width="2.2"/>
+    <path d="M22.5 15a5 5 0 0 0 0 10z" fill="#e0402f"/><path d="M22.5 15a5 5 0 0 1 0 10z" fill="#3fae49"/><circle cx="22.5" cy="20" r="5" fill="none" stroke="#111" stroke-width="1.2"/>
     <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
+  // (0.5) The BOGO Machine: an off-white copier, one intake, two trays (blue and pink rims) and a
+  // red-and-yellow "2 FOR 1" price burst. One in, two out.
   bogo: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
-    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#d9a21b" stroke="#111" stroke-width="1.6"/>
-    <text x="20" y="24" text-anchor="middle" font-size="11" font-weight="bold" font-family="sans-serif" fill="#111">2x1</text>
-    <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
+    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#ece7da" stroke="#111" stroke-width="1.6"/>
+    <rect x="5" y="15.5" width="8" height="9" rx="1.5" fill="#15191d" stroke="#f5f5f5" stroke-width="1.6"/>
+    <rect x="26" y="7" width="8" height="8" rx="1.5" fill="#15191d" stroke="#7dd3fc" stroke-width="1.8"/><rect x="26" y="25" width="8" height="8" rx="1.5" fill="#15191d" stroke="#fca5a5" stroke-width="1.8"/>
+    <path d="M20 4.5l2.6 4.6 5-1.6-1.1 5.2 4.9 2.1-4 3.5 2.9 4.4-5.3.4-.4 5.3-4.4-2.9-3.4 4-2.2-4.9-5.1 1.1 1.5-5-4.5-2.7 4.5-2.6-1.6-5.1 5.2 1.1 2.1-4.9 3.5 4z" fill="#e0402f" stroke="#111" stroke-width="1.4" stroke-linejoin="round" transform="translate(0 2) scale(1 0.95)"/>
+    <circle cx="19.6" cy="20.5" r="6.2" fill="#ffe14a"/>
+    <text x="19.6" y="19.6" text-anchor="middle" font-size="5.4" font-weight="900" font-family="sans-serif" fill="#b91c1c">2 FOR</text>
+    <text x="19.6" y="25" text-anchor="middle" font-size="5.4" font-weight="900" font-family="sans-serif" fill="#b91c1c">1</text>`,
   // The Returns Drop (0.4.01): a chute from above in a hazard frame, with an outlet on every side.
   drop: `<rect x="5" y="5" width="30" height="30" fill="#f2c21b" ${S}/>
     <path d="M5 13l8-8M5 23l18-18M5 33l28-28M15 35l20-20M25 35l10-10" stroke="#222" stroke-width="3"/>

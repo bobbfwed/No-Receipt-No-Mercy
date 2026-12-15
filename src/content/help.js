@@ -3,6 +3,10 @@
 // clear first and funny second. If a number in src/sim/constants.js changes, update the text here
 // (the gym bro's limits are read from the rules below).
 import { TUNE, SUPERS, BACK, BUILD, TICK_HZ } from '../sim/index.js';
+import { SIDE_KEY } from './supplies.js';
+
+/** (0.5) The key that flips a Side Shover, as the words name it. */
+const KEY = SIDE_KEY.toUpperCase();
 
 /** A small count as a word ("two"), for text that reads better that way. */
 const word = (n) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
@@ -59,8 +63,8 @@ export const HOW = {
  */
 export const BACK_HOW = {
   drop: {
-    does: 'Where everything the customers dumped on the returns desk comes down: one piece of junk at a time, shared out in turn between every side that takes it (a belt leading away or running past, a machine), passing over a side that is backed up. With nothing taking it, it waits. The store puts them where it likes and you cannot move or turn one, so plan round them.',
-    use: 'Run a belt away from any side, or put a machine right against it: one line or four, it feeds them all, so more lines means less junk on each. MORE JUNK on its card makes it faster, for a price, a few times over.',
+    does: 'Where everything the customers dumped on the returns desk comes down: a chute set into a wall, a pillar or a run of shelving, with a door on every side that meets open floor. One piece of junk at a time, shared out in turn between every side that takes it (a belt leading away or running past, a machine), passing over a side that is backed up. With nothing taking it, it waits. The store puts them where it likes and you cannot move or turn one, so plan round them.',
+    use: 'Run a belt away from any open side, or put a machine right against it: one line or four, it feeds them all, so more lines means less junk on each. MORE JUNK on its card makes it faster, for a price, a few times over.',
   },
   conv: {
     does: `Carries whatever is put on it, in the direction of its arrows: ${word((BACK.step * TICK_HZ) / BACK.sub)} tiles a second, in two rows, ${word(2 * Math.floor(BACK.sub / BACK.gap))} items to a tile. Whatever stands beside a belt loads the row on its side, so feed it from both sides or it runs half empty; a machine or Returns Drop straight behind it only ever loads the left row. A belt joining from the side squeezes onto the near row. Nothing ever hops to the other row, however empty it is, so Spite down one side and Cola down the other stays that way all the way to the security above it. Returned junk comes down the Returns Drops onto belts.`,
@@ -72,8 +76,8 @@ export const BACK_HOW = {
   },
   // The parts that sort a belt's two rows (0.4.04, the owner's request).
   shove: {
-    does: 'Takes both rows of the belt behind it and pushes everything onto one row ahead: the left row as built, the right once you flip it. The big arrow on it shows which.',
-    use: 'Put it straight on a belt in a line (it replaces the belt), with a belt carrying on in front of it. Flip its side from its card whenever you like. Press R before placing to turn it.',
+    does: 'Takes both rows of the belt behind it and pushes everything onto one row ahead, the one its big green arrow points along; the other row is blocked off. Left or right, as the belt travels.',
+    use: `Put it straight on a belt in a line (it replaces the belt), with a belt carrying on in front of it. Press ${KEY} with the mouse on it to flip its side, or tap it and pick LEFT ROW or RIGHT ROW; free, whenever you like. Holding one, ${KEY} picks the side it goes down with, and R turns it.`,
   },
   swap: {
     does: 'Takes both rows of the belt behind it and sends them on swapped: the left row goes on along the right, and the right row along the left. Nothing gets mixed.',
@@ -89,7 +93,7 @@ export const BACK_HOW = {
   },
   intern: {
     does: 'Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for and hands it over; anything security over him or beside him can use, he hands up to it first, taking turns. Onto a belt in front of him it goes back on the row he took it from, so he never mixes your rows. Line several up and they pass it hand to hand, picking up only what the far end has room for. He is not paid, and it shows.',
-    use: 'Put him beside a belt, facing away from it, with what you want fed in front of him: another belt, a Splitter, a Clearance Bin. Press R before placing to turn it.',
+    use: 'Put him beside a belt, facing away from it, under or next to the security you want fed (holding him lights the five tiles he hands up from, and the buildings he reaches), or with what you want fed in front of him: another belt, a Splitter, a Clearance Bin. Press R before placing to turn it.',
   },
   bin: {
     does: 'Takes anything from any side and gets rid of it. Junk pays nothing; leftover supplies pay pennies.',

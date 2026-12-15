@@ -34,15 +34,35 @@
                      west and on south, each into a bin
                    Good views: cam=5,3,72 (two-sided feed, Intern), cam=10,7,72 (corner),
                    cam=15,9.5,72 (merges), cam=24,6.5,72 (Overpass, Splitter)
+    show05=1       (0.5) instead: the small Open Warehouse (36 x 20), its own Returns Drops (a pillar
+                   at 8,4 and the outer wall at 30,0), with every new thing of 0.5 side by side
+                   (lines kept full by hand, so it reads the same at any moment):
+                     y 2: bundles of two, three and four supplies and single items of every brand
+                       on both rows of a belt, under a Pepper Sprinkler at 16,2 (a hatch over a belt),
+                       across an Overpass at 18,2 whose bridge runs under a Forklift Turret (a hatch
+                       on the bridge); a Forklift Turret at 24,4 with nothing under it (not supplied)
+                     y 6 / y 8: a Side Shover at 7,6 set to the left row and one at 7,8 set to the
+                       right, both rows of the belt behind each full
+                     y 12: a Barcode Laser (11-13,12) over a belt, a TV Salesman (16,11) half over it
+                     y 14: a Spite Still and a Cola Cannery loading both rows into a Bundler (9,14),
+                       then a BOGO Machine (13,14) straight into a second Bundler (14,14)
+                     y 17: an Unpaid Intern at 24,16 facing north, a Pepper Sprinkler beside him
+                       (23,16) and Free Samples (25,16): he hands up off the belt behind him
+                   Good views: cam=8,2.5,72 (bundles), cam=17,2.5,72 (hatches), cam=7,7,72 (Shovers),
+                   cam=11.5,14,72 (Bundler, BOGO), cam=24,16.3,72 (Intern), cam=23.5,4,72 (not
+                   supplied); zoomed out: the whole store in a small window (640 x 360)
     floor=1        look at The Back (0 the shop floor)
     cam=x,y,zoom   centre on tile x,y at zoom CSS pixels a tile (fit: the whole store)
     tool=sprinkler hold a building (on the shop floor, The Back shows more strongly)
     wireprev=x,y,d show that building's wire being tried in direction d
     live=1         keep the game running at 1x as it is drawn (0: frozen at that moment)
     seek=glide     (with live=0) step on until an item is gliding onto a belt (sink: dropping into a
-                   Dumbwaiter or Bin), then freeze a tick and a half into it
+                   Bin or a machine), then freeze a tick and a half into it
     seek=split     (with live=0; 0.4.01) step on until the Splitter on tile at=x,y (or the first)
                    takes an item (the nth=N th), then step=N half-ticks more, drawing each: frames of the crossing
+    seek=up        (with live=0; 0.5) step on until an Unpaid Intern hands something up, then step=N
+                   half-ticks more, drawing each: frames of his arms going up and the item rising
+    perf=N         (0.5) time N draws, the game running at 1x, into window.__perf = { draw, done }
 -->
 </head>
 <body>
@@ -51,22 +71,62 @@
 const { createRenderer } = await import('../../src/render/renderer.js');
 const sim = await import('../../src/sim/index.js');
 const { createTeamBot, direct } = await import('../perf/teambot.mjs');
-const { createGame, addPlayer, applyCommand, applyDemoLayout, step, TICK_HZ } = sim;
+const { createGame, addPlayer, applyCommand, applyDemoLayout, step, TICK_HZ, supplyCode, BACK } = sim;
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
 const players = num('players', 1), until = num('until', 6), ticks = num('t', 600);
 const rows = q.get('rows') === '1';
-const demo = q.get('demo') === '1' || rows;
-const s = demo
-  ? createGame({ seed: num('seed', 7) })
-  : createGame({ seed: num('seed', 11), map: { design: q.get('design') || 'warehouse', size: q.get('size') || 'm' }, settings: { waves: 30 }, cards: false });
+const show05 = q.get('show05') === '1';
+const demo = q.get('demo') === '1' || rows || show05;
+const s = show05
+  ? createGame({ seed: num('seed', 7), map: { design: 'warehouse', size: 's' }, cards: false })
+  : demo
+    ? createGame({ seed: num('seed', 7) })
+    : createGame({ seed: num('seed', 11), map: { design: q.get('design') || 'warehouse', size: q.get('size') || 'm' }, settings: { waves: 30 }, cards: false });
 for (let i = 0; i < players; i++) addPlayer(s, ['Bobb', 'Tusker', 'Phantasm', 'P4'][i]);
 if (s.phase === 'cards') { s.phase = 'build'; delete s.dealT; }
 let spool = null;
 /** The machines kept supplied with junk by hand (rows=1). */
 const fed = [];
-if (rows) {
+/** (show05) Belt rows kept full by hand: { i, row, codes, n } puts the next of codes on row `row` of tile i whenever there is room. */
+const feeders = [];
+if (show05) {
+  // (0.5) Every new thing side by side: see show05=1 above. Directions: 0 east, 1 south, 2 west, 3 north.
+  s.players[0].cash += 20000;
+  const put = (k, x, y, d = 0, f = 1, extra = {}) => {
+    const r = applyCommand(s, 0, { c: 'place', k, x, y, d, ...(f ? { f: 1 } : {}), ...extra });
+    if (!r.ok) console.warn('show05: ' + k + ' at ' + x + ',' + y + ': ' + r.why);
+    else if (f && s.back[y * s.w + x].n !== undefined) fed.push(s.back[y * s.w + x]);
+  };
+  const run = (x0, y0, x1, y1, d) => { for (let x = x0, y = y0; ; x += Math.sign(x1 - x0), y += Math.sign(y1 - y0)) { put('conv', x, y, d); if (x === x1 && y === y1) break; } };
+  const feed = (x, y, row, codes) => feeders.push({ i: y * s.w + x, row, codes, n: 0 });
+  const C = (a, b = 0, c = 0, d = 0) => supplyCode(a, b, c, d);
+  // y 2: bundles and singles under a Sprinkler and across an Overpass under a Forklift.
+  run(2, 2, 26, 2, 0); put('bin', 27, 2);
+  feed(2, 2, 0, [C(1, 3), C(2, 2, 1), C(4, 1, 3, 2), C(1), C(0, 0, 0, 4), C(3, 0, 1), 1]);
+  feed(2, 2, 1, [C(0, 4, 0, 1), C(0, 2), C(1, 1, 1, 1), C(0, 0, 3), C(2, 3, 4), C(3), C(0, 0, 2, 3)]);
+  put('conv', 18, 1, 1); put('over', 18, 2); run(18, 3, 18, 4, 1); put('bin', 18, 5);
+  feed(18, 1, 0, [C(0, 3)]); feed(18, 1, 1, [C(2, 0, 2)]);
+  put('sprinkler', 16, 2, 0, 0); put('forklift', 18, 2, 0, 0); put('forklift', 24, 4, 0, 0);
+  // y 6 and 8: Side Shovers, left and right.
+  for (const [y, sd] of [[6, 0], [8, 1]]) {
+    run(2, y, 6, y, 0); put('shove', 7, y, 0, 1, { sd }); run(8, y, 11, y, 0); put('bin', 12, y);
+    feed(2, y, 0, [C(1), C(0, 1)]); feed(2, y, 1, [C(0, 0, 1), C(0, 0, 0, 1)]);
+  }
+  // y 12: a Barcode Laser over a belt, a TV Salesman half over it.
+  run(2, 12, 20, 12, 0); put('bin', 21, 12);
+  feed(2, 12, 0, [C(2, 2), C(1)]); feed(2, 12, 1, [C(0, 3, 3), C(0, 2)]);
+  put('railgun', 11, 12, 0, 0); put('salesman', 16, 11, 0, 0);
+  // y 14: Still and Cannery into a Bundler, then a BOGO Machine straight into a Bundler.
+  put('still', 3, 13, 1); put('cannery', 4, 15, 3);
+  run(3, 14, 8, 14, 0); put('bundle', 9, 14, 0); run(10, 14, 12, 14, 0); put('bogo', 13, 14, 0); put('bundle', 14, 14, 0);
+  run(15, 14, 17, 14, 0); put('bin', 18, 14);
+  // y 17: an Unpaid Intern handing up to the Sprinkler and the Free Samples beside him.
+  run(20, 17, 28, 17, 0); put('bin', 29, 17);
+  feed(20, 17, 0, [C(1, 1), C(0, 0, 1)]); feed(20, 17, 1, [C(2), C(0, 1, 1)]);
+  put('intern', 24, 16, 3); put('sprinkler', 23, 16, 0, 0); put('samples', 25, 16, 0, 0);
+} else if (rows) {
   // (0.4.03) The two rows' test layout (see rows=1 above). Directions: 0 east, 1 south, 2 west, 3 north.
   s.players[0].cash += 5000;
   const put = (k, x, y, d = 0) => {
@@ -107,6 +167,11 @@ const play = () => {
   if (s.refunds >= s.refundLimit - 2) s.refundLimit += 10;
   if (spool && spool.n < 2) spool.n = 2;
   for (const m of fed) if (m.n < 2) m.n = 2;
+  for (const f of feeders) {
+    const p = s.back[f.i];
+    const lane = p && (f.row ? p.it2 : p.it);
+    if (lane && (!lane.length || lane[lane.length - 1] >= BACK.gap)) lane.push(f.codes[f.n++ % f.codes.length], 0);
+  }
   for (const e of step(s)) fx.push(e);
 };
 if (demo) for (let k = 0; k < ticks; k++) play();
@@ -148,6 +213,22 @@ if (seek === 'split') {
     if (acc >= 1) { play(); acc -= 1; }
     renderer.draw(view);
   }
+} else if (seek === 'up') {
+  // (0.5) Frame by frame through an Unpaid Intern handing up (a stocked event from his tile): step
+  // on until one comes, then step=N half-ticks more, drawing each.
+  for (let n = 0; n < 3000; n++) {
+    let up = false;
+    if (s.phase === 'cards') { play(); continue; }
+    play();
+    for (const e of fx) if (e.e === 'stocked' && s.back[e.at] && s.back[e.at].k === 'intern') up = true;
+    acc = 0; renderer.draw(view);
+    if (up) break;
+  }
+  for (let k = 0; k < num('step', 0); k++) {
+    acc += 0.5;
+    if (acc >= 1) { play(); acc -= 1; }
+    renderer.draw(view);
+  }
 } else if (seek) {
   // Step on, a tick at a time (drawing each, so The Back notices what jumped), until a glide of
   // the kind asked for is under way; then one more tick, and freeze half a tick on.
@@ -158,13 +239,22 @@ if (seek === 'split') {
   }
 }
 let last = performance.now();
+// (0.5) perf=N: time renderer.draw for N frames (the game running at 1x as it is drawn, ticks
+// stepped outside the timing), into window.__perf = { draw: [ms...], done }.
+const perfN = num('perf', 0);
+window.__perf = { draw: [], done: false };
 function frame(now) {
-  if (live) {
-    acc += ((now - last) / 1000) * TICK_HZ;
+  if (live || perfN) {
+    acc += Math.min(0.1, (now - last) / 1000) * TICK_HZ;
     while (acc >= 1) { play(); acc -= 1; }
   }
   last = now;
+  const t0 = performance.now();
   renderer.draw(view);
+  if (perfN && !window.__perf.done) {
+    window.__perf.draw.push(performance.now() - t0);
+    if (window.__perf.draw.length >= perfN) window.__perf.done = true;
+  }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

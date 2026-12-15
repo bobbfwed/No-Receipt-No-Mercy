@@ -2908,6 +2908,8 @@ html, body { overscroll-behavior: none; }
 .hb-icon { flex: none; width: 3.2rem; height: 3.2rem; }
 .hb-icon svg { display: block; width: 100%; height: 100%; }
 .hb-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 0.15rem; border: 0.08rem solid rgba(0, 0, 0, 0.5); vertical-align: -0.05rem; }
+/* (0.5) A hatch on the Supplies card: dark with yellow corners, as the frames under security in The Back. */
+.hb-swatch.hb-hatch { background: linear-gradient(#ffe14a, #ffe14a) 0 0 / 40% 0.12rem no-repeat, linear-gradient(#ffe14a, #ffe14a) 0 0 / 0.12rem 40% no-repeat, linear-gradient(#ffe14a, #ffe14a) 100% 100% / 40% 0.12rem no-repeat, linear-gradient(#ffe14a, #ffe14a) 100% 100% / 0.12rem 40% no-repeat, #2b2f36; }
 .hb-stats { display: flex; gap: 0.35rem; }
 .hb-stat { display: flex; flex-direction: column; padding: 0.15rem 0.5rem; border: 0.1rem solid #a8a29e; border-radius: 0.4rem; background: #fff; text-align: center; }
 .hb-stat small { font-size: 0.6rem; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #6b7280; }
@@ -3262,6 +3264,38 @@ html, body { overscroll-behavior: none; }
 .touch-sheet.peek > :not(.ts-wire) { opacity: 0.07; }
 .touch-sheet.peek .ts-wire { background: rgba(250, 246, 235, 0.94); border-radius: 0.5rem; padding: 0.2rem 0.4rem; }
 
+/* 0.5: how The Back supplies a security building (red when nothing does), and a working part's sheet
+   in The Back: one row per thing it holds or makes, with a swatch of the item (a bundle's swatch is
+   split into its supplies' colours, as on the floor); a Side Shover's LEFT ROW / RIGHT ROW, the row
+   everything goes on lit in the bright green of its arrow on the floor. */
+.ts-feed { margin: 0.2rem 0 0; font-size: 0.78rem; font-weight: 800; color: #166534; }
+.ts-feed.none { color: var(--red-2); }
+.ts-part { display: flex; flex-direction: column; gap: 0.1rem; margin: 0.25rem 0 0; font-size: 0.8rem; font-weight: 700; color: #1f2937; }
+.ts-prow { display: flex; align-items: center; gap: 0.3rem; min-width: 0; }
+.ts-prow b { font-weight: 900; color: #57534e; white-space: nowrap; }
+.ts-prow span { overflow-wrap: anywhere; }
+.ts-tok { flex: none; width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 0.12rem solid var(--line); }
+.ts-side { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: 0.35rem 0 0.1rem; }
+.ts-slabel { color: #15803d; }
+.ts-sbtns { display: flex; gap: 0.3rem; }
+.ts-sd {
+  min-width: 6.2rem;
+  min-height: 2.3rem;
+  border: 0.15rem solid var(--line);
+  border-radius: 0.45rem;
+  background: #4b5563;
+  color: var(--white);
+  font: 900 0.86rem/1 var(--font-heavy);
+  letter-spacing: 0.03em;
+  box-shadow: 0 0.15rem 0 var(--line);
+  cursor: pointer;
+}
+.ts-sd:hover, .ts-sd:focus-visible { background: #6b7280; outline: none; }
+.ts-sd.on { background: #7cfc00; color: var(--ink); box-shadow: 0 0.15rem 0 var(--line), inset 0 0 0 0.12rem #ecfccb; cursor: default; }
+.ts-sd.on::before { content: '✓ '; }
+.ts-sd:active:not(.on) { transform: translateY(0.1rem); box-shadow: 0 0.05rem 0 var(--line); }
+@media (pointer: coarse) { .ts-sd { min-height: 2.75rem; } }
+
 /* ---------------------------------------------------------------- Employee Handbook: The Back (0.4) */
 /* The supplies card heads The Back's tab across the whole width: its tier table is wide. */
 .hb-card.hb-supplies { grid-column: 1 / -1; }
@@ -3410,7 +3444,7 @@ html, body { overscroll-behavior: none; }
 @media (pointer: coarse) { .set-row { min-height: 40px; } .set-row input { width: 1.4rem; height: 1.4rem; } }
 
 /* ---- The building sheet on a phone: compact (touch.js) ---- */
-.ts-details, .ts-sum { display: none; }
+.ts-details, .ts-sum, .ts-feedchip { display: none; }
 .ts-sumi { display: inline-flex; align-items: center; gap: 0.12rem; font: 900 0.72rem var(--font-heavy); }
 .ts-sumi i { width: 0.65rem; height: 0.65rem; border-radius: 50%; border: 0.1rem solid var(--line); }
 .ts-sumi.empty { opacity: 0.45; }
@@ -3530,6 +3564,10 @@ html, body { overscroll-behavior: none; }
   }
   .ts-details + .ts-x { margin-left: 0.3rem; }
   .touch-sheet.compact .ts-sum { display: inline-flex; gap: 0.45rem; margin-left: 0.2rem; }
+  /* (0.5) How it is supplied, as a word in the heading: the sentence is behind DETAILS. */
+  .touch-sheet.compact .ts-feedchip { display: inline-block; padding: 0 0.3rem; border: 0.1rem solid var(--line); border-radius: 0.3rem; background: #dcfce7; color: #166534; font: 900 0.62rem var(--font-heavy); letter-spacing: 0.03em; white-space: nowrap; }
+  .touch-sheet.compact .ts-feedchip.none { background: #fee2e2; color: var(--red-2); }
+  .touch-sheet.compact > .ts-feed { display: none; }
   .touch-sheet.compact .ts-nums, .touch-sheet.compact .ts-stock { display: none; }
   /* Compact: the wire picker and the buttons share one row where they fit, and the line under the
      picker shows only while a direction is being tried (it says what the floor is showing). */
@@ -3537,6 +3575,13 @@ html, body { overscroll-behavior: none; }
   .touch-sheet.compact > .ts-head, .touch-sheet.compact > .ts-note { flex: 1 1 100%; }
   .touch-sheet.compact > .ts-wire { flex: 0 1 auto; }
   .touch-sheet.compact > .ts-btns { flex: 1 1 12rem; margin-top: 0.2rem; }
+  /* (0.5) A part of The Back: its rows across the sheet, its explanation behind DETAILS (it has none:
+     hidden on a phone), a Side Shover's row buttons beside Rotate and Remove. */
+  .touch-sheet.compact > .ts-part, .touch-sheet.compact > .ts-feed { flex: 1 1 100%; }
+  .touch-sheet.compact > .ts-side { flex: 0 1 auto; margin: 0.2rem 0 0; }
+  .touch-sheet.compact > .ts-note.ts-pnote { display: none; }
+  .ts-part { font-size: 0.74rem; }
+  .ts-sd { min-width: 5.4rem; font-size: 0.78rem; }
   .touch-sheet.compact:not(.peek) .ts-wnote { display: none; }
   .ts-wire { margin: 0.2rem 0 0; gap: 0.2rem 0.4rem; }
   .ts-wlabel { font-size: 0.72rem; }

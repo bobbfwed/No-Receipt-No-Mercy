@@ -2,6 +2,7 @@
 import { TUNE, SHOPPERS, SUPERS, BUILD, SETTINGS, isEndless } from '../sim/index.js';
 import { HOW, BACK_HOW, SHOPPER_HELP, SUPER_HELP, BOSS_HELP } from '../content/help.js';
 import { bossFacts, edgeText, fmt, payFacts } from '../content/facts.js';
+import { SIDE_KEY } from '../content/supplies.js';
 import { recordWhere } from './record.js';
 import { h, money, safeColor } from './dom.js';
 import { debFace } from './icons.js';
@@ -15,7 +16,7 @@ export function howToPlay() {
     h('ul', null,
       h('li', null, h('b', null, 'Stop the refunds. '), `Shoppers walk from the entrances to the tills, and each one who gets there takes a refund. ${TUNE.refundLimit} refunds (${TUNE.refundPerPlayer} more per extra player) and the store closes. Survive ${TUNE.waves} sales events, or go Endless.`),
       h('li', null, h('b', null, 'The shop floor is the maze. '), 'Crate Stacks and security block the way (never completely), so build the longest, nastiest walk you can. Security wears their patience down until they storm out.'),
-      h('li', null, h('b', null, 'The Back feeds it. '), 'Tab takes you downstairs. A Returns Drop shares its junk between every belt touching it: belt it into a machine, and run the supply it makes under a security building: it takes what it can use as the belt passes. Spite hits harder, Cola fires faster, Cord reaches further. A BOGO Machine into a Bundler makes it a better brand. Stock gets used up, so keep it coming.'),
+      h('li', null, h('b', null, 'The Back feeds it. '), 'Tab takes you downstairs. A Returns Drop (a chute in a wall or shelf) shares its junk between every belt touching it: belt it into a machine, and run the supply it makes under a security building: it takes what it can use as the belt passes, or an Unpaid Intern beside it hands it up. Spite hits harder, Cola fires faster, Cord reaches further. A BOGO Machine into a Bundler makes it a better brand; a Bundler fed two different supplies makes one bundle of both. Stock gets used up, so keep it coming.'),
       h('li', null, h('b', null, 'Dads walk through everything. '), 'Only walls and live Razor Wire stop them: give a building a wire direction with Wire (Z) and feed it Razor Wire from a Barb Bender (it blinks red in The Back until you do). Everyone else walks round live wire like a wall.'),
       h('li', null, h('b', null, 'Gym bros smash things. '), 'Reinforce (U) crates and security for cash, and Rebuild (B) what gets wrecked.'),
       h('li', null, h('b', null, 'Money. '), payLine(), ' Your cash is your own; refunds are split too.'),
@@ -28,7 +29,7 @@ export function howToPlay() {
       h('li', null, h('b', null, 'A second finger'), ' on the floor while you place cancels it · the big ', h('b', null, '⟳ ROTATE'), ' that shows meanwhile turns it'),
       h('li', null, h('b', null, 'One finger'), ' with nothing held moves the view · ', h('b', null, 'two fingers'), ' move and zoom it, and never build'),
       h('li', null, h('b', null, '⟳'), ' rotates what you hold · ', h('b', null, '✋'), ' puts it down · ', h('b', null, '⤢'), ' whole map · ', h('b', null, '⌂'), ' your entrance'),
-      h('li', null, h('b', null, 'Tap something you built'), ' with nothing held to see what it is working with, and to rotate or remove it'),
+      h('li', null, h('b', null, 'Tap something you built'), ' with nothing held to see what it is working with, and to rotate or remove it · in The Back, a Side Shover\'s card has ', h('b', null, 'LEFT ROW'), ' / ', h('b', null, 'RIGHT ROW'), ' to pick the row everything goes on'),
       // (0.4: the floor switch, and the shop floor's two tools.)
       h('li', null, h('b', null, 'CHECK IN THE BACK'), ' (bottom right of the floor) goes down to The Back and back up · ', h('b', null, 'Wire'), ' in the bar: tap a security building to turn its Razor Wire round, or drag from it the way it should run · ', h('b', null, 'Reinforce'), ': tap crates or security, or drag across them (or REINFORCE on a building\'s card)'),
       h('li', null, 'While anything of yours is wrecked, a big ', h('b', null, 'REBUILD'), ' button shows over the floor: tap it to pay, and each wreck goes back as soon as nothing is in the way · every new wreck needs another tap'),
@@ -41,6 +42,8 @@ export function howToPlay() {
       h('li', null, 'The number keys pick a building from the bar on show, or click it in the bar'),
       h('li', null, h('kbd', null, 'Click'), ' build · ', h('kbd', null, 'Drag'), ' build a line · belts: press on the first tile, drag to the last, let go; a belt the line crosses becomes an Overpass, and it stops where your money does · a Back part put on a plain belt replaces it'),
       h('li', null, h('kbd', null, 'R'), ' rotate what you are holding, or the building under the mouse when holding nothing'),
+      // (0.5) The Side Shover's side.
+      h('li', null, h('kbd', null, SIDE_KEY.toUpperCase()), ' in The Back: flip the Side Shover under the mouse (or the one whose card is open) to push everything onto its other row; holding one, pick the side it goes down with'),
       h('li', null, h('kbd', null, 'Right-click'), ' or ', h('kbd', null, 'X'), ' remove (75% back) · ', h('kbd', null, 'Q'), ' or ', h('kbd', null, 'Esc'), ' put down whatever you hold (a tool, a half-dragged belt line, a building\'s card)'),
       h('li', null, h('kbd', null, 'Click'), ' a building with nothing held to see what it is working with, rotate it or remove it'),
       // (0.4: the shop floor's Wire and Reinforce tools.)

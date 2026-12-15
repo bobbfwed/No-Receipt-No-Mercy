@@ -1,13 +1,13 @@
 // Items that jump in The Back, drawn as gliding instead (0.4, stage 5b). Drawing only: the rules
 // put an item joining a belt from the side straight at the middle of the belt, an Unpaid Intern's
-// item straight from his hand to where it lands, and an item going into a Dumbwaiter or a Clearance
-// Bin simply stops existing. For a few frames after each, the renderer draws the item on its way:
+// item straight from his hand to where it lands, and an item going into a Clearance Bin simply
+// stops existing. For a few frames after each, the renderer draws the item on its way:
 //   - from the feeding side's edge (or the intern's hand) to where it now rides on the belt;
-//   - from the belt's end (or the hand) into the Dumbwaiter or Bin, shrinking and falling.
+//   - from the belt's end (or the hand) into the Bin, shrinking and falling.
 // And (0.4.01, the owner: things popped in and out of existence at the parts) through a part that
 // hands an item on: off the belt's end into a Splitter, held there (kind 2), and out of it along a
 // curve onto the way it went; out of a Returns Drop's chute or a machine's front onto a belt; off a
-// belt's end into a machine or a Rebrander. Those glides move at about belt speed, linearly, and
+// belt's end into a machine, or (0.5) into a Bundler's or BOGO Machine's intake. Those glides move at about belt speed, linearly, and
 // last as long as their path needs (len), so an item never lurches or vanishes.
 // The detection compares each row of each visible belt (0.4.03: a belt has two) with the same row a
 // tick or two before (matchLane); the records are a small fixed pool reused for ever (createGlides), so nothing is
@@ -15,7 +15,7 @@
 
 /** How long a glide lasts, in ticks of game time (so it stands still while paused). */
 export const GLIDE_TICKS = 4;
-/** How long a drop into a Dumbwaiter or Bin lasts, in ticks. */
+/** How long a drop into a Bin lasts, in ticks. */
 export const SINK_TICKS = 5;
 
 /**
@@ -56,8 +56,8 @@ export function matchLane(prev, off, prevN, now, dt, step, out) {
 }
 
 /**
- * A pool of glide records. A record: { on, kind (0 onto a belt, 1 into a Dumbwaiter, Bin or
- * machine, 2 into a Splitter's hand), tile, row (0.4.03: the belt's row it landed on, 0 left or 1
+ * A pool of glide records. A record: { on, kind (0 onto a belt, 1 into a Bin or a machine,
+ * 2 into a hand: a Splitter's, a row part's, a Bundler's or BOGO Machine's intake), tile, row (0.4.03: the belt's row it landed on, 0 left or 1
  * right), code, pos (where on the belt it landed, for finding it again), x0, y0 (where it came from,
  * world pixels), x1, y1 (where a sink or a hold ends), t0 (game time it began, in ticks), len (its
  * length in ticks; 0 for the kind's own), cx, cy and curve (a point it bends round, when curve is

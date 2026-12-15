@@ -70,6 +70,8 @@ const look = {
   cam: q.get('cam'),
   hold: q.get('hold'),
   dir: num('dir'),
+  // (0.5) With hold=shove: the row the held Side Shover goes down set to (1 right).
+  side: flag('side'),
   hover: q.get('hover'),
   outof: q.get('outof'),
   select: q.get('select'),

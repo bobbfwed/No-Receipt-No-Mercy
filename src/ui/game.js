@@ -641,6 +641,7 @@ export function startGame(session, {
     if (o.hold) {
       input.setTool(o.hold);
       for (let n = 0; n < ((o.dir | 0) & 3); n++) input.rotate();
+      if (o.side) input.setSide(1);
     }
     if (o.outof) {
       const [x, y, tr] = String(o.outof).split(',');

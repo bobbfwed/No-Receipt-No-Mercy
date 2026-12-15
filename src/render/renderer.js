@@ -66,7 +66,8 @@ import { createBackArt } from './back.js';
 import { createWireArt } from './wire.js';
 import { createPaintBudget, createPrepaint, comingKinds } from './spritecache.js';
 import { stockMark, useMarks, markRadius, drawMark } from './marks.js';
-import { SUPPLIES, TIER_RINGS, stockTracks, tierIn, outOfText } from '../content/supplies.js';
+import { wouldBeFed, internTiles, internBuildings } from './hatches.js';
+import { SUPPLIES, TIER_RINGS, stockTracks, tierIn, outOfText, shortItemName } from '../content/supplies.js';
 
 const T = TILE;
 /** Closest zoom, in CSS pixels per tile. */
@@ -428,7 +429,7 @@ export function createRenderer(canvas, session) {
     F.esa = hasCard(s, 'supportdog');
     F.bde = hasCard(s, 'bde');
     fx.handle(events, now, s);
-    backArt.handle(events, now);
+    backArt.handle(events, now, s);
     if (events) for (const e of events) if (e && e.e === 'stockOut') warn(e.i, e.t, now);
     const floorNo = view.floor === 1 ? 1 : 0;
 
@@ -495,7 +496,7 @@ export function createRenderer(canvas, session) {
     if (!prepaint.planned(key)) {
       const jobs = [];
       for (const { k, sup } of comingKinds(s)) for (const j of shopperSprites.poses(k, sup)) jobs.push(j);
-      if (s.back) for (const j of backArt.jobs().concat(beltSprites.jobs())) jobs.push(j);
+      if (s.back) for (const j of backArt.jobs(s).concat(beltSprites.jobs())) jobs.push(j);
       prepaint.plan(key, jobs);
     }
     prepaint.run();
@@ -558,10 +559,76 @@ export function createRenderer(canvas, session) {
     endLayer(0.3, 0.35);
     drawFootprints(s);
     drawWarnings(s, now);
-    // The Returns Drop whose sheet is open.
+    // The part whose sheet is open (0.5: a Returns Drop, a Bundler, a BOGO Machine, a Side Shover or
+    // an Unpaid Intern; an Intern's reach with it).
     const sl = view.selected;
-    if (sl && s.back && s.back[sl.y * s.w + sl.x]) tileOutline(sl.x * T, sl.y * T, 'rgba(255,255,255,0.95)', 3);
+    const sp = sl && s.back ? s.back[sl.y * s.w + sl.x] : null;
+    if (sp) {
+      if (sp.k === 'intern') drawInternReach(s, sl.y * s.w + sl.x, false);
+      tileOutline(sl.x * T, sl.y * T, 'rgba(255,255,255,0.95)', 3);
+    }
     drawBackPreview(s, view);
+  }
+
+  const reachTiles = [];
+  const REACH_DASH = [5, 4];
+  /**
+   * (0.5) An Unpaid Intern on Back tile i hands up to the security over his own tile and the four
+   * beside it: those five tiles lit, and each building he reaches outlined (internBuildings, the rules'
+   * internReach). `tag`: say over him how many he reaches (while he is held, before he is placed).
+   */
+  function drawInternReach(s, i, tag) {
+    internTiles(s, i, reachTiles);
+    ctx.beginPath();
+    for (const t of reachTiles) ctx.rect((t % s.w) * T + 2, ((t / s.w) | 0) * T + 2, T - 4, T - 4);
+    ctx.fillStyle = 'rgba(125,211,252,0.16)';
+    ctx.fill();
+    ctx.setLineDash(REACH_DASH);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(125,211,252,0.85)';
+    ctx.stroke();
+    ctx.setLineDash(NO_DASH);
+    const list = internBuildings(s, i);
+    for (const ai of list) {
+      const b = s.grid[ai];
+      if (!b) continue;
+      const r = rectOf(b, ai, s.w);
+      tileOutline(r.x, r.y, '#38bdf8', 3.5, r.w, r.h);
+    }
+    if (tag) {
+      const x = (i % s.w) * T + T / 2, y = ((i / s.w) | 0) * T;
+      tagOver(list.length ? `HANDS UP TO ${list.length} SECURITY` : 'NO SECURITY TO HAND UP TO', x, y - 4, list.length ? '#bae6fd' : '#e5e7eb');
+    }
+  }
+
+  /**
+   * (0.5) With nothing held in The Back, pointing at a tile with items on it names them over it (at
+   * most three different ones, a bundle's every supply and brand: shortItemName), so a bundle can be
+   * read without guessing from its colours.
+   */
+  const namesOf = [];
+  let namesKey = '';
+  const nameCodes = [];
+  function hoverNames(s, i, px, py) {
+    const p = s.back[i];
+    if (!p) return;
+    nameCodes.length = 0;
+    const addRow = (row) => { if (row) for (let k = 0; k < row.length; k += 2) if (!nameCodes.includes(row[k])) nameCodes.push(row[k]); };
+    const add = (c) => { if (c && !nameCodes.includes(c)) nameCodes.push(c); };
+    if (p.k === 'conv') { addRow(p.it); addRow(p.it2); } else if (p.k === 'over') { addRow(p.b); addRow(p.b2); addRow(p.a); addRow(p.a2); }
+    add(p.h); add(p.h2); add(p.m); add(p.out); add(p.cp); add(p.cp2);
+    if (!nameCodes.length) return;
+    const key = `${i}:${nameCodes.join(',')}`;
+    if (key !== namesKey) {
+      namesKey = key;
+      namesOf.length = 0;
+      for (const c of nameCodes.slice(0, 3)) namesOf.push(shortItemName(c));
+      if (nameCodes.length > 3) namesOf.push(`and ${nameCodes.length - 3} more`);
+    }
+    const k = Math.max(1, 30 / cam.zoom);
+    for (let n = 0; n < namesOf.length; n++) {
+      label(ctx, namesOf[n], px + T / 2, py - 9 * k - (namesOf.length - 1 - n) * 13 * k, 10 * k, '#f8fafc', INK, 3.2 * k);
+    }
   }
 
   /**
@@ -638,14 +705,20 @@ export function createRenderer(canvas, session) {
       return;
     }
     const def = tool ? BUILD[tool] : null;
-    if (!def || !def.back) { tileOutline(px, py, 'rgba(255,255,255,0.7)', 2); return; }
+    if (!def || !def.back) {
+      tileOutline(px, py, 'rgba(255,255,255,0.7)', 2);
+      if (!tool && here) hoverNames(s, i, px, py);
+      return;
+    }
     const d = def.rot ? (view.dir | 0) & 3 : 0;
     const ok = canPlaceBack(s, tool, h.x, h.y, session.me, d) === null;
+    // (0.5) An Unpaid Intern held: where he would hand up to.
+    if (tool === 'intern') drawInternReach(s, i, true);
     rr(ctx, px + 1, py + 1, T - 2, T - 2, 5);
     ctx.fillStyle = ok ? 'rgba(74,222,128,0.35)' : 'rgba(239,68,68,0.4)';
     ctx.fill();
     ctx.globalAlpha = 0.75;
-    backArt.drawGhost(ctx, s, tool, h.x, h.y, d, F, base, beltSprites);
+    backArt.drawGhost(ctx, s, tool, h.x, h.y, d, F, base, beltSprites, view.sd | 0);
     ctx.globalAlpha = 1;
     rr(ctx, px + 1, py + 1, T - 2, T - 2, 5);
     ctx.fillStyle = ok ? 'rgba(74,222,128,0.18)' : 'rgba(239,68,68,0.3)';
@@ -1315,6 +1388,8 @@ export function createRenderer(canvas, session) {
     if (def) {
       const d = def.rot ? (view.dir | 0) & 3 : 0;
       const ok = canPlace(s, tool, h.x, h.y, session.me, d) === null;
+      // (0.5) Whether The Back would feed it there: a belt under it or an Intern beside it.
+      const fed = def.hatch ? fedAt(s, tool, h.x, h.y, d) : null;
       // Placing a kind on its own rubble puts it back where and how it was (as the rules do).
       let gi = i, gd = d;
       for (const r of s.rubble || []) {
@@ -1341,6 +1416,7 @@ export function createRenderer(canvas, session) {
       ctx.lineWidth = 3;
       ctx.strokeStyle = ok ? '#22c55e' : '#ef4444';
       ctx.stroke();
+      if (fed !== null) feedCue(fed, gx + gw, gy + gh);
       return;
     }
 
@@ -1350,6 +1426,40 @@ export function createRenderer(canvas, session) {
       if (!drawnBySelection(sel, ai)) showRange(s, here, ai, 'faint');
       tileOutline(hr.x, hr.y, 'rgba(255,255,255,0.7)', 2, hr.w, hr.h);
     } else tileOutline(px, py, 'rgba(255,255,255,0.7)', 2);
+  }
+
+  // wouldBeFed for the held building's ghost, worked out again only when it moves or The Back changes.
+  let fedKey = '', fedVal = null;
+  function fedAt(s, k, x, y, d) {
+    const key = `${k},${x},${y},${d},${s.backVer | 0},${s.w}`;
+    if (key !== fedKey) { fedKey = key; fedVal = wouldBeFed(s, k, x, y, d); }
+    return fedVal;
+  }
+
+  /**
+   * (0.5) On a held security building's ghost, a small cue in its bottom right corner: whether The
+   * Back would feed it where it stands (wouldBeFed: a belt or an Overpass under it, or an Unpaid Intern
+   * beside it). A green disc with an up arrow and BELT BELOW, or a grey one struck through with
+   * NOTHING BELOW. Kept small, and as big on screen whatever the zoom.
+   */
+  function feedCue(fed, right, bottom) {
+    const k = Math.max(1, 30 / cam.zoom), r = 6.5 * k, x = right - 2 * k, y = bottom - 2 * k;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    paint(ctx, fed ? '#22c55e' : '#3a4048', 1.8 * k);
+    ctx.beginPath();
+    if (fed) {
+      ctx.moveTo(x, y - 4 * k); ctx.lineTo(x + 3.6 * k, y + 0.5 * k); ctx.lineTo(x + 1.3 * k, y + 0.5 * k);
+      ctx.lineTo(x + 1.3 * k, y + 4 * k); ctx.lineTo(x - 1.3 * k, y + 4 * k); ctx.lineTo(x - 1.3 * k, y + 0.5 * k);
+      ctx.lineTo(x - 3.6 * k, y + 0.5 * k); ctx.closePath();
+      ctx.fillStyle = '#ffffff'; ctx.fill();
+    } else {
+      ctx.moveTo(x - 3.6 * k, y - 3.6 * k); ctx.lineTo(x + 3.6 * k, y + 3.6 * k);
+      ctx.lineWidth = 2.2 * k; ctx.strokeStyle = '#ff6b5e'; ctx.stroke();
+    }
+    // (label() centres its words: start them just right of the disc.)
+    const words = fed ? 'BELT BELOW' : 'NOTHING BELOW';
+    ctx.font = font(9 * k);
+    label(ctx, words, x + r + 3 * k + ctx.measureText(words).width / 2, y, 9 * k, fed ? '#bbf7d0' : '#e5e7eb', INK, 3 * k);
   }
 
   /** Words over a tile or building on the floor, readable however far out the view is zoomed. */
@@ -1374,7 +1484,7 @@ export function createRenderer(canvas, session) {
     }
     const x = hr ? hr.x : px, y = hr ? hr.y : py, w = hr ? hr.w : T, hh = hr ? hr.h : T;
     tileOutline(x, y, 'rgba(239,68,68,0.9)', 2.5, w, hh);
-    if (here) tagOver('NO DUMBWAITER, NO WIRE', x + w / 2, y, '#fca5a5');
+    if (here) tagOver("CAN'T CARRY WIRE", x + w / 2, y, '#fca5a5');
   }
 
   /**
@@ -1437,7 +1547,7 @@ export function createRenderer(canvas, session) {
   sync();
   /**
    * For test and timing pages (0.4, stage 5b): the last frame's sprite painting (how many, how many
-   * milliseconds) and the glides under way in The Back ([onto belts, into Dumbwaiters or Bins]).
+   * milliseconds) and the glides under way in The Back ([onto belts, into Bins, machines and hands]).
    */
   const stats = () => ({ painted: budget.painted, paintMs: budget.spent, glides: backArt.gliders() });
   return { resize, tileAt, draw, cam, pan, centerOn, zoomBy, fit, viewRect, warn, stats, setInsets, insets };
