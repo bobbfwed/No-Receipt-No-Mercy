@@ -35,22 +35,26 @@
 //
 // What the shift covers (0.4, stage 6). Part 1, the shop floor: a wall of Crate Stacks, the route
 // that can never be blocked, every security building (each placed by the player), Remove, super
-// shoppers and the dads walking straight through it all. Part 2, The Back: Tab, a Returns Drop, a
-// Spite Still, belts into a Dumbwaiter, an Unpaid Intern, a Splitter (the Overpass and the Clearance
-// Bin in words), a building running dry, the Rebrander. Part 3: Razor Wire (the Wire tool, planned
-// and live, the two dad routes, a Barb Bender), Gym Bros with Rebuild, reinforced crates (security
-// reinforced the same way, in words), and money (event pay, the speed bonus, MORE JUNK). The only shoppers sent in are Coupon
+// shoppers and the dads walking straight through it all. Part 2, The Back (rewritten for 0.5): Tab,
+// a Returns Drop, a Spite Still, a line of belts under the gap Sprinkler into a Clearance Bin, an
+// Unpaid Intern handing up to the Forklift, a Splitter (the Overpass in words), a building running
+// dry, a BOGO Machine into a Bundler for Name Brand, and a Cola Cannery and a second Bundler for an
+// item holding Spite and Cola (the Side Shover, Side Swapper and Shuffler in words). Part 3: Razor
+// Wire (the Wire tool, planned and live, the two dad routes, a Barb Bender with a belt under the
+// Forklift), Gym Bros with Rebuild, reinforced crates (security reinforced the same way, in words),
+// and money (event pay, the speed bonus, MORE JUNK). The only shoppers sent in are Coupon
 // Clippers (super ones in the Barcode Laser lesson), Dads and Gym Bros; test/tutorial.test.js holds
 // it to that, and checks every claim the lessons make against the rules on several seeds.
 //
 // Facts gathered during a step (f): floor (the floor looked at now), nopes (refusals by reason),
 // waveStarts, waveEnds, and counts of what happened: slip, watched, beam (the most shoppers one
-// Barcode Laser beam hit), smashed and smashedCrate, rebuilt, made (supplies a machine or Rebrander
-// finished) and spite (Bottled Spite among them), stocked (units sent up a Dumbwaiter), outs (stock
+// Barcode Laser beam hit), smashed and smashedCrate, rebuilt, made (items a machine, Bundler or BOGO
+// Machine finished) and spite (Bottled Spite among them), stocked (items a security building took,
+// off a belt under it or from an Intern), mixed (those holding more than one supply), outs (stock
 // that ran out, as 'tile:track'), turned (dads Razor Wire turned away and charged for).
 import {
   queueTrainingWave, setTrainingCash, addTrainingDrops, TUNE, BUILD, BACK, TICK_HZ, sizeOf, wireLive, unitsIn, stockCap,
-  dropTicks, makeTicks, bundleTicks, dropUpCost, reinforceCost, brandOf, singleSupply, usesPer,
+  dropTicks, makeTicks, bundleTicks, bogoTicks, dropUpCost, reinforceCost, brandOf, singleSupply, usesPer, itemMask,
 } from '../sim/index.js';
 import { tierRows, fmt } from '../content/facts.js';
 
@@ -100,7 +104,7 @@ const SUPER_SPRINKLER = [7, 13];
 const LASER_CROWD = 30;
 const LASER_WORD = 'thirty';
 // The Forklift Turret: its circle (6 tiles) covers the whole way down column 6, the dads' straight
-// line across the store, and the way down to the gap. Its Dumbwaiter is fed in part 2.
+// line across the store, and the way down to the gap. Part 2 stocks it through an Unpaid Intern.
 const FORKLIFT = [8, 9];
 /** The dads who meet it: ordinary ones, then Dads on a Mission. Most walk straight through. */
 const DAD_WAVE = [{ k: 'dad', n: 4, gap: 0.35, at: 0 }, { k: 'dad', n: 2, gap: 0.35, at: 1.4, sup: 2 }];
@@ -108,38 +112,58 @@ const DAD_COUNT = 'six';
 // By the entrance: shoppers coming in must walk round these, a gym bro walks through one.
 const DOOR_CRATES = [[2, 7], [2, 8], [1, 9]];
 
-// The Back (0.4). The training game has no map, so no Returns Drops of its own: the shift puts down
-// two (addTrainingDrops), where the lessons need them. The first stands under the top of the crate
-// wall: its junk goes down column 10 (nothing in The Back is under the shop's crates), through a
-// Spite Still and on down to the gap Sprinkler's Dumbwaiter, the line every lesson of part 2 adds
-// to. The second stands left of the Forklift's tile, for its Razor Wire. (0.4.01: a drop has no
+// The Back (0.4; rewritten for 0.5, when security started taking supplies straight off a belt under
+// it). The training game has no map, so no Returns Drops of its own: the shift puts down two
+// (addTrainingDrops), where the lessons need them. The first stands under the top of the crate wall:
+// its junk goes down column 10 (nothing on one floor gets in the way of the other), through a Spite
+// Still and on down under the gap Sprinkler into a Clearance Bin, the line every lesson of part 2
+// adds to. The second stands left of the Forklift's tile, for its Razor Wire. (0.4.01: a drop has no
 // facing; it shares its junk between every side that takes it, so each is only [x, y].)
 const DROP = [10, 2];
 const WIRE_DROP = [6, 9];
 export const TRAINING_DROPS = [DROP, WIRE_DROP];
 const JUNK_BELT = [10, 3];
 const STILL = [10, 4];
-/** The line from the Still down to the gap Sprinkler's Dumbwaiter (10, 13). */
-const LINE = Array.from({ length: 8 }, (_, n) => [10, 5 + n]);
-// The Unpaid Intern stands left of the line at the Forklift's height, facing it: he takes Spite off
-// the belt behind him (10, 9) and hands it to the Forklift's Dumbwaiter (8, 9).
+// The line ends in a Clearance Bin under the Wet Floor Sign, so it never stops: whatever nothing
+// above it wants rides on into the bin. (A line that simply ended would fill up and stand still,
+// and once a building over it was full of Spite, nothing else could get past to it: lesson 17's
+// item of Spite and Cola would wait for ever behind Spite nobody wanted.)
+const BIN = [10, 14];
+/** The line from the Still down column 10, under the gap Sprinkler (10, 13), into the bin. */
+const LINE = Array.from({ length: 9 }, (_, n) => [10, 5 + n]);
+// The Unpaid Intern stands left of the line at the Forklift's height, facing away from it: he takes
+// Spite off the belt behind him (10, 9) and hands it up to the Forklift over the tile in front of him
+// (8, 9), which no belt runs under (0.5: he serves the security over his own tile and the four beside
+// it).
 const INTERN = [9, 9];
-// The Splitter takes the last belt's place above the gap Sprinkler: its front feeds that one, its
-// left side a belt down into the second Sprinkler (9, 13).
+// The Splitter takes the place of the belt above the gap Sprinkler: its front feeds that one's belt,
+// its right (west) side a branch down under the second Sprinkler (9, 13) and round into the bin.
 const SPLITTER = [10, 12];
-const BRANCH = [9, 12];
-// Running dry: the belt the Intern takes from comes out, so nothing reaches the Forklift. (A cut
-// further up would leave the belts below it full, which would feed it for another minute.) A
-// Forklift holds a minute of shooting, so its crowd comes one a second for a minute (the tests
-// check that it runs dry on every seed, and that it does not with the line whole).
+/** The branch, as [x, y, facing]: one drag from (9, 12) onto the bin. */
+const BRANCH = [[9, 12, S], [9, 13, S], [9, 14, E]];
+// Running dry: the belt the Intern takes from comes out, so nothing reaches the Forklift. A Forklift
+// holds a minute of shooting, so its crowd comes one a second for a minute (the tests check that it
+// runs dry on every seed, and that it does not with the line whole).
 const CUT = [10, 9];
 const DRY_WAVE = [{ k: 'clipper', n: 60, gap: 1, at: 0 }];
 const DRY_CROWD = 60;
-// Then the Rebrander goes in the belt above the cut, and the cut belt goes back: the Store Brand
-// waiting further up the line goes through it, and the Forklift, empty, fills up with Name Brand.
-const REBRANDER = [10, 8];
-/** The Barb Bender, between the second drop and the Forklift's Dumbwaiter, facing it. */
+// A better brand (0.5, the Rebrander's place): a BOGO Machine and straight after it a Bundler go in
+// the belts above the cut, and the cut belt goes back. The Store Brand waiting further up the line
+// goes through them, and the Forklift, emptied by Running dry, fills up with Name Brand.
+const BOGO = [10, 7];
+const BUNDLER = [10, 8];
+// Two supplies in one (0.5): a Cola Cannery beside the top of the line, fed by a belt from the first
+// drop's other side, loads Rage Cola onto the line's other row (the west one), and a second Bundler
+// above the BOGO Machine takes Spite in one hand and Cola in the other. Its one item, through the
+// BOGO Machine and the first Bundler, reaches the Forklift as Name Brand Spite and Cola together.
+const CANNERY = [9, 5];
+/** The belt from the drop's west side into the Cannery: one drag. */
+const COLA_LINE = [[9, 2], [9, 3], [9, 4]];
+const MIXER = [10, 6];
+/** The Barb Bender, beside the second drop, facing the tile under the Forklift. */
 const BENDER = [7, 9];
+/** The one belt under the Forklift that the Bender loads (0.5: the Forklift takes its wire off it). */
+const WIRE_BELT = [8, 9];
 /** The Forklift's wire: north, across the dads' straight line. */
 const WIRE_DIR = N;
 
@@ -150,9 +174,15 @@ const BACK_SHARE = `${Math.round(TUNE.sellBack * 100)}%`;
 const secs = (t) => fmt(t / TICK_HZ);
 const JUNK_SECS = secs(dropTicks(0, {}));
 const MAKE_SECS = secs(makeTicks({}));
-// (0.5: the Rebrander is gone; until the teaching step rewrites its lesson, the Bundler's times for
-// a brand up from two of the brand below.)
-const REBRAND_SECS = [1, 2, 3].map((t) => secs(bundleTicks({}, singleSupply('dmg', t), singleSupply('dmg', t))));
+/** What one brand of a supply is called, Store Brand (1) to Platinum (4). */
+const BRAND = ['', 'Store Brand', 'Name Brand', 'Premium', 'Platinum'];
+// (0.5) The BOGO Machine's and the Bundler's times for an item of Store Brand, Name Brand and
+// Premium, from the rules: stated once if they are the same, otherwise each.
+const BOGO_SECS = [1, 2, 3].map((t) => secs(bogoTicks({}, singleSupply('dmg', t))));
+const BUNDLE_SECS = [1, 2, 3].map((t) => secs(bundleTicks({}, singleSupply('dmg', t), singleSupply('dmg', t))));
+const UP_TIMES = BOGO_SECS.join() === BUNDLE_SECS.join()
+  ? `${BOGO_SECS.join(', ')} seconds for Store Brand, Name Brand and Premium`
+  : `the BOGO Machine ${BOGO_SECS.join(', ')} seconds and the Bundler ${BUNDLE_SECS.join(', ')} for Store Brand, Name Brand and Premium`;
 const CAP = stockCap(null);
 const hit = (k, tier) => fmt(tierRows(k, 'dmg')[tier].dmg);
 const FORK_SHOTS = usesPer('forklift', 'dmg', 1);
@@ -315,9 +345,17 @@ const forkRanDry = (s, f) => f.outs.includes(`${FORKLIFT[1] * s.w + FORKLIFT[0]}
 /**
  * Nothing new reaches the Forklift: the belt the Intern takes from is out, or the Intern himself is
  * not in his place (a player may take him out instead of the belt: the Forklift runs dry all the
- * same, and the Rebrander lesson puts him back).
+ * same, and the BOGO Machine lesson puts him back).
  */
 const forkStarved = (s) => !isB(s, ...CUT, 'conv') || !isB(s, ...INTERN, 'intern', W);
+/** The BOGO Machine lesson's three tiles are all in place. */
+const bogoDone = (s) => isB(s, ...BOGO, 'bogo', S) && isB(s, ...BUNDLER, 'bundle', S) && isB(s, ...CUT, 'conv', S);
+/** The Splitter lesson's branch is all in place, each belt the right way. */
+const branchDone = (s) => BRANCH.every(([x, y, d]) => isB(s, x, y, 'conv', d));
+/** The Forklift holds Rage Cola (0.5: only lesson 17's item of Spite and Cola brings it any). */
+const forkCola = (s) => !!stockOf(s, FORKLIFT, 'spd');
+/** An item holding more than one supply (0.5: a Bundler's two different items in one). */
+const isMixed = (code) => { const m = itemMask(code); return m !== 0 && (m & (m - 1)) !== 0; };
 
 // ---- Putting back what an earlier lesson built (0.4.00) ---------------------------------------
 // Each lesson of parts 2 and 3 relies on what the ones before it built. Anything the player has
@@ -329,13 +367,16 @@ const forkStarved = (s) => !isB(s, ...CUT, 'conv') || !isB(s, ...INTERN, 'intern
 const DROP_PART = [DROP[0], DROP[1], 'drop', undefined, 'Returns Drop'];
 const WIRE_DROP_PART = [WIRE_DROP[0], WIRE_DROP[1], 'drop', undefined, 'Returns Drop'];
 const INTERN_PART = [...INTERN, 'intern', W, 'Intern, arrow left'];
+const BOGO_PART = [...BOGO, 'bogo', S, 'BOGO Machine, arrow down'];
+const BUNDLER_PART = [...BUNDLER, 'bundle', S, 'Bundler, arrow down'];
+const CUT_PART = [...CUT, 'conv', S, 'Belt'];
 const FORK_SHOP = [[...FORKLIFT, 'forklift', undefined, 'Forklift']];
 const GAP_SHOP = [[...GAP_SPRINKLER, 'sprinkler', undefined, 'Sprinkler']];
 const SIDE_SHOP = [[...SIDE_SPRINKLER, 'sprinkler', undefined, 'Sprinkler']];
 
 /**
  * The first line, from its Returns Drop down column 10 to row `to`: the drop, the belt under it,
- * the Spite Still and the belts below. (No lesson needs it below the Rebrander's tile.)
+ * the Spite Still and the belts below. (No lesson needs it below the Splitter's tile.)
  */
 function lineTo(to) {
   const out = [DROP_PART, [...JUNK_BELT, 'conv', S, 'Belt'], [...STILL, 'still', S, 'Spite Still, arrow down']];
@@ -386,8 +427,23 @@ function fixTool(s, own, back, shop = []) {
 const wireWrong = (s) => is(s, ...FORKLIFT, 'forklift') && forklift(s).wd !== WIRE_DIR;
 const COMPASS = ['east', 'south', 'west', 'north'];
 
-/** What the Rebrander lesson needs besides its own two tiles: the line above it, and the Intern. */
-const REBRAND_NEEDS = [...lineTo(REBRANDER[1] - 1), INTERN_PART];
+/** What the BOGO Machine lesson needs besides its own three tiles: the line above them, and the Intern. */
+const BOGO_NEEDS = [...lineTo(BOGO[1] - 1), INTERN_PART];
+/**
+ * What the lesson on two supplies in one needs besides its own tiles: the line from the drop through
+ * the Still, the BOGO Machine and the Bundler to the Intern (its one item reaches the Forklift).
+ */
+// (The bin too: without it the line fills up and stands still, and once the Forklift is full of
+// Spite the item of Spite and Cola could never get past the Spite nobody wants.)
+const MIX_NEEDS = [...lineTo(CANNERY[1]), BOGO_PART, BUNDLER_PART, CUT_PART, INTERN_PART, [...BIN, 'bin', undefined, 'Clearance Bin']];
+/** That lesson's own tiles: the Cannery, the belt into it, the second Bundler. */
+const MIX_OWN = [
+  [...CANNERY, 'cannery', E, 'Cola Cannery, arrow right'],
+  ...COLA_LINE.map(([x, y], n) => [x, y, 'conv', S, n === 0 ? 'Belt from here' : '']),
+  [...MIXER, 'bundle', S, 'Bundler, arrow down'],
+];
+/** The Barb Bender lesson's own tiles: the Bender, and the belt under the Forklift. */
+const BENDER_OWN = [[...BENDER, 'bender', E, 'Barb Bender, arrow right'], [...WIRE_BELT, 'conv', E, 'Belt, arrow right']];
 
 export const STEPS = [
   {
@@ -575,13 +631,13 @@ export const STEPS = [
     view: 1,
     text: [
       'Do this: press Tab (or CHECK IN THE BACK, bottom right of the floor) to go down to The Back, the floor under the shop.',
-      `It is the same grid as the shop: the walls go all the way down, and nothing here gets in a shopper's way. The yellow hatch is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side.`,
-      'The dashed boxes are the Dumbwaiters under your security (not the Wet Floor Sign: it takes nothing from down here, and is upgraded with cash). Down here belts and machines turn junk into supplies and send them up. Tab takes you back up.',
+      `It is the same grid as the shop: the walls go all the way down, and nothing on one floor gets in the way of the other. The yellow trapdoor is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side.`,
+      'Your shop shows through faintly. Down here belts and machines turn junk into supplies, and your security takes them straight off a belt running under it (not the Wet Floor Sign: it takes nothing from down here, and is upgraded with cash). Tab takes you back up.',
     ],
     touch: [
       'Do this: tap CHECK IN THE BACK (bottom right of the floor) to go down to The Back, the floor under the shop.',
-      `It is the same grid as the shop: the walls go all the way down, and nothing here gets in a shopper's way. The yellow hatch is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side.`,
-      'The dashed boxes are the Dumbwaiters under your security (not the Wet Floor Sign: it takes nothing from down here, and is upgraded with cash). Down here belts and machines turn junk into supplies and send them up. The same button takes you back up.',
+      `It is the same grid as the shop: the walls go all the way down, and nothing on one floor gets in the way of the other. The yellow trapdoor is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side.`,
+      'Your shop shows through faintly. Down here belts and machines turn junk into supplies, and your security takes them straight off a belt running under it (not the Wet Floor Sign: it takes nothing from down here, and is upgraded with cash). The same button takes you back up.',
     ],
     quip: 'Down to The Back, where the junk goes.',
     marks: (s, f) => (f.floor === 1 ? [] : [{ x: DROP[0], y: DROP[1], f: 1, label: 'Returns Drop' }]),
@@ -610,46 +666,56 @@ export const STEPS = [
     solve: () => [view(1), placeB('still', ...STILL, S), placeB('conv', ...JUNK_BELT, S)],
   },
   {
-    title: 'Spite up the Dumbwaiter',
-    tool: (s) => (LINE.every(([x, y]) => isB(s, x, y, 'conv', S)) && !stockOf(s, GAP_SPRINKLER) ? fixTool(s, 'conv', lineTo(4), GAP_SHOP) : 'conv'),
-    view: (s) => (stockOf(s, GAP_SPRINKLER) ? 0 : 1),
+    title: 'Run the belt under the Sprinkler',
+    tool: (s) => (!isB(s, ...BIN, 'bin') ? 'bin'
+      : LINE.every(([x, y]) => isB(s, x, y, 'conv', S)) && !stockOf(s, GAP_SPRINKLER) ? fixTool(s, 'conv', lineTo(4), GAP_SHOP) : 'conv'),
+    view: (s) => (stockOf(s, GAP_SPRINKLER) && isB(s, ...BIN, 'bin') ? 0 : 1),
     text: [
-      'Do this: click Belt, press on the highlighted tile under the Still, drag all the way down onto the gap Sprinkler\'s Dumbwaiter and let go: the whole line goes down at once. When the Spite gets there, press Tab to go back up and look at the Sprinkler.',
-      `Whatever a belt carries into a Dumbwaiter goes up to the building above. It keeps up to ${CAP} units of each supply it takes: the gauges beside the Dumbwaiter's hatch fill in that supply's colour, and so do the pips over the building. Bottled Spite makes it hit harder: Store Brand takes a Sprinkler's hit from ${hit('sprinkler', 0)} to ${hit('sprinkler', 1)}.`,
+      `Do this: click Clearance Bin (or press ${KEY('bin')}) and click the highlighted tile at the bottom of the column. Then click Belt (or press ${KEY('conv')}), press on the highlighted tile under the Still, drag down onto the Bin and let go: the whole line goes down at once, under the gap Sprinkler. When the Spite gets there, press Tab to go back up and look at the Sprinkler.`,
+      'Security takes what it can use straight off a belt running under it, an item at a time, from either row. The belt keeps moving, and whatever the building does not want rides on: here into the Clearance Bin, which takes anything and pays pennies for it, so the line never jams.',
+      `A building keeps up to ${CAP} units of each supply: the pips over it fill in that supply's colour. Bottled Spite makes it hit harder: Store Brand takes a Sprinkler's hit from ${hit('sprinkler', 0)} to ${hit('sprinkler', 1)}.`,
     ],
     touch: [
-      'Do this: tap Belt, press your finger on the highlighted tile under the Still, drag all the way down onto the gap Sprinkler\'s Dumbwaiter and lift: the whole line goes down at once. When the Spite gets there, tap BACK TO THE FLOOR and look at the Sprinkler.',
-      `Whatever a belt carries into a Dumbwaiter goes up to the building above. It keeps up to ${CAP} units of each supply it takes: the gauges beside the Dumbwaiter's hatch fill in that supply's colour, and so do the pips over the building. Bottled Spite makes it hit harder: Store Brand takes a Sprinkler's hit from ${hit('sprinkler', 0)} to ${hit('sprinkler', 1)}.`,
+      'Do this: tap Clearance Bin in the bar and tap the highlighted tile at the bottom of the column. Then tap Belt, press your finger on the highlighted tile under the Still, drag down onto the Bin and lift: the whole line goes down at once, under the gap Sprinkler. When the Spite gets there, tap BACK TO THE FLOOR and look at the Sprinkler.',
+      'Security takes what it can use straight off a belt running under it, an item at a time, from either row. The belt keeps moving, and whatever the building does not want rides on: here into the Clearance Bin, which takes anything and pays pennies for it, so the line never jams.',
+      `A building keeps up to ${CAP} units of each supply: the pips over it fill in that supply's colour. Bottled Spite makes it hit harder: Store Brand takes a Sprinkler's hit from ${hit('sprinkler', 0)} to ${hit('sprinkler', 1)}.`,
     ],
-    quip: 'Belt it all the way down to the gap Sprinkler, then go up and look.',
+    quip: 'A bin at the bottom, a belt under the gap Sprinkler into it, then go up and look. A pipeline of spite: you were born for this.',
     marks: (s) => [
-      ...wantedB(s, LINE.map(([x, y], n) => [x, y, 'conv', S, n === 0 ? 'From here' : n === LINE.length - 1 ? 'into the Sprinkler' : ''])),
+      ...wantedB(s, [[...BIN, 'bin', undefined, 'Clearance Bin'], ...LINE.map(([x, y], n) => [x, y, 'conv', S, n === 0 ? 'From here' : n === LINE.length - 1 ? 'under the Sprinkler' : ''])]),
       ...(stockOf(s, GAP_SPRINKLER) ? [] : fixMarks(s, lineTo(4), GAP_SHOP)),
     ],
-    done: (s, f) => !!stockOf(s, GAP_SPRINKLER) && f.floor === 0,
+    // (The bin as well as the Spite: the lessons after this one rely on the line never standing still.)
+    done: (s, f) => !!stockOf(s, GAP_SPRINKLER) && isB(s, ...BIN, 'bin') && f.floor === 0,
     hint: (s, f) => {
-      for (const [x, y] of LINE) { const h = backHint(s, x, y, 'conv', S, 'Belt'); if (h) return h; }
+      const bin = backHint(s, ...BIN, 'bin', undefined, 'Clearance Bin');
+      if (bin) return floorHint(f, 1) || bin;
+      for (const [x, y] of LINE) { const h = backHint(s, x, y, 'conv', S, 'Belt'); if (h) return floorHint(f, 1) || h; }
+      // (Before anything is down, the Do this line says it all.)
+      if (!isB(s, ...BIN, 'bin')) return !LINE.every(([x, y]) => isB(s, x, y, 'conv', S)) ? null : floorHint(f, 1) || `Put a Clearance Bin (press ${KEY('bin')}) on the highlighted tile at the end of the line.`;
       if (!stockOf(s, GAP_SPRINKLER)) {
         const fix = fixHint(s, f, lineTo(4), GAP_SHOP);
         if (fix) return fix;
         if (f.floor !== 1) return floorHint(f, 1);
-        return LINE.every(([x, y]) => isB(s, x, y, 'conv', S)) ? 'Watch the Spite ride down the line.' : null;
+        return LINE.every(([x, y]) => isB(s, x, y, 'conv', S)) ? 'Watch the Spite ride down the line and under the Sprinkler.' : null;
       }
       return floorHint(f, 0);
     },
-    solve: () => [view(1), ...LINE.map(([x, y]) => placeB('conv', x, y, S)), view(0)],
+    solve: () => [view(1), placeB('bin', ...BIN), ...LINE.map(([x, y]) => placeB('conv', x, y, S)), view(0)],
   },
   {
-    title: 'An Unpaid Intern',
+    title: 'An Unpaid Intern hands it up',
     tool: (s) => (isB(s, ...INTERN, 'intern', W) ? fixTool(s, 'intern', lineTo(INTERN[1]), FORK_SHOP) : 'intern'),
     view: 1,
     text: [
-      `Do this: press Tab, click Intern (or press ${KEY('intern')}), press R until his arrow points LEFT, and click the highlighted tile beside the line. He stocks the Forklift Turret from the same belt.`,
-      `An Unpaid Intern takes off the belt behind him only what the tile in front of him wants, and hands it over; the rest rides on. A belt has two rows, one down each side, and he reaches into both. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
+      `Do this: press Tab, click Intern (or press ${KEY('intern')}), press R until his arrow points LEFT, and click the highlighted tile beside the line. He stocks the Forklift Turret, which no belt runs under, from the same belt.`,
+      'An Unpaid Intern reaches the security over his own tile and over the four tiles beside him. He takes off the belt behind him only what one of them has room for (or the part in front of him wants), and hands it up; the rest rides on.',
+      `A belt has two rows, one down each side, and he reaches into both. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
     ],
     touch: [
-      'Do this: tap CHECK IN THE BACK, tap Intern in the bar, tap the rotate button at the end of the bar until his arrow points LEFT, and tap the highlighted tile beside the line. He stocks the Forklift Turret from the same belt.',
-      `An Unpaid Intern takes off the belt behind him only what the tile in front of him wants, and hands it over; the rest rides on. A belt has two rows, one down each side, and he reaches into both. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
+      'Do this: tap CHECK IN THE BACK, tap Intern in the bar, tap the rotate button at the end of the bar until his arrow points LEFT, and tap the highlighted tile beside the line. He stocks the Forklift Turret, which no belt runs under, from the same belt.',
+      'An Unpaid Intern reaches the security over his own tile and over the four tiles beside him. He takes off the belt behind him only what one of them has room for (or the part in front of him wants), and hands it up; the rest rides on.',
+      `A belt has two rows, one down each side, and he reaches into both. One unit of Spite lasts the Forklift ${FORK_SHOTS} shots, and Store Brand takes its hit from ${hit('forklift', 0)} to ${hit('forklift', 1)}.`,
     ],
     quip: "An Unpaid Intern beside the line, facing the Forklift. He works for exposure. Like your OnlyFans.",
     mood: 'smug',
@@ -661,29 +727,32 @@ export const STEPS = [
   },
   {
     title: 'Share a line: the Splitter',
-    tool: (s) => (!isB(s, ...SPLITTER, 'split') ? 'split' : !isB(s, ...BRANCH, 'conv', S) || stockOf(s, SIDE_SPRINKLER) ? 'conv'
+    tool: (s) => (!isB(s, ...SPLITTER, 'split') ? 'split' : !branchDone(s) || stockOf(s, SIDE_SPRINKLER) ? 'conv'
       : fixTool(s, 'conv', lineTo(SPLITTER[1] - 1), SIDE_SHOP)),
     view: 1,
     text: [
-      `Do this: click Splitter (or press ${KEY('split')}), press R until its arrow points DOWN, and click the highlighted belt above the gap Sprinkler: it goes straight on the belt and replaces it. Then lay one belt from the tile left of it down into the second Sprinkler.`,
-      'A Splitter deals what comes in behind it to its front, left and right in turn, skipping a way that is full: one line now stocks both Sprinklers. Any part put on a plain belt takes its place, for its price less the belt\'s.',
-      `Two more parts for later. An Overpass (press ${KEY('over')}) lets two lines cross without mixing, and a belt line dragged straight across another belt makes one there by itself. A Clearance Bin (press ${KEY('bin')}) takes anything from any side and pays pennies for supplies: end a line that carries leftovers in one, so nothing nobody wants blocks it.`,
+      `Do this: click Splitter (or press ${KEY('split')}), press R until its arrow points DOWN, and click the highlighted belt above the gap Sprinkler: it goes straight on the belt and replaces it. Then click Belt, press on the tile left of it, drag down under the second Sprinkler and onto the Bin, and let go.`,
+      'A Splitter deals what comes in behind it to its front, left and right in turn, skipping a way that is full: one line now feeds both Sprinklers. Any part put on a plain belt takes its place, for its price less the belt\'s. A belt line finds its own way round corners to wherever you let go.',
+      `One more part for later. An Overpass (press ${KEY('over')}) lets two lines cross without mixing, and a belt line dragged straight across another belt makes one there by itself. Security over an Overpass reaches only its top lane, the one running up and down.`,
     ],
     touch: [
-      'Do this: tap Splitter in the bar, tap the rotate button at the end of the bar until its arrow points DOWN, and tap the highlighted belt above the gap Sprinkler: it goes straight on the belt and replaces it. Then tap Belt and drag one belt from the tile left of it down into the second Sprinkler.',
-      'A Splitter deals what comes in behind it to its front, left and right in turn, skipping a way that is full: one line now stocks both Sprinklers. Any part put on a plain belt takes its place, for its price less the belt\'s.',
-      'Two more parts for later. An Overpass lets two lines cross without mixing, and a belt line dragged straight across another belt makes one there by itself. A Clearance Bin takes anything from any side and pays pennies for supplies: end a line that carries leftovers in one, so nothing nobody wants blocks it.',
+      'Do this: tap Splitter in the bar, tap the rotate button at the end of the bar until its arrow points DOWN, and tap the highlighted belt above the gap Sprinkler: it goes straight on the belt and replaces it. Then tap Belt, press your finger on the tile left of it, drag down under the second Sprinkler and onto the Bin, and lift.',
+      'A Splitter deals what comes in behind it to its front, left and right in turn, skipping a way that is full: one line now feeds both Sprinklers. Any part put on a plain belt takes its place, for its price less the belt\'s. A belt line finds its own way round corners to wherever you lift your finger.',
+      'One more part for later. An Overpass lets two lines cross without mixing, and a belt line dragged straight across another belt makes one there by itself. Security over an Overpass reaches only its top lane, the one running up and down.',
     ],
-    quip: 'A Splitter straight on that belt, arrow down, and run a belt to the second Sprinkler.',
+    quip: 'A Splitter straight on that belt, arrow down, and a belt from beside it under the second Sprinkler into the Bin.',
     marks: (s) => [
-      ...wantedB(s, [[...SPLITTER, 'split', S, 'Splitter, arrow down'], [...BRANCH, 'conv', S, 'Belt']]),
+      // (The branch is captioned once the Splitter is down: the two captions would sit on each other.)
+      ...wantedB(s, [[...SPLITTER, 'split', S, 'Splitter, arrow down'],
+        ...BRANCH.map(([x, y, d], n) => [x, y, 'conv', d, n || !isB(s, ...SPLITTER, 'split', S) ? '' : 'Belt from here'])]),
       ...(stockOf(s, SIDE_SPRINKLER) ? [] : fixMarks(s, lineTo(SPLITTER[1] - 1), SIDE_SHOP)),
     ],
     done: (s) => isB(s, ...SPLITTER, 'split', S) && !!stockOf(s, SIDE_SPRINKLER),
-    hint: (s, f) => (isB(s, ...SPLITTER, 'split', S) && isB(s, ...BRANCH, 'conv', S) && !stockOf(s, SIDE_SPRINKLER) && fixHint(s, f, lineTo(SPLITTER[1] - 1), SIDE_SHOP))
+    hint: (s, f) => (isB(s, ...SPLITTER, 'split', S) && branchDone(s) && !stockOf(s, SIDE_SPRINKLER) && fixHint(s, f, lineTo(SPLITTER[1] - 1), SIDE_SHOP))
       || floorHint(f, 1)
-      || backHint(s, ...SPLITTER, 'split', S, 'Splitter') || backHint(s, ...BRANCH, 'conv', S, 'Belt'),
-    solve: () => [view(1), placeB('split', ...SPLITTER, S), placeB('conv', ...BRANCH, S)],
+      || backHint(s, ...SPLITTER, 'split', S, 'Splitter')
+      || BRANCH.reduce((h, [x, y, d]) => h || backHint(s, x, y, 'conv', d, 'Belt'), null),
+    solve: () => [view(1), placeB('split', ...SPLITTER, S), ...BRANCH.map(([x, y, d]) => placeB('conv', x, y, d))],
   },
   {
     title: 'Running dry',
@@ -700,7 +769,7 @@ export const STEPS = [
     quip: 'Cut the Intern\'s belt, go up, open the doors and watch the Forklift run dry. Performance anxiety: you know it well.',
     mood: 'smug',
     // (Taking out the Intern instead of his belt starves the Forklift too: it counts, and the
-    // Rebrander lesson marks him to be put back. A Forklift sold and bought again is empty, with
+    // BOGO Machine lesson marks him to be put back. A Forklift sold and bought again is empty, with
     // nothing to run out of: the line to it is marked to be put back until it holds some Spite.)
     marks: (s, f) => {
       if (!is(s, ...FORKLIFT, 'forklift')) return wanted(s, FORK_SHOP);
@@ -723,36 +792,72 @@ export const STEPS = [
     solve: () => [view(1), removeB(...CUT), view(0), { c: 'start' }],
   },
   {
-    title: 'A better label: the Rebrander',
-    tool: (s) => (!isB(s, ...REBRANDER, 'rebrand', S) ? 'rebrand' : !isB(s, ...CUT, 'conv', S) ? 'conv' : fixTool(s, 'conv', REBRAND_NEEDS, FORK_SHOP)),
+    title: 'A better brand: the BOGO Machine and the Bundler',
+    tool: (s) => (!isB(s, ...BOGO, 'bogo', S) ? 'bogo' : !isB(s, ...BUNDLER, 'bundle', S) ? 'bundle' : !isB(s, ...CUT, 'conv', S) ? 'conv'
+      : fixTool(s, 'conv', BOGO_NEEDS, FORK_SHOP)),
     // (Only if the Forklift has filled up with Store Brand again: once it fires some, Name Brand goes up.)
     wave: DRY_WAVE,
-    view: (s) => (isB(s, ...REBRANDER, 'rebrand', S) && isB(s, ...CUT, 'conv', S) ? 0 : 1),
+    view: (s) => (bogoDone(s) ? 0 : 1),
     doors: (s) => forkFull(s) && !forkBranded(s),
     text: [
-      `Do this: press Tab, click Rebrander (or press ${KEY('rebrand')}), press R until its arrow points DOWN, and click the highlighted belt above the gap: it goes straight on the belt. Lay the belt back in the gap, then go up and watch the Forklift fill up again.`,
-      `A Rebrander puts a better label on any supply that goes through it, one brand up a pass: Store Brand, Name Brand, Premium, Platinum. Each pass is slower (${REBRAND_SECS.join(', ')} seconds a unit). Name Brand Spite takes the Forklift's hit to ${hit('forklift', 2)} (Store Brand: ${hit('forklift', 1)}), and the ring round its pip turns bronze; silver and gold are the next two.`,
+      `Do this: press Tab, click BOGO Machine${KEY('bogo') ? ` (or press ${KEY('bogo')})` : ' in the bar'}, press R until its arrow points DOWN, and click the first highlighted belt: it goes straight on the belt. Put a Bundler (press ${KEY('bundle')}), arrow down, on the belt right after it, and lay the belt back in the gap. Then go up and watch the Forklift fill up again.`,
+      `A BOGO Machine copies each supply it takes: one in, two out, one for each of the Bundler's two hands. A Bundler makes one item of two, and two the same come out a brand higher: ${BRAND.slice(1).join(', ')}. So a BOGO Machine straight into a Bundler turns a stream of Store Brand into a stream of Name Brand. Neither takes junk, and both are slower for a better brand (${UP_TIMES}).`,
+      `Name Brand Spite takes the Forklift's hit to ${hit('forklift', 2)} (Store Brand: ${hit('forklift', 1)}), and the ring round its pip turns bronze; silver and gold are the next two.`,
     ],
     touch: [
-      'Do this: tap CHECK IN THE BACK, tap Rebrander in the bar, tap the rotate button at the end of the bar until its arrow points DOWN, and tap the highlighted belt above the gap: it goes straight on the belt. Drag a belt back into the gap, then go up and watch the Forklift fill up again.',
-      `A Rebrander puts a better label on any supply that goes through it, one brand up a pass: Store Brand, Name Brand, Premium, Platinum. Each pass is slower (${REBRAND_SECS.join(', ')} seconds a unit). Name Brand Spite takes the Forklift's hit to ${hit('forklift', 2)} (Store Brand: ${hit('forklift', 1)}), and the ring round its pip turns bronze; silver and gold are the next two.`,
+      'Do this: tap CHECK IN THE BACK, tap BOGO Machine in the bar, tap the rotate button at the end of the bar until its arrow points DOWN, and tap the first highlighted belt: it goes straight on the belt. Put a Bundler, arrow down, on the belt right after it, and drag a belt back into the gap. Then go up and watch the Forklift fill up again.',
+      `A BOGO Machine copies each supply it takes: one in, two out, one for each of the Bundler's two hands. A Bundler makes one item of two, and two the same come out a brand higher: ${BRAND.slice(1).join(', ')}. So a BOGO Machine straight into a Bundler turns a stream of Store Brand into a stream of Name Brand. Neither takes junk, and both are slower for a better brand (${UP_TIMES}).`,
+      `Name Brand Spite takes the Forklift's hit to ${hit('forklift', 2)} (Store Brand: ${hit('forklift', 1)}), and the ring round its pip turns bronze; silver and gold are the next two.`,
     ],
-    quip: 'A Rebrander straight on the line, arrow down, and the belt back. Same junk, fancier label, higher price. Your dating profile.',
+    quip: 'A BOGO Machine, a Bundler straight after it, and the belt back. Two cheap ones squashed into one decent one. Your parents tried that. Twice.',
     mood: 'smug',
-    // (Besides its own two tiles it needs the line above it, the Intern and the Forklift: whatever an
-    // earlier lesson put there and is gone now, the player above all may have taken out the Intern
+    // (Besides its own three tiles it needs the line above them, the Intern and the Forklift: whatever
+    // an earlier lesson put there and is gone now, the player above all may have taken out the Intern
     // in Running dry instead of his belt, is marked to be put back.)
-    marks: (s) => [...wantedB(s, [[...REBRANDER, 'rebrand', S, 'Rebrander, arrow down'], [...CUT, 'conv', S, 'Belt']]), ...fixMarks(s, REBRAND_NEEDS, FORK_SHOP)],
+    marks: (s) => [...wantedB(s, [BOGO_PART, BUNDLER_PART, CUT_PART]), ...fixMarks(s, BOGO_NEEDS, FORK_SHOP)],
     done: (s) => forkBranded(s),
     hint: (s, f) => {
-      if (!isB(s, ...REBRANDER, 'rebrand', S)) return floorHint(f, 1) || backHint(s, ...REBRANDER, 'rebrand', S, 'Rebrander');
+      if (!isB(s, ...BOGO, 'bogo', S)) return floorHint(f, 1) || backHint(s, ...BOGO, 'bogo', S, 'BOGO Machine');
+      if (!isB(s, ...BUNDLER, 'bundle', S)) return floorHint(f, 1) || backHint(s, ...BUNDLER, 'bundle', S, 'Bundler');
       if (!isB(s, ...CUT, 'conv', S)) return floorHint(f, 1) || backHint(s, ...CUT, 'conv', S, 'Belt') || 'Lay a belt back in the gap, down into the line.';
-      const fix = fixHint(s, f, REBRAND_NEEDS, FORK_SHOP);
+      const fix = fixHint(s, f, BOGO_NEEDS, FORK_SHOP);
       if (fix) return fix;
       if (forkFull(s)) return 'The Forklift filled up with Store Brand. Press OPEN THE DOORS: once it has fired some, Name Brand goes up.';
       return floorHint(f, 0) || 'Name Brand is on its way up. Watch the Forklift\'s pip.';
     },
-    solve: () => [view(1), placeB('rebrand', ...REBRANDER, S), placeB('conv', ...CUT, S), view(0)],
+    solve: () => [view(1), placeB('bogo', ...BOGO, S), placeB('bundle', ...BUNDLER, S), placeB('conv', ...CUT, S), view(0)],
+  },
+  {
+    title: 'Two supplies in one',
+    tool: (s) => (!isB(s, ...CANNERY, 'cannery', E) ? 'cannery' : !COLA_LINE.every(([x, y]) => isB(s, x, y, 'conv', S)) ? 'conv'
+      : !isB(s, ...MIXER, 'bundle', S) ? 'bundle' : fixTool(s, 'bundle', MIX_NEEDS, FORK_SHOP)),
+    view: (s) => (forkCola(s) ? 0 : 1),
+    text: [
+      `Do this: press Tab, click Cola Cannery (or press ${KEY('cannery')}), press R until its arrow points RIGHT, and click the highlighted tile beside the line. Click Belt, press on the tile left of the Returns Drop, drag down onto the Cannery and let go. Then put a Bundler (press ${KEY('bundle')}), arrow down, straight on the highlighted belt just below where the Cola joins the line. When the Forklift gets Cola, press Tab and look at its pips.`,
+      'The Cannery loads Rage Cola onto the row on its side of the line, so Spite rides down one row and Cola down the other. The Bundler takes one from each row, and two different items come out as one item holding both. Through the BOGO Machine and the Bundler below it comes out Name Brand Spite and Name Brand Cola together. Rage Cola makes security work faster.',
+      `Which row a thing rides on matters to a Bundler. The Side Shover (press ${KEY('shove')}) pushes both rows onto one, the Side Swapper swaps them, and the Shuffler deals them out evenly onto both.`,
+    ],
+    touch: [
+      'Do this: tap CHECK IN THE BACK, tap Cola Cannery in the bar, tap the rotate button at the end of the bar until its arrow points RIGHT, and tap the highlighted tile beside the line. Tap Belt, press your finger on the tile left of the Returns Drop, drag down onto the Cannery and lift. Then put a Bundler, arrow down, straight on the highlighted belt just below where the Cola joins the line. When the Forklift gets Cola, tap BACK TO THE FLOOR and look at its pips.',
+      'The Cannery loads Rage Cola onto the row on its side of the line, so Spite rides down one row and Cola down the other. The Bundler takes one from each row, and two different items come out as one item holding both. Through the BOGO Machine and the Bundler below it comes out Name Brand Spite and Name Brand Cola together. Rage Cola makes security work faster.',
+      'Which row a thing rides on matters to a Bundler. The Side Shover pushes both rows onto one, the Side Swapper swaps them, and the Shuffler deals them out evenly onto both.',
+    ],
+    quip: 'A Cola Cannery, a belt into it, and a second Bundler. Spite and Cola in one can: bitter, fizzy, and nobody asked for it. Like you.',
+    mood: 'smug',
+    // (Done once the Forklift holds Cola, which only an item of Spite and Cola brings it here, and the
+    // player has gone up to look. Another building may take such an item first: the Forklift is what
+    // the text names, so until it has Cola, whatever it relies on stays marked.)
+    marks: (s, f) => (f.mixed && forkCola(s) ? [] : [...wantedB(s, MIX_OWN), ...fixMarks(s, MIX_NEEDS, FORK_SHOP)]),
+    done: (s, f) => f.mixed >= 1 && forkCola(s) && f.floor === 0,
+    hint: (s, f) => {
+      if (f.mixed && forkCola(s)) return floorHint(f, 0);
+      for (const [x, y, k, d] of MIX_OWN) {
+        if (isB(s, x, y, k, d)) continue;
+        return floorHint(f, 1) || backHint(s, x, y, k, d, BUILD[k].name);
+      }
+      return fixHint(s, f, MIX_NEEDS, FORK_SHOP) || floorHint(f, 1) || 'Watch the Bundler take Spite in one hand and Cola in the other, and the Intern hand what comes out up to the Forklift.';
+    },
+    solve: () => [view(1), ...MIX_OWN.map(([x, y, k, d]) => placeB(k, x, y, d)), view(0)],
   },
 
   // ---- Part 3: dads, gym bros, money --------------------------------------------------------------
@@ -762,12 +867,12 @@ export const STEPS = [
     view: 0,
     text: [
       'Do this: click Wire in the bar (or press Z), then click the Forklift Turret once. Its wire now points north, up the screen.',
-      `A building with a wire direction covers its own tiles and the ${BACK.wireReach} beyond it that way, and while it holds Razor Wire nobody can step on them: shoppers walk round it like a wall, and a dad walks into it and is turned away. This one has none yet, so its wire is only planned (dashed), its Dumbwaiter blinks red for wire, and the floor shows two routes: DADS, where they walk now, and DADS, IF WIRED, where they would walk with it.`,
+      `A building with a wire direction covers its own tiles and the ${BACK.wireReach} beyond it that way, and while it holds Razor Wire nobody can step on them: shoppers walk round it like a wall, and a dad walks into it and is turned away. This one has none yet, so its wire is only planned (dashed), and the floor shows two routes: DADS, where they walk now, and DADS, IF WIRED, where they would walk with it.`,
       'Click again to turn it round; a direction that would wall anyone in is skipped.',
     ],
     touch: [
       'Do this: tap Wire in the bar, then tap the Forklift Turret once. Its wire now points north, up the screen.',
-      `A building with a wire direction covers its own tiles and the ${BACK.wireReach} beyond it that way, and while it holds Razor Wire nobody can step on them: shoppers walk round it like a wall, and a dad walks into it and is turned away. This one has none yet, so its wire is only planned (dashed), its Dumbwaiter blinks red for wire, and the floor shows two routes: DADS, where they walk now, and DADS, IF WIRED, where they would walk with it.`,
+      `A building with a wire direction covers its own tiles and the ${BACK.wireReach} beyond it that way, and while it holds Razor Wire nobody can step on them: shoppers walk round it like a wall, and a dad walks into it and is turned away. This one has none yet, so its wire is only planned (dashed), and the floor shows two routes: DADS, where they walk now, and DADS, IF WIRED, where they would walk with it.`,
       'Tap again to turn it round; a direction that would wall anyone in is skipped.',
     ],
     quip: 'The Wire tool on the Forklift, once: its wire points north.',
@@ -782,30 +887,34 @@ export const STEPS = [
   },
   {
     title: 'Razor Wire: the Barb Bender',
-    tool: (s) => (!isB(s, ...BENDER, 'bender', E) ? 'bender' : !is(s, ...FORKLIFT, 'forklift') ? 'forklift' : wireWrong(s) ? 'wire' : 'bender'),
+    tool: (s) => (!isB(s, ...BENDER, 'bender', E) ? 'bender' : !isB(s, ...WIRE_BELT, 'conv', E) ? 'conv'
+      : !is(s, ...FORKLIFT, 'forklift') ? 'forklift' : wireWrong(s) ? 'wire' : 'bender'),
     wave: DAD_WAVE,
-    view: (s) => (isB(s, ...BENDER, 'bender', E) ? 0 : 1),
+    view: (s) => (BENDER_OWN.every(([x, y, k, d]) => isB(s, x, y, k, d)) ? 0 : 1),
     text: [
-      `Do this: press Tab, click Bender (or press ${KEY('bender')}), press R until its arrow points RIGHT, and click the highlighted tile between the second Returns Drop and the Forklift's Dumbwaiter (the one blinking a red lamp: it wants wire). Then go back up and press OPEN THE DOORS for ${DAD_COUNT} dads.`,
-      `With Razor Wire in it the Forklift's wire is live and the red lamp goes out. A dad walks into it, is turned away and goes round, under the Forklift's fire. Each dad turned away uses one: a unit of Store Brand turns away ${WIRE_TURNS}, Platinum many more. When it runs out the wire is only planned again, and dads walk straight through.`,
+      `Do this: press Tab, click Bender (or press ${KEY('bender')}), press R until its arrow points RIGHT, and click the highlighted tile beside the second Returns Drop. Then click Belt (or press ${KEY('conv')}), press R until its arrow points RIGHT, and click the tile under the Forklift. Go back up and press OPEN THE DOORS for ${DAD_COUNT} dads.`,
+      `The Forklift takes the Razor Wire off the belt under it, and its wire goes live. A dad walks into it, is turned away and goes round, under the Forklift's fire. Each dad turned away uses one: a unit of Store Brand turns away ${WIRE_TURNS}, Platinum many more. When it runs out the wire is only planned again, and dads walk straight through.`,
     ],
     touch: [
-      `Do this: tap CHECK IN THE BACK, tap Bender in the bar, tap the rotate button at the end of the bar until its arrow points RIGHT, and tap the highlighted tile between the second Returns Drop and the Forklift's Dumbwaiter (the one blinking a red lamp: it wants wire). Then go back up and tap OPEN THE DOORS for ${DAD_COUNT} dads.`,
-      `With Razor Wire in it the Forklift's wire is live and the red lamp goes out. A dad walks into it, is turned away and goes round, under the Forklift's fire. Each dad turned away uses one: a unit of Store Brand turns away ${WIRE_TURNS}, Platinum many more. When it runs out the wire is only planned again, and dads walk straight through.`,
+      `Do this: tap CHECK IN THE BACK, tap Bender in the bar, tap the rotate button at the end of the bar until its arrow points RIGHT, and tap the highlighted tile beside the second Returns Drop. Then tap Belt, turn it the same way, and tap the tile under the Forklift. Go back up and tap OPEN THE DOORS for ${DAD_COUNT} dads.`,
+      `The Forklift takes the Razor Wire off the belt under it, and its wire goes live. A dad walks into it, is turned away and goes round, under the Forklift's fire. Each dad turned away uses one: a unit of Store Brand turns away ${WIRE_TURNS}, Platinum many more. When it runs out the wire is only planned again, and dads walk straight through.`,
     ],
-    quip: "A Barb Bender, arrow right, then open the doors. Razor wire for dads: it's like a vasectomy for their schedule.",
+    quip: "A Barb Bender and a belt under the Forklift, then open the doors. Razor wire for dads: it's like a vasectomy for their schedule.",
     mood: 'smug',
     // (A building with no wire direction takes no Razor Wire, and one more click with the Wire tool
     // after north clears it; a Forklift sold and bought again has none. Either way the last lesson's
-    // wire mark comes back, as does anything else it relies on that has gone.)
+    // wire mark comes back, as does anything else it relies on that has gone. The belt under the
+    // Forklift points at the Intern's back, so he cannot put Spite on it: only wire rides there.)
     marks: (s) => {
-      const out = [...wantedB(s, [[...BENDER, 'bender', E, 'Barb Bender, arrow right']]), ...fixMarks(s, [WIRE_DROP_PART], FORK_SHOP)];
+      const out = [...wantedB(s, BENDER_OWN), ...fixMarks(s, [WIRE_DROP_PART], FORK_SHOP)];
       if (wireWrong(s)) out.push({ x: FORKLIFT[0], y: FORKLIFT[1], k: 'forklift', wd: WIRE_DIR, label: 'Wire it north' });
       return out;
     },
     done: (s, f) => !!forklift(s) && wireLive(forklift(s)) && f.waveEnds >= 1 && f.turned >= 1,
     hint: (s, f) => {
-      if (!isB(s, ...BENDER, 'bender', E)) return floorHint(f, 1) || backHint(s, ...BENDER, 'bender', E, 'Barb Bender');
+      for (const [x, y, k, d] of BENDER_OWN) {
+        if (!isB(s, x, y, k, d)) return floorHint(f, 1) || backHint(s, x, y, k, d, BUILD[k].name);
+      }
       const fix = fixHint(s, f, [WIRE_DROP_PART], FORK_SHOP);
       if (fix) return fix;
       if (wireWrong(s)) {
@@ -818,7 +927,7 @@ export const STEPS = [
       if (f.waveEnds && !f.turned) return 'No dad walked into the wire. Press OPEN THE DOORS again.';
       return floorHint(f, 0) || watchHint('Watch the dads walk into the wire and turn away.')(s, f);
     },
-    solve: () => [view(1), placeB('bender', ...BENDER, E), view(0), { c: 'start' }],
+    solve: () => [view(1), ...BENDER_OWN.map(([x, y, k, d]) => placeB(k, x, y, d)), view(0), { c: 'start' }],
   },
   {
     title: 'Gym Bros',
@@ -945,7 +1054,7 @@ export const PART_TWO = STEPS.findIndex((st) => st.part2);
 const freshFacts = () => ({
   floor: 0, nopes: {}, waveStarts: 0, waveEnds: 0,
   slip: 0, watched: 0, beam: 0, smashed: 0, smashedCrate: 0, rebuilt: 0,
-  made: 0, spite: 0, stocked: 0, outs: [], turned: 0,
+  made: 0, spite: 0, stocked: 0, mixed: 0, outs: [], turned: 0,
 });
 /** Simulation events that are simply counted into the facts of the same name. */
 const COUNTED = new Set(['slip', 'stocked']);
@@ -975,6 +1084,7 @@ export function createTutorial(session, { onChange = () => {}, floor = null, set
   const offFx = session.on('fx', (events) => {
     for (const e of events) {
       if (COUNTED.has(e.e)) facts[e.e]++;
+      if (e.e === 'stocked' && isMixed(e.c)) facts.mixed++;
       if (e.e === 'watching') facts.watched++;
       if (e.e === 'rail') facts.beam = Math.max(facts.beam, e.n);
       if (e.e === 'smash') { facts.smashed++; if (e.k === 'crate') facts.smashedCrate++; }

@@ -13,13 +13,14 @@
 <!--
   A test page: opens the training shift, presses "Jump to The Back", and plays every lesson after
   it (The Back, Razor Wire, gym bros, money) with made-up mouse and keyboard events, following each
-  lesson's own "Do this" text: Tab to change floors, number keys (and -) to pick a part, R to turn
-  it, a drag to lay belts, right-click to take a part out, Z for the Wire tool, U for Reinforce, B to
-  rebuild, a Returns Drop's MORE JUNK, and the OPEN THE DOORS button. It reports each lesson reached;
-  if an instruction were wrong or a control did not work, the lesson number would stop going up.
-  Running dry has a minute-long crowd, so the page plays it at 5x.
+  lesson's own "Do this" text: Tab to change floors, number keys to pick a part (the BOGO Machine,
+  which has no key, by its bar button), R to turn it, a drag to lay belts (one round a corner),
+  right-click to take a part out, Z for the Wire tool, U for Reinforce, B to rebuild, a Returns
+  Drop's MORE JUNK, and the OPEN THE DOORS button. It reports each lesson reached; if an instruction
+  were wrong or a control did not work, the lesson number would stop going up.
+  Running dry has a minute-long crowd, so the page plays it (and everything after it) at 5x.
   Open through the dev server: http://localhost:5173/tools/tutorial-test-2.html
-  (Use tools/realshot.mjs to photograph it, waiting about 150 seconds; window.__result is 'DONE'
+  (Use tools/realshot.mjs to photograph it, waiting about 200 seconds; window.__result is 'DONE'
   or 'STUCK' at the end, for its --eval.)
 -->
 <iframe id="game" src="../index.html?tutorial=1&name=Tester" title="Game"></iframe>
@@ -51,6 +52,16 @@
       for (let i = 1; i <= n; i++) { mouse('pointermove', x0 + Math.sign(x1 - x0) * i, y0 + Math.sign(y1 - y0) * i); await wait(20); }
       mouse('pointerup', x1, y1);
     };
+    /** A drag through the listed tiles in turn (a belt line round a corner), as a hand would move. */
+    const path = async (tiles) => {
+      const [[x0, y0]] = tiles;
+      mouse('pointermove', x0, y0); mouse('pointerdown', x0, y0); await wait(30);
+      for (const [x, y] of tiles.slice(1)) { mouse('pointermove', x, y); await wait(30); }
+      const [x1, y1] = tiles[tiles.length - 1];
+      mouse('pointerup', x1, y1);
+    };
+    /** Clicks a part's button in the build bar (for a part with no key). */
+    const barButton = (k) => { const b = doc.querySelector(`.buildbar .bb-btn[data-k="${k}"]`); if (b) b.click(); else log('STUCK no ' + k + ' button'); };
     /** Turns what is held with R until it faces d (0 east, 1 south, 2 west, 3 north). */
     const face = (d) => { for (let i = 0; i < 4 && win.__game.input.dir !== d; i++) key('r'); };
     const tab = async () => { key('Tab', 'Tab'); await wait(250); };
@@ -81,39 +92,54 @@
     key('6', 'Digit6'); face(1); click(10, 4);
     key('1', 'Digit1'); await drag(10, 3, 10, 4);
     if (!await stepDone('Spite Still and a belt; the Still made Spite', 10000)) return;
-    // The line down column 10 into the gap Sprinkler's Dumbwaiter, then Tab back up.
-    await drag(10, 5, 10, 13);
+    // (0.5) A Clearance Bin at the bottom of the column, the line down column 10 under the gap
+    // Sprinkler onto it, then Tab back up once the Sprinkler has Spite.
+    key('5', 'Digit5'); click(10, 14);
+    key('1', 'Digit1'); await drag(10, 5, 10, 14);
     const end = Date.now() + 15000;
     while (Date.now() < end && !/Tab/.test(hint())) await wait(150);
     await tab();
-    if (!await stepDone('a line of belts down to the Sprinkler, then back up', 10000)) return;
-    // An Unpaid Intern facing left beside the line, at the Forklift's height.
+    if (!await stepDone('a bin, and a line of belts under the Sprinkler into it, then back up', 10000)) return;
+    // An Unpaid Intern facing left beside the line, at the Forklift's height: he hands Spite up.
     await tab(); key('4', 'Digit4'); face(2); click(9, 9);
-    if (!await stepDone('an Unpaid Intern stocks the Forklift', 10000)) return;
+    if (!await stepDone('an Unpaid Intern hands Spite up to the Forklift', 10000)) return;
     // A Splitter facing down straight on the belt above the gap Sprinkler (0.4.01: it replaces the
-    // belt); a belt into the second one.
+    // belt); a branch from beside it down under the second one and round onto the bin, one drag.
     key('Escape', 'Escape');
     key('2', 'Digit2'); face(1); click(10, 12);
-    key('1', 'Digit1'); await drag(9, 12, 9, 13);
-    if (!await stepDone('a Splitter stocks both Sprinklers', 15000)) return;
+    key('1', 'Digit1'); await path([[9, 12], [9, 13], [9, 14], [10, 14]]);
+    if (!await stepDone('a Splitter feeds both Sprinklers', 15000)) return;
     // Running dry: take out the belt behind the Intern, go up, open the doors at 5x.
     key('Escape', 'Escape'); click(10, 9, 2); await tab();
     press('5x');
     await doors();
     if (!await stepDone('the Forklift ran out of Spite', 60000)) return;
-    // The Rebrander straight on the belt above the gap (0.4.01: key 0, the Tape Winder gone), and
-    // the belt back.
+    // (0.5) A BOGO Machine (its bar button: it has no key) and a Bundler (key 0) straight on the
+    // belts above the gap, both facing down, and the belt back.
     await tab();
+    barButton('bogo'); face(1); click(10, 7);
     key('0', 'Digit0'); face(1); click(10, 8);
     key('1', 'Digit1'); await drag(10, 9, 10, 10);
     await tab();
-    if (!await stepDone('a Rebrander: the Forklift gets Name Brand', 20000)) return;
+    if (!await stepDone('a BOGO Machine into a Bundler: the Forklift gets Name Brand', 20000)) return;
+    // (0.5) A Cola Cannery facing right beside the top of the line, a belt from beside the drop
+    // into it, and a second Bundler on the line below; up once the Forklift has Cola.
+    await tab();
+    key('7', 'Digit7'); face(0); click(9, 5);
+    key('1', 'Digit1'); await drag(9, 2, 9, 5);
+    key('0', 'Digit0'); face(1); click(10, 6);
+    const end3 = Date.now() + 20000;
+    while (Date.now() < end3 && !/Tab/.test(hint())) await wait(150);
+    await tab();
+    if (!await stepDone('a Cannery and a Bundler: Spite and Cola in one item reach the Forklift', 10000)) return;
     // Razor Wire: Z, click the Forklift once (north).
     if (floor() !== 0) await tab();
     key('z'); click(8, 9);
     if (!await stepDone('the Forklift\'s wire points north (planned)')) return;
-    // A Barb Bender facing right between the second drop and the Forklift; then six dads.
+    // A Barb Bender facing right beside the second drop, and one belt facing right under the
+    // Forklift (0.5: it takes the wire off it); then six dads.
     key('Escape', 'Escape'); await tab(); key('9', 'Digit9'); face(0); click(7, 9);
+    key('1', 'Digit1'); face(0); click(8, 9);
     await wait(2500); await tab();
     await doors();
     if (!await stepDone('live wire turned the dads away', 40000)) return;

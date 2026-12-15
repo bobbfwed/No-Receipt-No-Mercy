@@ -127,7 +127,7 @@ function valid(t, s, label) {
   assert.notEqual(targetKey(t), t.kind === 'none' ? 'x' : 'none');
 }
 
-test('every lesson has something to point at, in every state it goes through, on both floors', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('every lesson has something to point at, in every state it goes through, on both floors', () => {
   const session = trainingSession();
   const s = () => session.state;
   const tut = createTutorial(session);
@@ -196,15 +196,31 @@ test('every lesson has something to point at, in every state it goes through, on
   // The Back (0.4): the floor switch first; then the parts; a line of belts is one drag.
   assert.equal(seen['Downstairs: The Back'].desk[0], 'control:floor');
   assert.ok(seen['Junk into a Spite Still'].desk.includes('button:still'));
-  assert.ok(seen['Spite up the Dumbwaiter'].desk.includes('swipe:10,5:10,13'), 'the line is one drag, into the Dumbwaiter');
-  assert.ok(seen['Spite up the Dumbwaiter'].touch.includes('swipe:10,5:10,13'), 'a finger lays a line of belts by dragging too');
-  assert.ok(seen['Spite up the Dumbwaiter'].desk.includes('control:floor'), 'then back up');
-  assert.ok(seen['An Unpaid Intern'].desk.includes('control:floor'), 'down again first');
+  // (0.5) The bin at the bottom first, then the line under the gap Sprinkler: one drag onto the bin.
+  const under = seen['Run the belt under the Sprinkler'];
+  assert.deepEqual(under.desk.slice(0, 3), ['button:bin', 'tile:10,14', 'button:conv']);
+  assert.ok(under.desk.includes('swipe:10,5:10,14'), 'the line is one drag, onto the bin');
+  assert.ok(under.touch.includes('swipe:10,5:10,14'), 'a finger lays a line of belts by dragging too');
+  assert.ok(under.desk.includes('control:floor'), 'then back up');
+  assert.ok(seen['An Unpaid Intern hands it up'].desk.includes('control:floor'), 'down again first');
   // (0.4.01: a part goes straight on a plain belt, so nothing is taken out first.)
   assert.ok(seen['Share a line: the Splitter'].desk.includes('button:split'), 'the Splitter, for the belt it goes on');
   assert.ok(seen['Share a line: the Splitter'].desk.includes('tile:10,12'), 'then the belt it replaces');
+  assert.ok(seen['Share a line: the Splitter'].desk.includes('swipe:9,12:10,14'), 'then the branch, round its corner onto the bin, in one drag');
   assert.ok(!seen['Share a line: the Splitter'].touch.includes('button:remove'), 'a finger takes nothing out either');
-  assert.ok(!seen['A better label: the Rebrander'].touch.includes('button:remove'), 'nor for the Rebrander');
+  const bogo = seen['A better brand: the BOGO Machine and the Bundler'];
+  assert.deepEqual(bogo.desk.slice(0, 6), ['control:floor', 'button:bogo', 'tile:10,7', 'button:bundle', 'tile:10,8', 'button:conv']);
+  assert.ok(bogo.desk.includes('swipe:10,9:10,10'), 'the cut belt back, a drag into the line below');
+  assert.ok(!bogo.touch.includes('button:remove'), 'nor for the BOGO Machine and the Bundler');
+  const mix = seen['Two supplies in one'];
+  assert.deepEqual(mix.desk.slice(0, 3), ['control:floor', 'button:cannery', 'tile:9,5'], 'down, then the Cannery, which must be turned before it goes down');
+  assert.ok(mix.desk.includes('swipe:9,2:9,5'), 'a belt from beside the drop onto the Cannery');
+  assert.ok(mix.desk.includes('tile:10,6'), 'and the second Bundler on the line');
+  // The Bender, and one belt under the Forklift: a click on its tile (it feeds nothing a drag could end on).
+  const bender = seen['Razor Wire: the Barb Bender'];
+  assert.ok(bender.desk.includes('button:bender') && bender.desk.includes('tile:7,9'));
+  assert.ok(bender.desk.includes('tile:8,9'), 'the belt under the Forklift');
+  assert.ok(!bender.desk.some((t) => t.startsWith('swipe:8,9')), 'not a drag onto the Intern behind it');
   assert.ok(seen['Running dry'].desk.includes('control:doors'));
   assert.ok(seen['Razor Wire: pick a direction'].desk.includes('button:wire'));
   assert.ok(seen['Reinforce the crates'].desk.includes('button:reinforce'));

@@ -11,13 +11,9 @@ import { arrowTarget } from '../src/tutorial/target.js';
 import { tierRows } from '../src/content/facts.js';
 import {
   createGame, applyCommand, step, queueTrainingWave, statsOf, BUILD, SHOP_KINDS, SHOPPERS, TUNE, TICK_HZ,
-  addTrainingDrops, dropTicks, makeTicks, bundleTicks, singleSupply, wireLive, dadRoute, itemTop, stockCap, unitsIn,
+  addTrainingDrops, dropTicks, makeTicks, bundleTicks, bogoTicks, singleSupply, wireLive, dadRoute, itemTop, stockCap, unitsIn,
+  brandOf, itemMask, supplyCode,
 } from '../src/sim/index.js';
-
-// (0.5) The Rebrander is gone; until the teaching step rewrites the lessons about it, its times are the
-// Bundler's for two of a brand, and an item's tier its best brand.
-const rebrandTicks = (s, t) => bundleTicks(s, singleSupply('dmg', t), singleSupply('dmg', t));
-const itemTier = itemTop;
 
 function trainingSession(seed = 9) {
   return new HostSession({ name: 'Dave', director: createDirector(() => 0.5), state: createGame({ seed, training: true }) });
@@ -27,15 +23,20 @@ const title = (t) => { const st = STEPS.find((x) => x.title === t); assert.ok(st
 const SPRINKLER = title('Security: the Pepper Sprinkler'), WET = title('Slow them down: the Wet Floor Sign');
 const SAMPLES = title('Make them stop: Free Samples'), SALES = title('Hold them up: the TV Salesman');
 const LASER = title('Aim down the line: the Barcode Laser'), DADS = title('Dads, and the Forklift Turret');
-const DOWN = title('Downstairs: The Back'), STILL = title('Junk into a Spite Still'), LIFT = title('Spite up the Dumbwaiter');
-const INTERN = title('An Unpaid Intern'), SPLIT = title('Share a line: the Splitter'), DRY = title('Running dry');
-const REBRAND = title('A better label: the Rebrander'), WIRE = title('Razor Wire: pick a direction');
+const DOWN = title('Downstairs: The Back'), STILL = title('Junk into a Spite Still'), LIFT = title('Run the belt under the Sprinkler');
+const INTERN = title('An Unpaid Intern hands it up'), SPLIT = title('Share a line: the Splitter'), DRY = title('Running dry');
+const BOGO = title('A better brand: the BOGO Machine and the Bundler'), MIX = title('Two supplies in one');
+const WIRE = title('Razor Wire: pick a direction');
 const BENDER = title('Razor Wire: the Barb Bender'), GYM = title('Gym Bros'), REINFORCE = title('Reinforce the crates');
 const MONEY = title('Money, and MORE JUNK');
 /** The only kinds of shopper the training shift sends in (0.3.03, the owner's request). */
 const SHIFT_KINDS = ['clipper', 'dad', 'gymbro'];
 const tileOf = (s, x, y) => y * s.w + x;
 const G = [10, 13], S2 = [9, 13], F = [8, 9], DOOR_CRATES = [[2, 7], [2, 8], [1, 9]];
+/** The Back's tiles the lessons use (0.5): the Intern, the Bundler after the BOGO Machine, the line's Bin. */
+const IN = [9, 9], BUNDLER = [10, 8], BIN = [10, 14];
+/** An item holding more than one supply. */
+const mixed = (c) => { const m = itemMask(c); return (m & (m - 1)) !== 0; };
 const bAt = (s, [x, y]) => s.grid[tileOf(s, x, y)];
 
 /**
@@ -53,6 +54,7 @@ function newWatch() {
     made: [], // made events (0.4): [tick, tile, item]
     outs: [], // stockOut events (0.4)
     turned: [], // turned events (0.4)
+    stocked: [], // stocked events (0.5): a building took an item, off a belt under it or from an Intern
   };
 }
 
@@ -100,6 +102,7 @@ function playAll(session, tut, { onStep = () => {}, onDone = () => {} } = {}) {
       if (e.e === 'made') w.made.push([session.state.tick, e.i, e.c]);
       if (e.e === 'stockOut') w.outs.push(e);
       if (e.e === 'turned') w.turned.push(e);
+      if (e.e === 'stocked') w.stocked.push(e);
     }
   });
   tut.start();
@@ -122,6 +125,17 @@ function playAll(session, tut, { onStep = () => {}, onDone = () => {} } = {}) {
     tut.next();
   }
   return { waves, seen };
+}
+
+/**
+ * "Through the BOGO Machine and the Bundler below it comes out Name Brand Spite and Name Brand Cola
+ * together": runs a copy of the game on from the end of that lesson and returns the items the
+ * Forklift took in the next `secs` seconds.
+ */
+function mixLater(state, secs = 40) {
+  const copy = structuredClone(state), got = [];
+  for (let n = 0; n < secs * TICK_HZ; n++) for (const e of step(copy)) if (e.e === 'stocked' && e.i === tileOf(copy, ...F)) got.push(e.c);
+  return got;
 }
 
 /** What every lesson says happens. The same for every seed. */
@@ -153,17 +167,23 @@ function checkLessons(s, waves, seen, label) {
   const still = tileOf(s, 10, 4);
   const stillMade = [...seen[STILL].made, ...seen[LIFT].made].filter(([, i]) => i === still).map(([t]) => t);
   assert.ok(stillMade.length >= 1, `${label}: the Still made Spite`);
-  assert.equal(itemTier(seen[STILL].made.find(([, i]) => i === still)[2]), 1, `${label}: Store Brand`);
-  // The Sprinkler with Spite hits as hard as the lesson says (the rules' Store Brand numbers).
-  // (Its stock at the end may be another brand: what matters is what it did when the lesson ended.)
-  assert.ok(seen[LIFT].facts.stocked >= 1, `${label}: Spite went up a Dumbwaiter`);
-  // The Intern stocked the Forklift; the Splitter both Sprinklers.
-  assert.ok(seen[INTERN].facts.stocked >= 1, `${label}: the intern sent Spite up`);
+  assert.equal(itemTop(seen[STILL].made.find(([, i]) => i === still)[2]), 1, `${label}: Store Brand`);
+  // (0.5) The gap Sprinkler took Spite straight off the belt under it, and the rest rode on into the
+  // bin: the line never stood still.
+  assert.ok(seen[LIFT].stocked.some((e) => e.i === tileOf(s, ...G) && e.at === tileOf(s, ...G)), `${label}: the Sprinkler took Spite off the belt under it`);
+  assert.equal(s.back[tileOf(s, ...BIN)].k, 'bin', `${label}: the line ends in a Clearance Bin`);
+  // The Intern handed Spite up to the Forklift, which stands over no belt; the Splitter fed both Sprinklers.
+  assert.ok(seen[INTERN].stocked.some((e) => e.i === tileOf(s, ...F) && e.at === tileOf(s, ...IN)), `${label}: the Intern handed Spite up`);
   assert.ok(bAt(s, G).s?.dmg && bAt(s, S2).s?.dmg, `${label}: both gap Sprinklers hold Spite`);
+  assert.ok(seen[SPLIT].stocked.some((e) => e.i === tileOf(s, ...S2) && e.at === tileOf(s, ...S2)), `${label}: the second Sprinkler took Spite off the branch under it`);
   // Running dry: the Forklift's Spite ran out (OUT OF SPITE over it).
   assert.ok(seen[DRY].outs.some((e) => e.i === tileOf(s, ...F) && e.t === 'dmg'), `${label}: the forklift ran out of Spite`);
-  // The Rebrander: the Forklift now works at Name Brand, which hits harder than Store Brand.
-  assert.ok(seen[REBRAND].facts.made >= 1);
+  // The BOGO Machine into the Bundler: Name Brand Spite out of Store Brand.
+  const bundled = seen[BOGO].made.filter(([, i]) => i === tileOf(s, ...BUNDLER)).map(([, , c]) => c);
+  assert.ok(bundled.length >= 1 && bundled.every((c) => c === singleSupply('dmg', 2)), `${label}: the Bundler made Name Brand Spite (${bundled})`);
+  // Two supplies in one: the Forklift took one item holding Spite and Cola. (Whether that first one is
+  // Name Brand depends on how the Bundler's hands were left: see mixLater for the claim that it is.)
+  assert.ok(seen[MIX].stocked.some((e) => e.i === tileOf(s, ...F) && mixed(e.c) && brandOf(e.c, 'dmg') && brandOf(e.c, 'spd')), `${label}: the Forklift took Spite and Cola in one item`);
   // Razor Wire: dads walked into the live wire and were turned away.
   assert.ok(seen[BENDER].facts.turned >= 1, `${label}: the wire turned dads away`);
   assert.ok(seen[BENDER].turned.every((e) => e.i === tileOf(s, ...F)), `${label}: the forklift's wire`);
@@ -216,7 +236,7 @@ test('the shift puts down its own Returns Drops, in a training game only (0.4)',
   assert.ok(!real.back.some((p) => p && p.k === 'drop'));
 });
 
-test('the whole training shift can be completed, and each lesson shows what it says', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('the whole training shift can be completed, and each lesson shows what it says', () => {
   const session = trainingSession();
   const says = [];
   session.on('say', (m) => says.push(m.text));
@@ -253,7 +273,7 @@ test('the whole training shift can be completed, and each lesson shows what it s
   assert.ok(session.state.players[0].cash >= 1000, 'money is never the obstacle in training');
 });
 
-test('every number a lesson on The Back states is the rules\' own', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('every number a lesson on The Back states is the rules\' own', async () => {
   const words = (t) => STEPS.find((st) => st.title === t).text.join(' ');
   const f1 = (v) => (Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1));
   // (The numbers go through facts.js's fmt; the text has them as printed.)
@@ -263,13 +283,27 @@ test('every number a lesson on The Back states is the rules\' own', { todo: '0.5
   assert.ok(words(LIFT).includes(`from ${f1(spr[0].dmg)} to ${f1(spr[1].dmg)}`), 'a Sprinkler\'s hit with Store Brand Spite');
   assert.ok(spr[1].dmg > spr[0].dmg && fork[2].dmg > fork[1].dmg && fork[1].dmg > fork[0].dmg, 'each brand hits harder');
   assert.ok(words(INTERN).includes(`from ${f1(fork[0].dmg)} to ${f1(fork[1].dmg)}`), 'the Forklift\'s hit with Store Brand');
-  assert.ok(words(REBRAND).includes(`to ${f1(fork[2].dmg)}`), 'the Forklift\'s hit with Name Brand');
-  assert.ok(words(REBRAND).includes([1, 2, 3].map((t) => f1(rebrandTicks({}, t) / TICK_HZ)).join(', ')), 'the Rebrander\'s times');
-  assert.ok(rebrandTicks({}, 1) > makeTicks({}) && rebrandTicks({}, 2) > rebrandTicks({}, 1), 'a pass is slower each brand up');
+  assert.ok(words(INTERN).includes(`${BUILD.forklift.shots} shots`), 'a unit\'s shots in a Forklift');
+  assert.ok(words(BOGO).includes(`to ${f1(fork[2].dmg)}`), 'the Forklift\'s hit with Name Brand');
+  // (0.5) The BOGO Machine's and the Bundler's times by brand, Store Brand to Premium.
+  const bogo = [1, 2, 3].map((t) => f1(bogoTicks({}, singleSupply('dmg', t)) / TICK_HZ));
+  const bundle = [1, 2, 3].map((t) => f1(bundleTicks({}, singleSupply('dmg', t), singleSupply('dmg', t)) / TICK_HZ));
+  assert.ok(words(BOGO).includes(bogo.join(', ')) && words(BOGO).includes(bundle.join(', ')), `the BOGO Machine's and Bundler's times (${bogo}; ${bundle})`);
+  for (let t = 1; t < 3; t++) {
+    assert.ok(bogoTicks({}, singleSupply('dmg', t + 1)) > bogoTicks({}, singleSupply('dmg', t)), 'a better brand is slower to copy');
+    assert.ok(bundleTicks({}, singleSupply('dmg', t + 1), singleSupply('dmg', t + 1)) > bundleTicks({}, singleSupply('dmg', t), singleSupply('dmg', t)), 'and to bundle');
+  }
   assert.ok(words(LIFT).includes(`up to ${stockCap(null)} units`));
+  // The keys named for the parts are the build bar's (src/ui/input.js reads BUILD the same way).
+  const { hotkeyOf } = await import('../src/ui/input.js');
+  const keyed = [[LIFT, 'bin'], [LIFT, 'conv'], [INTERN, 'intern'], [SPLIT, 'split'], [BOGO, 'bogo'], [BOGO, 'bundle'], [MIX, 'cannery'], [MIX, 'shove'], [STILL, 'still'], [BENDER, 'bender']];
+  for (const [t, k] of keyed) {
+    if (hotkeyOf(k)) assert.ok(words(t).includes(`press ${hotkeyOf(k)}`), `"${t}" gives ${k} its key ${hotkeyOf(k)}`);
+    else assert.ok(!new RegExp(`${BUILD[k].name} \\(or press`).test(words(t)), `"${t}" gives ${k} no key, as the bar does`);
+  }
 });
 
-test('the wave lessons play out the same whatever the random seed, and each lesson\'s claims hold', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('the wave lessons play out the same whatever the random seed, and each lesson\'s claims hold', () => {
   const SEEDS = [1, 2, 3, 7, 11, 42, 99, 1234];
   for (const seed of SEEDS) {
     const session = trainingSession(seed);
@@ -308,9 +342,16 @@ test('the wave lessons play out the same whatever the random seed, and each less
           assert.ok(statsOf(bAt(state, G)).dmg > statsOf({ k: 'sprinkler' }).dmg);
         }
         if (st.title === INTERN) assert.equal(statsOf(bAt(state, F)).dmg, tierRows('forklift', 'dmg')[1].dmg, `seed ${seed}: the forklift with Store Brand`);
-        if (st.title === REBRAND) {
+        if (st.title === BOGO) {
           assert.equal(bAt(state, F).s.dmg[0], 2, `seed ${seed}: the forklift works at Name Brand`);
           assert.equal(statsOf(bAt(state, F)).dmg, tierRows('forklift', 'dmg')[2].dmg, `seed ${seed}: and hits as the lesson says`);
+        }
+        // "Rage Cola makes security work faster": the Forklift now holds Cola, and fires sooner.
+        if (st.title === MIX) {
+          assert.ok(bAt(state, F).s?.spd, `seed ${seed}: the forklift holds Rage Cola`);
+          assert.ok(statsOf(bAt(state, F)).cd < statsOf({ k: 'forklift' }).cd, `seed ${seed}: and fires faster`);
+          const later = mixLater(state);
+          assert.ok(later.includes(supplyCode(2, 2)), `seed ${seed}: Name Brand Spite and Cola in one item reach it (${later})`);
         }
         // "Planned (dashed)": a direction, no wire in stock; the DADS, IF WIRED route differs.
         if (st.title === WIRE) {
@@ -328,10 +369,11 @@ test('the wave lessons play out the same whatever the random seed, and each less
     assert.deepEqual(waves[WET], { stopped: 10, escaped: 0 }, `seed ${seed}: ten clippers at the sign`);
     assert.equal(waves[SAMPLES].escaped, 0, `seed ${seed}: crowd`);
     checkLessons(s(), waves, seen, `seed ${seed}`);
-    // The Rebrander is slower than the Still: the units it puts out are further apart.
-    const rb = tileOf(s(), 10, 8);
-    const times = seen[REBRAND].made.filter(([, i]) => i === rb).map(([t]) => t);
-    for (let n = 1; n < times.length; n++) assert.ok(times[n] - times[n - 1] >= rebrandTicks({}, 1), `seed ${seed}: a Name Brand unit takes its time`);
+    // The Bundler takes its time over each Name Brand unit: those it puts out are at least a bundle
+    // of two Store Brand apart.
+    const times = seen[BOGO].made.filter(([, i]) => i === tileOf(s(), ...BUNDLER)).map(([t]) => t);
+    const sb = singleSupply('dmg', 1);
+    for (let n = 1; n < times.length; n++) assert.ok(times[n] - times[n - 1] >= bundleTicks({}, sb, sb), `seed ${seed}: a Name Brand unit takes its time`);
   }
 });
 
@@ -371,25 +413,24 @@ test('running dry: the doors opened before the line is cut, then the cut, then i
   assert.equal(tut.check(), true);
 });
 
-test('the Rebrander lesson cannot stall: a Forklift full of Store Brand gets the doors', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('the BOGO Machine lesson cannot stall: a Forklift full of Store Brand gets the doors (0.5)', () => {
   const session = trainingSession(3);
   const tut = createTutorial(session);
-  const at = STEPS.findIndex((st) => st.title === REBRAND);
-  tut.autoplay(at - 1); // up to Running dry, then put the belt back instead of cutting it
-  // (Played out as written, so the forklift is dry; refill it with Store Brand by putting the belt back.)
+  const at = STEPS.findIndex((st) => st.title === BOGO);
+  tut.autoplay(at - 1); // up to Running dry, played out as written, so the forklift is dry
   for (const cmd of tut.step.solve(session.state)) tut.act(cmd);
   for (let n = 0; n < 400 && !tut.check(); n++) session.fastForward(15);
   tut.next();
-  assert.equal(tut.step.title, REBRAND);
+  assert.equal(tut.step.title, BOGO);
   // The cut belt goes back first: the forklift fills up with the Store Brand waiting on the line.
   tut.act({ c: 'place', k: 'conv', x: 10, y: 9, d: 1, f: 1 });
   for (let n = 0; n < 60; n++) session.fastForward(15);
   const b = session.state.grid[tileOf(session.state, ...F)];
   assert.ok(unitsIn(b, 'dmg', session.state) >= stockCap(session.state), 'the forklift filled up with Store Brand');
-  assert.deepEqual(tut.marks().map((m) => [m.x, m.y, m.k]), [[10, 8, 'rebrand']], 'only the Rebrander is left to do');
-  // The belt is in the way: take it out, and put the Rebrander there.
-  tut.act({ c: 'remove', x: 10, y: 8, f: 1 });
-  tut.act({ c: 'place', k: 'rebrand', x: 10, y: 8, d: 1, f: 1 });
+  assert.deepEqual(tut.marks().map((m) => [m.x, m.y, m.k]), [[10, 7, 'bogo'], [10, 8, 'bundle']], 'only the two machines are left to do');
+  // The Bundler first this time (either order works), straight on the belt, then the BOGO Machine.
+  tut.act({ c: 'place', k: 'bundle', x: 10, y: 8, d: 1, f: 1 });
+  tut.act({ c: 'place', k: 'bogo', x: 10, y: 7, d: 1, f: 1 });
   tut.act({ c: 'view', f: 0 });
   assert.equal(tut.check(), false);
   assert.ok(session.state.nextWave, 'a crowd is waiting');
@@ -420,13 +461,15 @@ test('the Gym Bro lesson waits for the Rebuild button after its wave', () => {
   assert.equal(tut.marks().length, 0);
 });
 
-test('lessons on The Back survive extra building and another order', { todo: '0.5: rewritten by the teaching package' }, () => {
-  // Laying the whole line before the Still: the Still's lesson still completes once it makes Spite.
+test('lessons on The Back survive extra building and another order', () => {
+  // Laying the whole line and its bin before the Still: the Still's lesson still completes once it
+  // makes Spite.
   const session = trainingSession(11);
   const tut = createTutorial(session);
   tut.autoplay(STEPS.findIndex((st) => st.title === STILL));
   tut.act({ c: 'view', f: 1 });
-  for (let y = 5; y <= 12; y++) tut.act({ c: 'place', k: 'conv', x: 10, y, d: 1, f: 1 });
+  for (let y = 5; y <= 13; y++) tut.act({ c: 'place', k: 'conv', x: 10, y, d: 1, f: 1 });
+  tut.act({ c: 'place', k: 'bin', x: BIN[0], y: BIN[1], d: 0, f: 1 });
   tut.act({ c: 'place', k: 'conv', x: 15, y: 5, d: 0, f: 1 }); // a stray belt somewhere else
   for (const cmd of tut.step.solve(session.state)) tut.act(cmd);
   for (let n = 0; n < 200 && !tut.check(); n++) session.fastForward(15);
@@ -442,7 +485,7 @@ test('lessons on The Back survive extra building and another order', { todo: '0.
   assert.equal(tut.check(), true);
 });
 
-test('autoplay reaches any step, for screenshots and for Skip', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('autoplay reaches any step, for screenshots and for Skip', () => {
   const session = trainingSession(4);
   const tut = createTutorial(session);
   assert.deepEqual(tut.autoplay(), []);
@@ -496,7 +539,7 @@ test('every building and part has a plain explanation', () => {
   for (const k of ['conv', 'split', 'over', 'intern', 'bin', 'still', 'cannery', 'spooler', 'bender', 'bundle', 'bogo', 'shove']) assert.ok(BACK_HOW[k], `help for ${k}`);
 });
 
-test('the player places every building and the parts that matter, and uses every tool (0.4)', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('the player places every building and the parts that matter, and uses every tool (0.4)', () => {
   // Played through, gathering what each lesson's marks ask for at the start and as it goes.
   const session = trainingSession();
   const tut = createTutorial(session);
@@ -523,7 +566,7 @@ test('the player places every building and the parts that matter, and uses every
 
   const solves = STEPS.flatMap((st) => st.solve(createGame({ training: true })));
   assert.equal(SHOP_KINDS.length, 7, 'every building on the shop floor (a new one needs a lesson)');
-  for (const k of [...SHOP_KINDS, 'conv', 'still', 'intern', 'split', 'rebrand', 'bender']) {
+  for (const k of [...SHOP_KINDS, 'conv', 'still', 'bin', 'intern', 'split', 'bogo', 'bundle', 'cannery', 'bender']) {
     assert.ok(asked.has(k), `some lesson's marks ask the player to place a ${BUILD[k].name}`);
     assert.ok(solves.some((c) => c.c === 'place' && c.k === k), `a lesson has the player place a ${BUILD[k].name}`);
   }
@@ -654,7 +697,7 @@ const markList = (tut) => tut.marks().map((m) => [m.x, m.y, m.wd !== undefined ?
 const hasMark = (tut, x, y, k, f) => markList(tut).some((m) => m[0] === x && m[1] === y && m[2] === k && m[3] === f);
 const lessonAt = (t) => STEPS.findIndex((st) => st.title === t);
 
-test('Running dry with the Intern taken out instead of his belt: it counts, and the Rebrander lesson has him put back (0.4.00)', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('Running dry with the Intern taken out instead of his belt: it counts, and the BOGO Machine lesson has him put back (0.4.00)', () => {
   const session = trainingSession(9);
   const tut = createTutorial(session);
   tut.autoplay(lessonAt(DRY));
@@ -664,7 +707,7 @@ test('Running dry with the Intern taken out instead of his belt: it counts, and 
   assert.deepEqual(tut.marks(), [], 'the Forklift is starved either way: nothing more to take out');
   assert.ok(followMarks(session, tut), 'the Forklift ran dry all the same');
   tut.next();
-  assert.equal(tut.step.title, REBRAND);
+  assert.equal(tut.step.title, BOGO);
   assert.ok(hasMark(tut, 9, 9, 'intern', 1), 'the Intern is marked to be put back');
   for (const cmd of tut.step.solve(session.state)) tut.act(cmd);
   assert.deepEqual(markList(tut), [[9, 9, 'intern', 1]], 'only the Intern is left to do');
@@ -677,7 +720,7 @@ test('Running dry with the Intern taken out instead of his belt: it counts, and 
   assert.equal(tut.marks().length, 0);
 });
 
-test('the Barb Bender lesson with the Forklift\'s wire direction cleared shows the wire mark again (0.4.00)', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('the Barb Bender lesson with the Forklift\'s wire direction cleared shows the wire mark again (0.4.00)', () => {
   const session = trainingSession(9);
   const tut = createTutorial(session);
   tut.autoplay(lessonAt(BENDER));
@@ -699,7 +742,7 @@ test('the Barb Bender lesson with the Forklift\'s wire direction cleared shows t
   assert.equal(tut.marks().length, 0);
 });
 
-test('a belt taken out of the line, the Still taken out, the Forklift sold: each lesson marks it and can still be finished (0.4.00)', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('a belt taken out of the line, the Still taken out, the Forklift sold: each lesson marks it and can still be finished (0.4.00)', () => {
   // A belt out of the line in the Intern lesson, before he is placed.
   let session = trainingSession(9), tut = createTutorial(session);
   tut.autoplay(lessonAt(INTERN));
@@ -717,7 +760,7 @@ test('a belt taken out of the line, the Still taken out, the Forklift sold: each
   assert.match(tut.hint(), /Spite Still back on the highlighted tile, its arrow pointing down/);
   assert.ok(followMarks(session, tut));
   // The Forklift sold, in each lesson that needs it.
-  for (const t of [INTERN, DRY, REBRAND, WIRE, BENDER]) {
+  for (const t of [INTERN, DRY, BOGO, MIX, WIRE, BENDER]) {
     session = trainingSession(9); tut = createTutorial(session);
     tut.autoplay(lessonAt(t));
     assert.ok(session.send({ c: 'remove', x: F[0], y: F[1] }).ok);
@@ -741,7 +784,7 @@ test('a belt taken out of the line, the Still taken out, the Forklift sold: each
   assert.ok(followMarks(session, tut));
 });
 
-test('whatever a player takes out, turns or clears, every lesson from The Back on can be finished by following its marks (0.4.00)', { todo: '0.5: rewritten by the teaching package' }, () => {
+test('whatever a player takes out, turns or clears, every lesson from The Back on can be finished by following its marks (0.4.00)', () => {
   // What a player might undo, at the start of each lesson (the same as undoing it in an earlier one).
   const UNDO = {
     intern: [{ c: 'remove', x: 9, y: 9, f: 1 }],
@@ -753,6 +796,11 @@ test('whatever a player takes out, turns or clears, every lesson from The Back o
     forklift: [{ c: 'remove', x: F[0], y: F[1] }],
     wire: [{ c: 'wire', x: F[0], y: F[1], d: -1 }],
     sprinklers: [{ c: 'remove', x: G[0], y: G[1] }, { c: 'remove', x: S2[0], y: S2[1] }],
+    // (0.5) The line's bin, the BOGO Machine, the Cannery, the belt under the Forklift.
+    bin: [{ c: 'remove', x: BIN[0], y: BIN[1], f: 1 }],
+    bogo: [{ c: 'remove', x: 10, y: 7, f: 1 }],
+    cannery: [{ c: 'remove', x: 9, y: 5, f: 1 }],
+    wireBelt: [{ c: 'remove', x: F[0], y: F[1], f: 1 }],
   };
   // The game as it is at the start of each lesson, played once.
   const first = lessonAt(STILL), last = lessonAt(MONEY);
@@ -773,23 +821,25 @@ test('whatever a player takes out, turns or clears, every lesson from The Back o
   assert.deepEqual(stuck, []);
 });
 
-test('the Splitter and the Rebrander go straight on the belt, and the lessons still finish if the belt is taken out first (0.4.01)', { todo: '0.5: rewritten by the teaching package' }, () => {
-  for (const title of ['Share a line: the Splitter', 'A better label: the Rebrander']) {
+test('the Splitter, the BOGO Machine and the Bundlers go straight on the belt, and the lessons still finish if the belt is taken out first (0.4.01)', () => {
+  for (const title of [SPLIT, BOGO, MIX]) {
     const at = STEPS.findIndex((st) => st.title === title);
     assert.ok(at > 0, title);
     for (const removeFirst of [false, true]) {
       const session = trainingSession();
       const tut = createTutorial(session);
       assert.deepEqual(tut.autoplay(at), [], `${title}: reached`);
-      const place = STEPS[at].solve(session.state).filter((c) => c.c === 'place');
-      const part = place[0];
+      // (The first part of the lesson that goes on a belt of the line: the Cannery goes on open floor.)
+      const part = STEPS[at].solve(session.state).find((c) => c.c === 'place' && c.k !== 'conv' && session.state.back[c.y * session.state.w + c.x]);
       const tile = session.state.back[part.y * session.state.w + part.x];
       assert.equal(tile && tile.k, 'conv', `${title}: the marked tile holds a belt`);
       // The arrow points at the part's button (or the tile once it is held), never at taking the belt out.
       const m = tut.marks().find((mk) => mk.x === part.x && mk.y === part.y && mk.f);
       assert.equal(m.k, part.k);
       if (!removeFirst) {
-        assert.deepEqual(arrowTarget(STEPS[at], session.state, tut.marks(), { floor: 1 }), { kind: 'button', k: part.k }, `${title}: the arrow asks for the part`);
+        if (tut.marks()[0] === m || (tut.marks()[0].x === m.x && tut.marks()[0].y === m.y)) {
+          assert.deepEqual(arrowTarget(STEPS[at], session.state, tut.marks(), { floor: 1 }), { kind: 'button', k: part.k }, `${title}: the arrow asks for the part`);
+        }
         assert.deepEqual(arrowTarget(STEPS[at], session.state, tut.marks(), { floor: 1, tool: part.k }), { kind: 'tile', x: part.x, y: part.y }, `${title}: then the belt's tile`);
       }
       if (removeFirst) assert.equal(session.send({ c: 'remove', x: part.x, y: part.y, f: 1 }).ok, true);

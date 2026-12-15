@@ -23,7 +23,7 @@
 //   { kind: 'swipe', from, to }       a drag along tiles, from {x, y} to {x, y}: a wall of Crate
 //                                     Stacks with a mouse, a line of belts with either
 //   { kind: 'control', name }         one of CONTROLS: a named button somewhere else on screen
-import { BUILD } from '../sim/index.js';
+import { BUILD, takesFrom } from '../sim/index.js';
 
 /**
  * The named controls an arrow can point at (src/ui/pointer.js knows where each is on screen):
@@ -110,22 +110,30 @@ function lineOf(s, marks, k) {
 }
 
 /**
- * A run of belts in The Back (0.4): from the mark m, the marks after it in the list that carry on
- * the same way it faces, one tile at a time. A drag lays a belt facing the way it goes, so one
- * drag from the first tile onto the tile past the last lays the whole run (and turns any belt on
- * it the wrong way); the tile past the last is what the run feeds, which the drag leaves alone
- * when something stands there. { from, to }.
+ * A run of belts in The Back (0.4): from the mark m, the marks after it in the list that each stand
+ * on the tile the one before points at (0.5: round a corner too; a belt line finds the shortest way
+ * with the fewest turns, src/sim/line.js, and the lessons only ask for runs it lays that way). A drag
+ * lays a belt facing the way it goes, so one drag from the first tile onto the tile past the last
+ * lays the whole run (and turns any belt on it the wrong way) when the tile past the last takes from
+ * it (a machine, a bin, a belt...: the line ends pointing into it, which the drag leaves alone).
+ * Otherwise the drag ends on the last tile (the last belt keeps the way it was heading), and a run
+ * of one belt with nothing to point into is one click on its tile (its facing chosen with R).
+ * @returns {Object} a 'swipe' or 'tile' target
  */
 function beltRun(s, marks, m) {
-  const d = m.d | 0, [dx, dy] = STEP[d];
-  let last = m;
-  for (let n = marks.indexOf(m) + 1; n < marks.length; n++) {
-    const q = marks[n];
-    if (q.k !== 'conv' || !q.f || (q.d | 0) !== d || q.x !== last.x + dx || q.y !== last.y + dy) break;
+  let last = m, n0 = marks.indexOf(m) + 1, count = 1;
+  for (let n = n0; n < marks.length; n++) {
+    const q = marks[n], [dx, dy] = STEP[last.d | 0];
+    if (q.k !== 'conv' || !q.f || q.x !== last.x + dx || q.y !== last.y + dy) break;
     last = q;
+    count++;
   }
-  const tx = Math.max(0, Math.min(s.w - 1, last.x + dx)), ty = Math.max(0, Math.min(s.h - 1, last.y + dy));
-  return { from: { x: m.x, y: m.y }, to: { x: tx, y: ty } };
+  const d = last.d | 0, [dx, dy] = STEP[d];
+  const tx = last.x + dx, ty = last.y + dy;
+  const from = { x: m.x, y: m.y };
+  if (tx >= 0 && ty >= 0 && tx < s.w && ty < s.h && takesFrom(s, ty * s.w + tx, d)) return { kind: 'swipe', from, to: { x: tx, y: ty } };
+  if (count > 1) return { kind: 'swipe', from, to: { x: last.x, y: last.y } };
+  return { kind: 'tile', x: m.x, y: m.y };
 }
 
 /**
@@ -221,7 +229,7 @@ function backTarget(s, marks, m, tool, touch) {
   if (m.k === 'conv') {
     // A belt the wrong way round is laid over again (free); so is an empty tile: a drag along the run.
     if (tool !== 'conv') return { kind: 'button', k: 'conv' };
-    return { kind: 'swipe', ...beltRun(s, marks, m) };
+    return beltRun(s, marks, m);
   }
   if (p) {
     // The right part facing the wrong way: R with the mouse over it, or take it out and place again.
