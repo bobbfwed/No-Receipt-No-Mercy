@@ -15,8 +15,10 @@
 //   --table    (0.4) the yardstick: plays every bot on the eight seeds 11, 5, 23, 7, 42, 3, 99, 1234
 //              (or --seeds=) and prints one line per seed and an average per bot: the event lost in
 //              (a win counts as 21), cash at the loss, refunds by dads, the first event a dad got a
-//              refund, and how much of the time the supplied buildings were stocked. The table in
-//              PLAN.md ("Version 0.4", stage 7) is `node tools/balance.mjs --table`.
+//              refund, how much of the time the supplied buildings were stocked, the average brand
+//              of the Spite and Cola in stock (1 Store Brand to 4 Platinum), junk used a minute,
+//              units delivered a minute, and wire uses. The tables in PLAN.md are
+//              `node tools/balance.mjs --table`.
 //   --seeds=   the seeds for --table (a list, or a range like 1-20)
 //   --players= (0.4) players in the game (default 1). With 2 or more, one bot runs the shop floor
 //              and the second The Back (handing his spare cash to the first); any others hand all
@@ -25,53 +27,55 @@
 //              "--set=BACK.dropSecs=2;TUNE.payStep=40;SHOPPERS.dad.sup.from=6" (any of BACK, TUNE,
 //              BUILD, SHOPPERS, a path of keys, a JSON value; several separated by semicolons)
 //   --jobs=N   games at once for --table (worker threads; default: one fewer than the processor's)
-//   --bots=    which bots (default: nothing, floor, honest, keen). A bot name followed by
+//   --bots=    which bots (default: nothing, floor, honest, keen, focus, ring). A bot name followed by
 //              :{json} is that bot with some settings changed, to try a plan another way:
 //              '--bots=keen,keen:{"fences":[0,2]}' (the settings are those of BOTS below)
 //   BACKDEBUG=1 (environment) prints each building no supply line could reach, and why
 //
-// Bots (0.4, stage 7). All build walls of Crate Stacks ten tiles apart, each with a one-tile gap at
-// alternate ends so shoppers zigzag, and security packed round each gap where every shopper passes
-// (the same walls and security as the bots of 0.2 to 0.3, so earlier results compare). Since 0.4
-// dads walk through every building; only walls and live Razor Wire stop them.
+// Bots (rewritten for 0.5's rules). All build walls of Crate Stacks ten tiles apart, each with a
+// one-tile gap at alternate ends so shoppers zigzag, and security packed round each gap where every
+// shopper passes (the same walls and security as the bots of 0.2 to 0.4, so earlier results
+// compare). Since 0.4 dads walk through every building; only walls and live Razor Wire stop them.
+// Since 0.5 a security building takes its supplies straight off a belt running under it.
 //   nothing   builds nothing (the game should be lost quickly)
 //   floor     the shop floor only, as the bots played until 0.4: the maze, its security, then Forklift
 //             Turrets on a loose grid over the whole floor, and it reinforces Crate Stacks that gym
 //             bros keep wrecking. Nothing in The Back, so its security is never stocked and it lays
 //             no wire: the yardstick for ignoring the factory
-//   honest    the maze, plus simple supply lines: Bottled Spite and Rage Cola (Store Brand) from the
-//             nearest Returns Drop to every Pepper Sprinkler and Forklift Turret, leftovers into a
-//             Clearance Bin; four "fence posts" (Pepper Sprinklers standing in the first wall in
+//   honest    the maze, plus simple supply lines: at the nearest Returns Drop a Spite Still and a Cola
+//             Cannery load the two rows of one belt (Bottled Spite left, Rage Cola right, Store
+//             Brand), which runs under every Pepper Sprinkler and Forklift Turret it serves and ends
+//             in a Clearance Bin; four "fence posts" (Pepper Sprinklers standing in the first wall in
 //             place of crates, the one on the dads' straight line first, each wired 3 tiles toward
-//             the gap) fed Razor Wire by a Barb Bender, so the dads are herded to that wall's gap
-//             like everyone else. Then forklifts on the grid as cash allows, each added to the
-//             lines. No Rebranders, no Returns Drop upgrades, no reinforcing
-//   keen      everything honest does, plus Rebranders put into each machine's stretch over time
-//             (Spite and Cola to Name Brand as soon as the first gap is guarded, Razor Wire after the
-//             second wall, all three to Premium after the third, then Platinum and Returns Drop
-//             levels between its forklifts), and reinforced crates where gym bros keep wrecking.
-//             Tried and dropped while tuning (each did worse): fence posts in every wall, Extension
-//             Cord, Duct Tape (gone since 0.4.01), Returns Drop levels early (PLAN.md, 0.4 stage 7)
-//   greedy    (to see whether Platinum is too easy) the maze and its gap security and nothing more on
-//             the shop floor; each drop's Spite and Cola go through a comb of Rebranders side by side
-//             (2, 4 and 8 for the three steps) so all of it arrives Platinum; honest's fence; then
-//             Returns Drop levels
+//             the gap) fed Razor Wire by a belt from a Barb Bender down the wall under them, so the
+//             dads are herded to that wall's gap like everyone else. Then forklifts on the grid as
+//             cash allows, each added to the lines. No brands, no bundles, no Returns Drop upgrades,
+//             no reinforcing
+//   keen      everything honest does, plus: fence posts in more walls (`fences`); a Bundler on each
+//             drop's belt (Spite and Cola in one item), then BOGO Machine and Bundler pairs, each a
+//             brand up (Name Brand after the first wall, Premium later); its Razor Wire to Name
+//             Brand; Returns Drop levels between its forklifts; reinforced crates where gym bros keep
+//             wrecking. What was tried and dropped is in the comment on KEEN below
 //   focus     keen, but its forklifts go column by column from the entrance side, so the supplies
 //             concentrate on the channels shoppers reach first
+//   ring      (to measure the BOGO Machine's "no limit, but slow" copying) keen, plus self-feeding
+//             rings of four BOGO Machines (half of what they make goes round again) beside the
+//             belts, as soon as a drop's belt carries Name Brand, then one more after every third
+//             forklift
 //   stalls    keen that also puts a TV Salesman, two Free Sample tables and four Wet Floor Signs in
 //             each channel of the maze (to measure the cards about those buildings; tools/cardtest.mjs)
-// How a line is laid (a Splitter at each drop, a machine per supply, a belt with an Unpaid Intern at
-// each building) is in tools/balance/back.mjs.
+// How a line is laid (machines at each drop loading the two rows of a belt, which runs under the
+// buildings) is in tools/balance/back.mjs.
 // Any bot may be given the steady opening by adding "+steady" to its name (keen+steady): it never
 // sits on cash while the next thing in its plan is out of reach and a later, cheaper one is not: it
 // buys the cheaper one meanwhile and comes back for the other. Without it a bot waits for each
 // purchase in turn, as a person following a plan does.
-// --bots=keen,focus+steady chooses the bots (default: nothing, floor, honest, keen).
+// --bots=keen,focus+steady chooses the bots (default: nothing, floor, honest, keen, focus, ring).
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import {
   createGame, addPlayer, applyCommand, step, canPlace, canWire, buildPrice, footprint, dadRoute, upgradeCost,
-  usesIn, TICK_HZ, MAP_SIZES, mapSize, recommendedSize, BUILD, BACK, TUNE, SHOPPERS, reinforceCost,
+  usesIn, TICK_HZ, MAP_SIZES, mapSize, recommendedSize, BUILD, BACK, TUNE, SHOPPERS, reinforceCost, itemTiers,
 } from '../src/sim/index.js';
 import { Backroom, SUPPLIES } from './balance/back.mjs';
 
@@ -123,8 +127,9 @@ function fencePosts(s, { x, gy, s: d }) {
 /**
  * The plan for a map: what the bot buys in order. Items are [kind, x, y, facing, extra] for a
  * building (extra: { wd: wire direction, sup: the supplies it should get }), or markers:
- * ['line', supply] (from here on, buildings that want this supply get it), ['tier', supply] (one
- * more Rebrander on every line of that supply), ['dropUp', n] (the n-th Returns Drop, one level).
+ * ['line', supply] (from here on, buildings that want this supply get it), ['stage', 'main' or
+ * 'wire'] (the next machine of the bot's `stages` or `wstages` on every drop's bus of that kind),
+ * ['dropUp', n] (the n-th Returns Drop, one level), ['ring'] (one more ring of BOGO Machines).
  * Per wall: the wall itself (cheap), the first fence post (wired bots), the security round its gap,
  * nearest the gap first, then the other posts. Every shopper walks through every gap, so that is
  * where security earns its keep. Anything the game refuses is skipped.
@@ -135,7 +140,9 @@ function plan(s, cfg) {
   const walls = wallColumns(s);
   for (const [k, wall] of walls.entries()) {
     const { x, gy, s: d } = wall;
-    const posts = cfg.fences === 'all' || (cfg.fences || []).includes(k) ? fencePosts(s, wall) : [];
+    // (0.5: fencesMany, if a bot has it, in a game of two or more players: more entrances.)
+    const fences = s.players.length > 1 && cfg.fencesMany ? cfg.fencesMany : cfg.fences;
+    const posts = fences === 'all' || (fences || []).includes(k) ? fencePosts(s, wall) : [];
     // The wall: the whole column but the gap, from the far end toward the gap.
     for (let y = gy + d * (s.h - 3); y !== gy; y -= d) list.push(['crate', x, y, 0]);
     // A post takes a crate's place later (the crate is sold and the sprinkler put down at once), so
@@ -189,7 +196,7 @@ function stalls(s) {
 
 /**
  * Interleaves markers into the extra shopping: after every `every` forklifts, the next marker.
- * (keen: Returns Drop levels and Rebranders between its forklifts, so money keeps going into both.)
+ * (keen: Returns Drop levels and brands between its forklifts, so money keeps going into both.)
  */
 function interleave(list, markers, every) {
   const out = [];
@@ -205,38 +212,51 @@ function interleave(list, markers, every) {
 /**
  * The bots: what each builds (see the top of the file). Settings:
  *   back       builds in The Back at all            fences   walls (0 = nearest the entrance, or
- *   reinforce  reinforces crates gym bros wreck                'all') that get fence posts
+ *   reinforce  reinforces crates gym bros wreck                'all') that get fence posts;
+ *                                                   fencesMany  the same with two players or more
  *   signUp     (0.4.01) upgrades every Wet Floor Sign with cash to this level once its plan is built
  *              ('all', 0.4.01: any building gym bros wreck, now that security can be reinforced)
- *   prefix     room for this many Rebranders per machine (they come with 'tier' markers)
+ *   stages     (0.5) the machines that go into each drop's main bus, in order ('bundle', 'bogo'),
+ *              each put in by a ['stage', 'main'] marker; wstages the same for its wire bus;
+ *              prefix, wprefix: straight tiles kept for them at the start of each bus
+ *   ring       (0.5) { n }: a ring of n BOGO Machines on every drop's main bus (Backroom.planRing)
  *   sup.tower  supplies for its Pepper Sprinklers and Forklift Turrets
  *   lines      supplies started once the first gap is guarded ('line' markers)
- *   main       the two machines on each drop's main bus (default Spite and Cola; the third is a
- *              Barb Bender with a bus of its own)
  *   afterWall  markers after each wall's security; markers, every: markers between the extras,
  *              one after every `every` forklifts; extras 'grid' or 'front'; stalls (see stalls())
  */
-const TIER = (t) => ['tier', t];
+const STAGE = ['stage', 'main'], WSTAGE = ['stage', 'wire'];
 const DROP = (n) => ['dropUp', n];
-// keen: Name Brand Spite and Cola as soon as the first gap is guarded, Razor Wire to Name Brand after
-// the second wall, Premium all three after the third, then Platinum and Returns Drop levels between
-// its forklifts. (Measured while tuning, 0.4 stage 7: fence posts in every wall, Extension Cord and
-// Duct Tape all did worse than this; see PLAN.md.)
+// A Bundler first (Spite from the left row and Cola from the right into one item, which a building
+// takes for both), then BOGO Machine and Bundler pairs: the BOGO Machine's two copies go one into
+// each of the Bundler's hands, and the pair comes out a brand up.
+const LADDER = ['bundle', 'bogo', 'bundle', 'bogo', 'bundle', 'bogo', 'bundle'];
+// keen: Spite and Cola bundled once the first gap is guarded, taken to Premium after the second wall
+// and Platinum after the third. (Tried and dropped, see the 0.5 balance notes: Name Brand wire, Returns Drop levels
+// between the forklifts, Spite and Cola taken up the ladder on rows of their own; fence posts in more
+// walls made no difference with the brands as they are; Premium straight after the first wall
+// left some games short of security for the first dads.) With two players or more it fences every
+// wall: dads from the other entrances walk round the first wall's fence (two players on the
+// Superstore: 9.0 with one fenced wall, 14.6 with all; alone, all three cost two events).
 const KEEN = {
-  back: true, fences: [0], reinforce: true, prefix: 3,
+  back: true, fences: [0], fencesMany: 'all', reinforce: true,
   sup: { tower: ['dmg', 'spd'] }, lines: ['dmg', 'spd'],
-  afterWall: [[TIER('dmg'), TIER('spd')], [TIER('wire')], [TIER('dmg'), TIER('spd'), TIER('wire')]],
-  markers: [TIER('dmg'), TIER('spd'), TIER('wire'), DROP(0), DROP(1), DROP(2)],
-  every: 4, extras: 'grid',
+  stages: LADDER, wstages: ['bogo', 'bundle'], prefix: 1,
+  afterWall: [[STAGE], [STAGE, STAGE, STAGE, STAGE], [STAGE, STAGE]],
+  markers: [], extras: 'grid',
 };
-// greedy (0.4 stage 7, to see whether Platinum is too easy for a player who goes all out on it):
-// the maze and its gap security and nothing more on the shop floor; at every drop a Spite Still and
-// a Cola Cannery (and the Barb Bender for honest's fence) whose bus runs through a comb of Rebranders
-// in parallel (2, 4 and 8 for the three steps: enough for the 30 junk a minute the two machines get
-// from a drop at level 0) so all of it arrives Platinum; then Returns Drop levels.
-const GREEDY = {
-  back: true, fences: [0], sup: { tower: ['dmg', 'spd'] }, lines: ['dmg', 'spd'], comb: [2, 4, 8], reinforce: true,
-  markers: [0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2].map((n) => DROP(n)), every: 1, extras: '',
+// ring: keen, and as soon as a drop's belt carries Name Brand, a self-feeding ring of four BOGO
+// Machines beside it (a Splitter sends part of the belt into it, its output joins the belt further
+// on), then another ring after every third forklift. A ring copies what it was fed, so it is built
+// once there is something better than Store Brand to feed it. (Tried and dropped: a ring of Store
+// Brand on every drop's belt before any building, from the start. Store Brand copies are worth no
+// more than a machine's output, and junk is not short, so the $300 or so each did nothing but
+// delay the security: 7.6 against keen's 12.6, numbers of the time.)
+const RINGM = ['ring'];
+const RING = {
+  ...KEEN, ring: { n: 4, after: 3 },
+  afterWall: [[STAGE], [STAGE, STAGE, RINGM, STAGE, STAGE], [STAGE, STAGE]],
+  markers: [RINGM, RINGM, RINGM, RINGM], every: 3,
 };
 export const BOTS = {
   nothing: null,
@@ -245,8 +265,8 @@ export const BOTS = {
     back: true, fences: [0], sup: { tower: ['dmg', 'spd'] }, lines: ['dmg', 'spd'], extras: 'grid',
   },
   keen: KEEN,
-  greedy: GREEDY,
   focus: { ...KEEN, extras: 'front' },
+  ring: RING,
   stalls: { ...KEEN, stalls: true },
 };
 
@@ -278,19 +298,12 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
     if (cfg.stalls) more = stalls(s).concat(more);
     list = list.concat(more);
     if (cfg.back) {
-      // Tiles under the maze's planned security must stay clear in The Back (a security building
-      // cannot go over a part there). Later purchases are not kept clear: one whose tiles The Back has
-      // used by then is refused and skipped, as a person would build elsewhere.
-      const lifted = (it) => typeof it[1] === 'number' && BUILD[it[0]] && BUILD[it[0]].lift;
-      const reserved = new Set();
-      const mazeLen = list.length - more.length;
-      for (const it of list.slice(0, mazeLen)) if (lifted(it)) for (const t of footprint(s, it[0], it[1], it[2], it[3]) || []) reserved.add(t);
-      // The walls of fence posts, for their wire lanes.
+      // (0.5: neither floor blocks the other, so nothing on the shop floor is kept off The Back's
+      // plan, nor the other way round.) The walls of fence posts, for their wire lanes.
       const postsAt = new Map();
       for (const it of list) if (it[4] && it[4].post) postsAt.set(it[1], (postsAt.get(it[1]) || []).concat(it[2]));
       const fences = [...postsAt].map(([x, ys]) => ({ x, ys }));
-      back = new Backroom(s, backPid, { reserved, prefix: cfg.prefix || 0, main: cfg.main, fences, comb: cfg.comb });
-      list = list.filter((it) => !lifted(it) || !(footprint(s, it[0], it[1], it[2], it[3]) || []).some((t) => back.keepClear.has(t)));
+      back = new Backroom(s, backPid, { stages: cfg.stages || [], wstages: cfg.wstages || [], prefix: cfg.prefix | 0, wprefix: cfg.wprefix | 0, fences, ring: cfg.ring });
     }
   }
   const total = list.length;
@@ -298,16 +311,19 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
   let next = 0; // how far down the list it has got
   let bought = 0, rebuilt = 0, wrecked = 0, stolen = 0, reinforced = 0, dropUps = 0;
   let ripped = 0, rippedNow = 0;
+  let saving = false; // waiting for the cash for a ring
   const enabled = new Set(); // supplies whose lines have been started
-  const tierWanted = {}; // Rebranders wanted on every line of a supply
+  const stageWanted = { main: 0, wire: 0 }; // machines wanted in every drop's prefix of that bus
   const wants = new Map(); // anchor -> supplies it should get (from its plan item)
   const crateHits = new Map(); // tile -> times a crate there was wrecked
   const built = {}; // shop floor buildings by kind
   const rows = [];
   let byKind = {};
   // Measures (0.4): junk out of the drops, units delivered and binned, wire used, stocked shares.
-  const m = { junk: 0, delivered: {}, binned: 0, binnedCash: 0, wireUses: 0, dadRefunds: 0, firstDad: 0, stock: {}, mid: {} };
-  for (const t of SUPPLIES) { m.delivered[t] = 0; m.stock[t] = [0, 0]; m.mid[t] = [0, 0]; }
+  // (0.5) brand: the brand of what is in stock, summed over the samples where there is some;
+  // delivered: supply units in the items buildings took (from the `stocked` events).
+  const m = { junk: 0, delivered: {}, binned: 0, binnedCash: 0, wireUses: 0, dadRefunds: 0, firstDad: 0, stock: {}, mid: {}, brand: {} };
+  for (const t of SUPPLIES) { m.delivered[t] = 0; m.stock[t] = [0, 0]; m.mid[t] = [0, 0]; m.brand[t] = [0, 0]; }
   const limit = (endless ? 6 * 60 : 90) * 60 * TICK_HZ;
   let boss = null, bossLeft = 0;
 
@@ -332,13 +348,19 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
         if (applyCommand(s, 0, { c: 'reinforce', x: i % s.w, y: (i / s.w) | 0 }).ok) reinforced++;
       }
     }
-    if (back) {
+    // (The ring player saving for a ring next on the list: The Back's other spending waits, and a
+    // second player's cash goes to the one in The Back, who pays for it.)
+    if (!(list[next] && list[next][0] === 'ring')) saving = false;
+    if (back && !saving) {
       back.work();
-      // Rebranders wanted (keen): one more in the stretch of every machine making that supply.
-      raising: for (const c of back.cells) {
-        for (const sl of c.slots) {
-          if (!sl.built || sl.raised >= (tierWanted[sl.supply] | 0)) continue;
-          if (back.raise(c, sl.supply) === 'cash') break raising;
+      // Brands wanted (keen): the next machine in the prefix of every drop's bus, as far as asked.
+      staging: for (const c of back.cells) {
+        for (const wire of [false, true]) {
+          while ((wire ? c.wstaged : c.staged) < stageWanted[wire ? 'wire' : 'main']) {
+            const r = back.stage(c, wire);
+            if (r === 'cash') break staging;
+            if (r !== 'ok') break;
+          }
         }
       }
     }
@@ -347,12 +369,17 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
     // (With three or more, the others are extra hands on the shop floor's one plan: they give it all.)
     for (let pid = 1; pid < players; pid++) {
       const bp = s.players[pid], keep = back && pid === backPid ? 150 : 0;
+      // (Saving for a ring, which the player in The Back pays for: the cash goes to him instead.)
+      if (saving && back && pid === backPid) {
+        if (me.cash >= 1) applyCommand(s, 0, { c: 'give', to: pid, n: Math.floor(me.cash) });
+        continue;
+      }
       if (bp.cash > keep + 150) applyCommand(s, pid, { c: 'give', to: 0, n: Math.floor(bp.cash - keep) });
     }
     const price = (k) => buildPrice(s, k);
     /** The cash the next item needs (0 for one that costs nothing now). */
     const need = (it) => {
-      if (it[0] === 'line' || it[0] === 'tier') return 0;
+      if (it[0] === 'line' || it[0] === 'stage' || it[0] === 'ring') return 0;
       if (it[0] === 'dropUp') return 0;
       return price(it[0]);
     };
@@ -364,7 +391,14 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
         for (const [ai, sups] of wants) want(ai, sups.filter((t) => t === it[1]));
         return true;
       }
-      if (it[0] === 'tier') { tierWanted[it[1]] = (tierWanted[it[1]] | 0) + 1; return true; }
+      if (it[0] === 'stage') { stageWanted[it[1]]++; return true; }
+      if (it[0] === 'ring') {
+        // (Waits in its place, as a building does, for the cash, or for a drop's belt with its
+        // brands in; while it waits for cash, The Back's other spending waits too.)
+        const r = back ? back.addOneRing() : 'none';
+        saving = r === 'cash';
+        return r !== 'cash' && r !== 'later';
+      }
       if (it[0] === 'dropUp') {
         const di = back && back.drops[it[1]];
         if (di === undefined) return true;
@@ -377,7 +411,6 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
       if (extra.post && here && here.k === 'crate' && here.part === undefined) {
         // A fence post where a crate stands: sell the crate, put the post down in the same moment.
         if (me.cash + Math.floor(buildPrice(s, 'crate') * TUNE.sellBack) < price(k)) return false;
-        if (s.back[y * s.w + x]) return true; // (something of The Back's under it: no post here)
         applyCommand(s, 0, { c: 'remove', x, y });
       }
       const why = canPlace(s, k, x, y, 0);
@@ -418,7 +451,6 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
 
   // Per-tick measuring of The Back.
   const dropT = new Map();
-  let lastUses = new Map();
   function measure(inWave) {
     if (!back) return;
     for (const di of back.drops) {
@@ -426,23 +458,19 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
       if (dropT.has(di) && t > dropT.get(di)) m.junk++;
       dropT.set(di, t);
     }
+    if (!inWave || s.tick % 15 !== 0) return;
     const served = back.servedMap();
-    const now = new Map();
     for (const [ai, sups] of served) {
       const b = s.grid[ai];
       if (!b || b.part !== undefined) continue;
+      if (!inWave || s.tick % 15 !== 0) continue;
       for (const t of sups) {
-        const u = usesIn(b, t), key = ai * 8 + SUPPLIES.indexOf(t);
-        now.set(key, u);
-        const was = lastUses.get(key);
-        if (was !== undefined && u > was) m.delivered[t]++;
-        if (inWave && s.tick % 15 === 0) {
-          m.stock[t][0] += u > 0 ? 1 : 0; m.stock[t][1]++;
-          if (s.wave >= 6 && s.wave <= 12) { m.mid[t][0] += u > 0 ? 1 : 0; m.mid[t][1]++; }
-        }
+        const u = usesIn(b, t);
+        m.stock[t][0] += u > 0 ? 1 : 0; m.stock[t][1]++;
+        if (s.wave >= 6 && s.wave <= 12) { m.mid[t][0] += u > 0 ? 1 : 0; m.mid[t][1]++; }
+        if (u > 0) { m.brand[t][0] += b.s[t][0]; m.brand[t][1]++; }
       }
     }
-    lastUses = now;
   }
 
   while (s.phase !== 'won' && s.phase !== 'lost' && s.tick < limit && !(o.until && s.wave >= o.until && s.phase === 'wave' && s.tick - s.waveAt > (o.at || 0) * TICK_HZ)) {
@@ -475,6 +503,7 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
       if (e.e === 'rebuilt' && e.late) rebuilt += e.n;
       if (e.e === 'rip') { ripped++; rippedNow++; }
       if (e.e === 'binned') { m.binned++; m.binnedCash += e.v; }
+      if (e.e === 'stocked') itemTiers(e.c).forEach((tier, n) => { if (tier) m.delivered[SUPPLIES[n]]++; });
       if (e.e === 'turned' && !e.free) m.wireUses++;
       if (e.e === 'waveEnd' || e.e === 'lost') {
         stolen += s.ws.stolen;
@@ -501,7 +530,9 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
     dadRefunds: m.dadRefunds, firstDad: m.firstDad,
     stocked: Object.fromEntries(SUPPLIES.map((t) => [t, share(m.stock[t])])),
     stockedMid: Object.fromEntries(SUPPLIES.map((t) => [t, share(m.mid[t])])),
-    ...(keep ? { state: s } : null),
+    brand: Object.fromEntries(SUPPLIES.map((t) => [t, share(m.brand[t])])),
+    unitsPerMin: s.tick ? SUPPLIES.reduce((n, t) => n + m.delivered[t], 0) / (s.tick / TICK_HZ / 60) : 0,
+    ...(keep ? { state: s, back } : null),
   };
 }
 
@@ -571,7 +602,7 @@ async function main() {
   const cardsArg = opt(args, 'cards');
   const cards = !cardsArg ? null : cardsArg === 'deal' ? true : cardsArg.split(',').map((c) => c.trim()).filter(Boolean);
   const design = designArg || 'warehouse';
-  const bots = (opt(args, 'bots') || 'nothing,floor,honest,keen').split('').reduce((out, ch) => {
+  const bots = (opt(args, 'bots') || 'nothing,floor,honest,keen,focus,ring').split('').reduce((out, ch) => {
     // (Split at commas outside a bot's {json}.)
     if (ch === ',' && out.depth === 0) out.list.push('');
     else { out.list[out.list.length - 1] += ch; out.depth += ch === '{' || ch === '[' ? 1 : ch === '}' || ch === ']' ? -1 : 0; }
@@ -640,7 +671,7 @@ async function table({ bots, seeds, map, difficulty, players, sets, jobs }) {
   });
   const z = { ...MAP_SIZES[map.size], ...mapSize(map.design, map.size) };
   console.log(`\n#### ${map.design}, ${z.name} (${z.w} x ${z.h}), ${players} player${players > 1 ? 's' : ''}, ${difficulty || 'normal'}, seeds ${seeds.join(' ')}${sets ? ', set ' + sets : ''}`);
-  console.log('event lost in (a win is 21) per seed; then averages: event, cash at the end, dad refunds, first event a dad got through, stocked share (all events / events 6-12) for dmg spd rng wire');
+  console.log('event lost in (a win is 21) per seed; then averages: event, cash at the end, dad refunds, first event a dad got through, stocked share (all events / events 6-12) for dmg spd wire, average brand in stock of dmg and spd, junk used and supply units delivered a minute, wire uses a game, Returns Drop levels bought');
   for (const bot of bots) {
     const rs = out.filter((r, n) => list[n].bot === bot);
     const ev = rs.map((r) => (r.result === 'won' ? 21 : r.wave));
@@ -649,8 +680,9 @@ async function table({ bots, seeds, map, difficulty, players, sets, jobs }) {
     console.log(`${bot.padEnd(13)} ${ev.map((v) => String(v).padStart(2)).join(' ')}  | ${avg((r) => (r.result === 'won' ? 21 : r.wave)).toFixed(1).padStart(4)}`
       + `  $${String(Math.round(avg((r) => r.cash))).padStart(5)}  dads ${avg((r) => r.dadRefunds).toFixed(1).padStart(4)}`
       + `  first ${avg((r) => r.firstDad || 21).toFixed(1).padStart(4)}`
-      + (rs.some((r) => r.parts.still) ? `  stocked ${SUPPLIES.map((t) => pct(st(t, 'stocked')) + '/' + pct(st(t, 'stockedMid')).trim()).join(' ')}`
-        + `  junk ${avg((r) => r.junkPerMin).toFixed(0)}/min  wire ${avg((r) => r.wireUses).toFixed(0)}  drops+${avg((r) => r.dropUps).toFixed(1)}` : ''));
+      + (rs.some((r) => r.parts.still) ? `  stocked ${['dmg', 'spd', 'wire'].map((t) => pct(st(t, 'stocked')) + '/' + pct(st(t, 'stockedMid')).trim()).join(' ')}`
+        + `  brand ${['dmg', 'spd'].map((t) => { const v = st(t, 'brand'); return v === null ? '-' : v.toFixed(1); }).join('/')}`
+        + `  junk ${avg((r) => r.junkPerMin).toFixed(0)}/min  units ${avg((r) => r.unitsPerMin).toFixed(0)}/min  wire ${avg((r) => r.wireUses).toFixed(0)}  drops+${avg((r) => r.dropUps).toFixed(1)}` : ''));
   }
   console.log(`(${list.length} games in ${((Date.now() - started) / 1000).toFixed(0)} s)`);
 }

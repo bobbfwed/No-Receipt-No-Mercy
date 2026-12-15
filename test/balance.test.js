@@ -82,3 +82,15 @@ test('from the starting cash: a first Razor Wire line, live in the first build p
   assert.equal(s.phase, 'build');
   assert.equal(s.wave, 0);
 });
+
+test('the scripted players of tools/balance.mjs still supply their security from The Back', async () => {
+  // (0.5's rules left the 0.4 scripted players delivering nothing at all, unnoticed until the table
+  // was run. This catches that: honest, seed 11, into sales event 4.)
+  const { play } = await import('../tools/balance.mjs');
+  const r = play('honest', 11, { design: 'warehouse', size: 's' }, false, null, null, true, { until: 4, at: 20 });
+  const s = r.state;
+  const stocked = s.grid.filter((b, i) => b && s.grid.indexOf(b) === i && b.s && b.s.dmg && b.s.spd);
+  assert.ok(stocked.length >= 3, `${stocked.length} buildings hold Bottled Spite and Rage Cola`);
+  assert.ok(s.grid.some((b) => b && wireLive(b)), 'a fence post\'s wire is live');
+  assert.ok(r.delivered.dmg > 0 && r.delivered.spd > 0 && r.delivered.wire > 0, JSON.stringify(r.delivered));
+});

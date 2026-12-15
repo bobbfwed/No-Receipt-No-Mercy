@@ -248,13 +248,14 @@ test('a line of belts carries junk from a Returns Drop to a Clearance Bin', () =
   lay(s, 13, 5, 'bin', 0);
   const cash = s.players[0].cash;
   run(s, 30 * TICK_HZ);
-  // One junk every 1.5 s; ten tiles at two a second take five seconds, a little more at the end.
+  // One junk every 3.5 s (1.5 until 0.5's balance); ten tiles at two a second take five seconds, a
+  // little more at the end.
   const made = Math.floor(30 * TICK_HZ / dropTicks(0));
   assert.equal(codes(s).every((c) => c === JUNK), true);
   const onBelts = codes(s).length;
-  assert.ok(onBelts >= 3 && onBelts <= 5, `${onBelts} on the way`);
+  assert.ok(onBelts >= 1 && onBelts <= 2, `${onBelts} on the way`);
   assert.equal(s.players[0].cash, cash, 'junk pays nothing');
-  assert.ok(made - onBelts >= 15, 'the rest went into the bin');
+  assert.ok(made - onBelts >= 6, 'the rest went into the bin');
 });
 
 test('a full line delivers twelve items a second, six a row, never closer than the gap, across joins and round corners', () => {
@@ -1152,6 +1153,9 @@ function busy() {
   send('intern', 5, 13, S);
   send('bin', 5, 14);
   s.players[0].cash = 1000;
+  // (Its drops at cash level 5, a piece every 1.55 s, about what level 0 gave until 0.5's balance
+  // made drops slower, so that its belts always carry something.)
+  for (const i of drops) s.back[i].lv = 5;
   for (let t = 0; t < 200; t++) {
     if (t % 7 === 0) give(s, 9 * s.w + 2, C23, E);
     if (t % 5 === 0) give(s, 6 * s.w + 5, C12, S);

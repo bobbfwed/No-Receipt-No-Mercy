@@ -190,12 +190,19 @@ export const BUILD = {
   // tier), at its price; the BOGO Machine is new, dearer than the Bundler. `machine`: they stand
   // with the machines on the build bar (BACK_GROUPS in src/ui/input.js). Times: BACK.bundleSecs,
   // BACK.bogoSecs.
+  // The BOGO Machine's price (0.5's balance): $80, not the $40 first planned. A BOGO Machine and a
+  // Bundler take a stream one brand up, and brands are worth a lot (Premium Spite hits 2.4 times
+  // as hard as Store Brand); at $40 the scripted player who climbs the brands (tools/balance.mjs,
+  // "keen") lasted to sales event 17 or 18 where the target is 12 to 13. At $80 he lasts to 13.
+  // Between $80 and $100 the result moved less than the seeds do. The Bundler is cheap on purpose:
+  // bundling Spite with Cola costs nothing in brands, and the price falls on the copier, which is
+  // also what a self-feeding ring of them is made of.
   bundle: {
     name: 'Bundler', cost: 15, group: 'back', back: true, rot: true, machine: true,
     desc: 'Takes an item from each row of the belt behind it and makes one of them. Two the same come out a brand better; two different come out as one item holding the best of both.',
   },
   bogo: {
-    name: 'BOGO Machine', cost: 40, group: 'back', back: true, rot: true, machine: true,
+    name: 'BOGO Machine', cost: 80, group: 'back', back: true, rot: true, machine: true,
     desc: 'Copies any supply from the belt behind it: one goes in, two come out, one on each row ahead. Slower the better the brand.',
   },
   // Sorting the two rows of a belt (0.4.04, the owner's request). `sort`: their own group on the
@@ -262,7 +269,13 @@ export const BACK = {
   step: 16,
   end: BACK_SUB - BACK_GAP / 2,
   internSecs: 0.4,
-  dropSecs: 1.5,
+  // dropSecs: 1.5 until 0.5. 0.5 gave every store half as many drops again and let security take
+  // straight off a belt under it, so far less junk goes to waste on the way: at 1.5 the scripted
+  // players' security was stocked 95% of the time and the careful one lasted to event 18. At 3.5
+  // the Outlet's five drops give 86 junk a minute (0.4's three gave 120) and the scripted players
+  // land near 0.3.04's difficulty with the other changes of 0.5's balance (PLAN.md, "Version 0.5").
+  // At 4 and above the first fence posts can starve of Razor Wire and some games collapse early.
+  dropSecs: 3.5,
   dropMul: 0.85,
   binPay: [0, 0.2, 0.5, 1, 2], // (0.4.01: doubled, the owner's request; it was 0.1, 0.25, 0.5, 1)
   makeSecs: 2,
@@ -618,9 +631,13 @@ export const TUNE = {
   // event while goods paid the bills. (eventPay in step.js.) 150 + 45 until 0.4's stage 7, which
   // moved money toward the start: early money decides whether supply lines and Rebranders are up
   // before the bigger crowds, and late money had piled up unspent (the scripted players ended with
-  // $13,000 to $15,000). $200 for the first event, $560 for the tenth, $960 for the twentieth.
+  // $13,000 to $15,000). payStep 40 until 0.5, whose balance took it to 34 (with the slower
+  // Returns Drops, BACK.dropSecs): supplies reach security far more easily since a building takes
+  // straight off a belt under it, and the careless scripted player ("honest") lasted to event 11
+  // where the target is 9 to 10; the middle and late events pay a little less, the first about the
+  // same. $194 for the first event, $500 for the tenth, $840 for the twentieth.
   payBase: 160,
-  payStep: 40,
+  payStep: 34,
   // The speed bonus, paid with the event pay. Its clock starts when the event's last shopper has
   // come in through a door and stops when the floor is clear: done within speedBest seconds pays
   // speedShare of the event pay, at speedPar seconds or later nothing, in between a straight line.
