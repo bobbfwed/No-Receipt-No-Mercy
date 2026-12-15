@@ -94,7 +94,7 @@ test('the numbers are the work package\'s', () => {
   assert.deepEqual(BACK.wireTurns, [0, 3, 6, 10, 15]);
   assert.deepEqual([BACK.dropUpCost, BACK.dropUpGrow, BACK.dropUpMax, BACK.dropMul], [150, 1.6, 5, 0.85]);
   for (const k of Object.keys(MACHINES)) assert.deepEqual([BUILD[k].cost, BUILD[k].back, BUILD[k].supply], [40, true, MACHINES[k]], k);
-  assert.deepEqual([BUILD.bundle.cost, BUILD.bogo.cost, BUILD.shove.cost], [15, 80, 10], 'Bundler, BOGO Machine, Side Shover (the BOGO Machine $40 until 0.5\'s balance)');
+  assert.deepEqual([BUILD.bundle.cost, BUILD.bogo.cost, BUILD.shove.cost], [40, 80, 10], 'Bundler, BOGO Machine, Side Shover (the Bundler $15 and the BOGO Machine $40 until 0.5\'s balance)');
   for (const k of ['rebrand', 'lift', 'sidesplit']) assert.equal(BUILD[k], undefined, `${k} went in 0.5`);
   // (The Wet Floor Sign lost its Dumbwaiter in 0.4.01: it is upgraded with cash. Since 0.5 the
   // others have hatches, `hatch`, instead of Dumbwaiters.)

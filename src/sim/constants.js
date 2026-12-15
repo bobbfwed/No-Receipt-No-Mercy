@@ -194,11 +194,14 @@ export const BUILD = {
   // Bundler take a stream one brand up, and brands are worth a lot (Premium Spite hits 2.4 times
   // as hard as Store Brand); at $40 the scripted player who climbs the brands (tools/balance.mjs,
   // "keen") lasted to sales event 17 or 18 where the target is 12 to 13. At $80 he lasts to 13.
-  // Between $80 and $100 the result moved less than the seeds do. The Bundler is cheap on purpose:
-  // bundling Spite with Cola costs nothing in brands, and the price falls on the copier, which is
-  // also what a self-feeding ring of them is made of.
+  // Between $80 and $100 the result moved less than the seeds do.
+  // The Bundler's price (0.5's balance, second round): $40, not the Rebrander's $15. The scripted
+  // player who puts his forklifts column by column from the entrance ("focus") lasted to event 15,
+  // two above the careful target; every brand step and every bundle of Spite with Cola needs a
+  // Bundler, so its price falls on whoever climbs the brands hardest. At $40 focus lasts to 14.3 and
+  // keen to 12.3 (honest builds none). At $30, 14.3 and 12.6 on eight seeds but 14.8 over 24.
   bundle: {
-    name: 'Bundler', cost: 15, group: 'back', back: true, rot: true, machine: true,
+    name: 'Bundler', cost: 40, group: 'back', back: true, rot: true, machine: true,
     desc: 'Takes an item from each row of the belt behind it and makes one of them. Two the same come out a brand better; two different come out as one item holding the best of both.',
   },
   bogo: {
