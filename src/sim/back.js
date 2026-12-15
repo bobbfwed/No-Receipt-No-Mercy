@@ -177,9 +177,11 @@ export function bundleOf(a, b) {
 }
 
 /**
- * The row a part with no row of its own hands an item over with (0.5): a machine's, a Bundler's or a
- * Returns Drop's front. Everything that cares about rows reads it as the left row (itemRow), as
- * before; only a Bundler tells it apart, putting such an item in whichever hand is empty.
+ * The row a machine or a Bundler hands its product over with from its front (0.5): it has no row of
+ * its own, and everything reads it as the left row (itemRow), a Bundler's hands too (the left hand
+ * only: the conductor's decision after the review of 0.5, from the owner's "Both left and right side
+ * of the belt need to be supplied"; until then into whichever hand was empty). A Returns Drop passes
+ * the plain left row, -1, which reads the same.
  */
 const NOROW = -3;
 
@@ -284,11 +286,16 @@ export function newPart(k, o, d = 0) {
  * belt's way, each row on its own row (it on a or b, it2 on a2 or b2), at their positions; a
  * Splitter the item furthest along of both rows (level: the left row's), in its hand, with the row
  * it was on (hr), so it goes back onto that row; a Side Swapper, Shuffler (0.4.04) or Side Shover
- * (0.5) the front item of each row, in the hand for that row; anything else none (a Bundler or a
- * BOGO Machine takes no junk, so it keeps nothing).
+ * (0.5) the front item of each row, in the hand for that row; a Bundler (0.5) the same, but only a
+ * supply (it takes no junk); anything else none.
  */
 export function takeOverBelt(belt, p) {
   const it = belt.it || [], it2 = belt.it2 || [];
+  if (p.k === 'bundle') {
+    if (it.length && isSupply(it[0])) p.h = it[0];
+    if (it2.length && isSupply(it2[0])) p.h2 = it2[0];
+    return;
+  }
   if (TWO_HANDS.has(p.k)) {
     if (it.length) p.h = it[0];
     if (it2.length) p.h2 = it2[0];
@@ -660,8 +667,8 @@ const roomBehind = (it, over) => it.length === 0 || it[it.length - 1] - over >= 
  * The row an item is on, from the `row` a giver passes to wants and give (0.4.03): a belt or
  * Overpass row passes its own row, 0 left or 1 right; any other part passes -1 - row, so -1 (the
  * default) is the left row and -2 the right. A Splitter or an Unpaid Intern passes the row its held
- * item came from (hr); a machine, a Bundler or a Returns Drop has none and passes NOROW (0.5; -1
- * until then), which reads as the left row everywhere but in a Bundler's hands.
+ * item came from (hr); a machine or a Bundler has none and passes NOROW (0.5; -1 until then), and a
+ * Returns Drop the default -1: both read as the left row everywhere.
  */
 const itemRow = (row) => (row >= 0 ? row : row === NOROW ? 0 : -1 - row);
 
@@ -694,8 +701,8 @@ function roomAt(it, at) {
  * far past the tile's edge the item already is (a belt handing straight on passes its overshoot; 0
  * for everything else). `row` says which row the item is on: a belt or Overpass row passes its
  * own, 0 left or 1 right; any other part passes -1 - row (see itemRow): -1, or left out, for the
- * left row, -2 for the right row (a Splitter's or an Intern's item that came off a right row), and
- * NOROW for a part with no row (a machine, a Bundler, a Returns Drop: read as the left row). No
+ * left row (a Returns Drop's junk too), -2 for the right row (a Splitter's or an Intern's item that
+ * came off a right row), and NOROW for a machine's or a Bundler's product (read as the left row). No
  * side effects.
  *   belt: two rows (0.4.03); which one the item lands on is landing's rule. From behind (or, on a
  *         corner, from the side that feeds it: see beltShapes), if that row's last item is at least
@@ -796,10 +803,12 @@ function chainWants(state, i, p, code, row) {
  * Which hand of the Bundler p an item handed over with `row` (as wants takes it) goes into (0.5), or
  * -1 if that hand is full: an item of a row (a belt's or an Overpass lane's row, or a part's -1 - row)
  * into the hand for that row, 0 the left; an item with no row (NOROW: a machine's or another
- * Bundler's front) into whichever hand is empty, the left first.
+ * Bundler's front) into the left hand, as it counts as the left row everywhere (the conductor's
+ * decision after the review of 0.5, from the owner's "Both left and right side of the belt need to be
+ * supplied": a single stream into a Bundler fills one hand and waits, and upgrading one stream takes
+ * a BOGO Machine, which hands its copies on as items of each row, or a second feed on the right row).
  */
 export function bundleHand(p, row) {
-  if (row === NOROW) return !p.h ? 0 : !p.h2 ? 1 : -1;
   const k = itemRow(row);
   return (k ? p.h2 : p.h) ? -1 : k;
 }
@@ -1199,10 +1208,12 @@ export function stepBack(state, ev = null) {
       }
       case BOGO: {
         // (0.5) Copies the item it holds for bogoTicks, then holds two of it, a left and a right
-        // copy. Onto a belt or an Overpass lane straight in front, the left copy goes on its left
-        // row and the right on its right, each waiting only for its own row; into anything else,
-        // the left one first (as an item of the left row), then the right (of the right row). It
-        // starts on the next item only once both copies have gone.
+        // copy. Each is offered on its own every tick, the left one first: the left as an item of
+        // the left row, the right of the right row (so onto a belt or an Overpass lane straight in
+        // front, one on each row, and into a Bundler, one in each hand), each waiting only for its
+        // own way in. (Until the review of 0.5 the right copy waited for the left one unless a belt
+        // was in front, which jammed a Bundler whose left hand was already full.) It starts on the
+        // next item only once both copies have gone.
         if (p.t > 0 && --p.t === 0) {
           p.cp = p.h;
           p.cp2 = p.h;
@@ -1211,10 +1222,8 @@ export function stepBack(state, ev = null) {
         }
         const front = to[m * 4];
         if ((p.cp || p.cp2) && front >= 0) {
-          const q = back[front];
-          const lane = !!q && ((q.k === 'conv' && q.d === d) || (q.k === 'over' && c.od[front * 2 + (d & 1)] === d));
           if (p.cp && give(state, front, p.cp, d, 0, -1)) p.cp = 0;
-          if (p.cp2 && (lane || !p.cp) && give(state, front, p.cp2, d, 0, -2)) p.cp2 = 0;
+          if (p.cp2 && give(state, front, p.cp2, d, 0, -2)) p.cp2 = 0;
         }
         if (p.cp || p.cp2 || p.t > 0) break;
         if (p.h) p.t = bogoTicks(state, p.h);

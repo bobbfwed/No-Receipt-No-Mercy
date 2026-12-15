@@ -339,15 +339,58 @@ test('the Bundler needs both hands, refuses junk, takes its time by the higher b
   assert.equal(p.m, supplyCode(0, 2), 'and the next, two Store Brand Colas, under way');
   assert.equal(p.t, bundleTicks(s, COLA, COLA));
   assert.equal(bundleTicks(s, COLA, COLA), Math.round(BACK.bundleSecs[1] * TICK_HZ));
-  // An item with no row (a machine's front) goes to whichever hand is empty, the left first.
+  // An item with no row (a machine's front) counts as the left row, as everywhere: the left hand
+  // only (the conductor's decision after the review of 0.5; until then whichever hand was empty).
   const m = blank();
   lay(m, 5, 5, 'still', E).out = SPITE;
   const q = lay(m, 6, 5, 'bundle', E);
   run(m, 1);
   assert.deepEqual([q.h, q.h2], [SPITE, 0]);
   at(m, 5, 5).out = COLA;
-  run(m, 2);
-  assert.deepEqual([q.h, q.h2, q.m], [0, 0, supplyCode(1, 1)], 'the right hand next, and it starts');
+  run(m, 5);
+  assert.deepEqual([q.h, q.h2, q.m, at(m, 5, 5).out], [SPITE, 0, 0, COLA], 'never into the right hand: it waits');
+});
+
+test('the owner\'s "both sides need to be supplied": a Still straight into a Bundler makes nothing; through a BOGO Machine it makes Name Brand', () => {
+  const run2 = (withBogo) => {
+    const s = blank();
+    lay(s, 2, 5, 'drop');
+    lay(s, 3, 5, 'still', E);
+    if (withBogo) lay(s, 4, 5, 'bogo', E);
+    const x = withBogo ? 5 : 4;
+    lay(s, x, 5, 'bundle', E);
+    row(s, x + 1, x + 4, 5, E);
+    lay(s, x + 5, 5, 'bin');
+    s.back[idx(s, 2, 5)].lv = 4;
+    const ev = run(s, 30 * TICK_HZ);
+    return { s, x, ev };
+  };
+  const a = run2(false);
+  assert.equal(a.ev.filter((e) => e.e === 'made' && e.i === idx(a.s, a.x, 5)).length, 0, 'nothing comes out');
+  assert.deepEqual([at(a.s, a.x, 5).h, at(a.s, a.x, 5).h2], [SPITE, 0], 'one hand full, waiting for the right row');
+  assert.ok(at(a.s, 3, 5).out, 'and the Still is held up behind it');
+  const b = run2(true);
+  const out = b.ev.filter((e) => e.e === 'made' && e.i === idx(b.s, b.x, 5)).map((e) => e.c);
+  assert.ok(out.length >= 5, `${out.length} made`);
+  assert.ok(out.every((c) => c === supplyCode(2)), 'every one Name Brand Spite');
+});
+
+test('a BOGO Machine laid behind a Bundler that already holds a left-hand item: its copies still go in, and bundles keep coming (the review of 0.5)', () => {
+  const s = blank();
+  row(s, 2, 5, 5, E);
+  const bd = lay(s, 6, 5, 'bundle', E);
+  lay(s, 7, 5, 'conv', E); lay(s, 8, 5, 'bin');
+  give(s, idx(s, 2, 5), SPITE, E, 0, 0);
+  run(s, 60);
+  assert.deepEqual([bd.h, bd.h2], [SPITE, 0], 'a lone Spite in the left hand');
+  // The player lays a BOGO Machine on the belt behind it, then Cola comes down the line.
+  assert.ok(applyCommand(s, 0, { c: 'place', k: 'bogo', x: 5, y: 5, d: E, f: 1 }).ok);
+  const ev = [];
+  for (let k = 0; k < 20; k++) { give(s, idx(s, 2, 5), COLA, E, 0, 0); run(s, 30, ev); }
+  const made = ev.filter((e) => e.e === 'made' && e.i === idx(s, 6, 5)).map((e) => e.c);
+  assert.ok(made.length >= 5, `bundles keep coming (${made.length})`);
+  assert.equal(made[0], supplyCode(1, 1), 'the first: the waiting Spite with the right-hand Cola');
+  assert.ok(made.slice(1).every((c) => c === supplyCode(0, 2)), 'then Cola pairs, a brand up');
 });
 
 test('BOGO Machine straight into a Bundler turns one stream of Store Brand into Name Brand', () => {
@@ -557,7 +600,7 @@ function movable(s) {
     if ((BUILD[p.k].supply || p.k === 'bundle') && p.out && front >= 0 && wants(s, front, p.out, p.d, 0, -3)) out.push(`o${i}:${p.out}`);
     if (p.k === 'bogo' && front >= 0) {
       if (p.cp && wants(s, front, p.cp, p.d, 0, -1)) out.push(`c${i}:${p.cp}`);
-      if (p.cp2 && !p.cp && wants(s, front, p.cp2, p.d, 0, -2)) out.push(`c2${i}:${p.cp2}`);
+      if (p.cp2 && wants(s, front, p.cp2, p.d, 0, -2)) out.push(`c2${i}:${p.cp2}`);
     }
     if (p.k === 'intern' && p.h && p.t <= 0) {
       const up = internReach(s, i).some((ai) => takesSupply(s.grid[ai], p.h, s));
@@ -571,45 +614,65 @@ function movable(s) {
   return out;
 }
 
-test('the stuck-item fuzz: random layouts with every part, under random security, edited while running: nothing waits while it has room or a taker', () => {
-  const KINDS = ['conv', 'conv', 'conv', 'conv', 'conv', 'conv', 'split', 'over', 'intern', 'bin', 'still', 'cannery', 'spooler', 'bender', 'bundle', 'bogo', 'shove', 'swap', 'shuffle'];
-  const SHOP = ['sprinkler', 'forklift', 'samples', 'crate', 'wetfloor'];
-  const SUPPLIES = [SPITE, COLA, CORD, WIRE, supplyCode(1, 1), supplyCode(2, 0, 1), supplyCode(0, 3), supplyCode(1, 1, 1, 1)];
-  let moved = 0, worst = 0;
-  for (let seed = 1; seed <= 24; seed++) {
-    const s = blank();
-    s.rng = seed * 7919;
-    const r = (n) => Math.floor(rand(s) * n);
-    // A random layout on the inner 18 x 10 tiles, about half of them filled.
-    for (let n = 0; n < 110; n++) {
-      const x = 1 + r(18), y = 1 + r(10);
-      if (s.back[idx(s, x, y)]) continue;
-      lay(s, x, y, KINDS[r(KINDS.length)], r(4));
-    }
-    for (let n = 0; n < 3; n++) { const x = 1 + r(18), y = 1 + r(10); if (!s.back[idx(s, x, y)]) lay(s, x, y, 'drop'); }
-    for (let n = 0; n < 14; n++) {
-      const k = SHOP[r(SHOP.length)], x = 1 + r(18), y = 1 + r(10);
-      if (applyCommand(s, 0, { c: 'place', k, x, y }).ok && Object.hasOwn(BUILD[k], 'hatch') && r(2)) applyCommand(s, 0, { c: 'wire', x, y, d: r(4) });
-    }
+const FUZZ_KINDS = ['conv', 'conv', 'conv', 'conv', 'conv', 'conv', 'split', 'over', 'intern', 'intern', 'bin', 'still', 'cannery', 'spooler', 'bender', 'bundle', 'bogo', 'bogo', 'shove', 'swap', 'shuffle'];
+const FUZZ_SHOP = ['sprinkler', 'sprinkler', 'forklift', 'samples', 'crate', 'wetfloor'];
+const FUZZ_SUPPLIES = [SPITE, COLA, CORD, WIRE, supplyCode(1, 1), supplyCode(2, 0, 1), supplyCode(0, 3), supplyCode(1, 1, 1, 1), supplyCode(4, 4, 4, 4)];
+
+/**
+ * A random world for the fuzz tests on the bare map: about half of the inner 18 x 10 tiles of The
+ * Back filled with `kinds`, a few Returns Drops (with `drops`), and 1 x 1 buildings and wrecks on the
+ * shop floor above, put straight into the grid (the bare map has no tills for a place command's
+ * route check), security with a random wire direction now and then.
+ */
+function fuzzWorld(seed, kinds = FUZZ_KINDS, drops = true) {
+  const s = blank();
+  s.rng = seed * 7919;
+  const r = (n) => Math.floor(rand(s) * n);
+  for (let n = 0; n < 110; n++) {
+    const x = 1 + r(18), y = 1 + r(10);
+    if (!s.back[idx(s, x, y)]) lay(s, x, y, kinds[r(kinds.length)], r(4));
+  }
+  if (drops) for (let n = 0; n < 3; n++) { const x = 1 + r(18), y = 1 + r(10); if (!s.back[idx(s, x, y)]) lay(s, x, y, 'drop'); }
+  for (let n = 0; n < 24; n++) {
+    const x = 1 + r(18), y = 1 + r(10), i = idx(s, x, y);
+    if (s.grid[i]) continue;
+    const k = FUZZ_SHOP[r(FUZZ_SHOP.length)];
+    if (n % 6 === 5) { s.rubble.push({ i, k, d: 0, o: 0 }); continue; } // a wreck: takes nothing
+    s.grid[i] = { k, o: 0, cd: 0 };
+    if (BUILD[k].hatch && r(2)) s.grid[i].wd = r(4);
+  }
+  s.gridVer++;
+  return { s, r };
+}
+/** The fuzz's inputs for one tick: supplies onto random belts, and security using its stock now and then. */
+function fuzzInputs(s, r, t, supplies = true) {
+  if (supplies && t % 3 === 0) {
+    const x = 1 + r(18), y = 1 + r(10), p = at(s, x, y);
+    if (p && p.k === 'conv') give(s, idx(s, x, y), FUZZ_SUPPLIES[r(FUZZ_SUPPLIES.length)], p.d, 0, r(2));
+  }
+  if (t % 20 === 0) for (const b of s.grid) if (b && b.s) for (const tr of SUPPLY_TRACKS) if (b.s && b.s[tr]) b.s[tr][1] = Math.max(1, b.s[tr][1] - 15);
+  if (t % 97 === 50) { const q = s.back.findIndex((v) => v && v.k === 'shove'); if (q >= 0) applyCommand(s, 0, { c: 'side', f: 1, x: q % s.w, y: (q / s.w) | 0 }); }
+}
+
+test('the stuck-item fuzz: random layouts with every part, under random security and wrecks, edited while running: nothing waits while it has room or a taker', () => {
+  let moved = 0, worst = 0, ups = 0;
+  for (let seed = 1; seed <= 32; seed++) {
+    const { s, r } = fuzzWorld(seed);
     const since = new Map();
-    for (let t = 0; t < 500; t++) {
-      // Supplies of all sorts onto random belts, from behind.
-      if (t % 3 === 0) {
-        const x = 1 + r(18), y = 1 + r(10), p = at(s, x, y);
-        if (p && p.k === 'conv') give(s, idx(s, x, y), SUPPLIES[r(SUPPLIES.length)], p.d, 0, r(2));
-      }
-      // Edits while running: a part replaced, a part turned, a Side Shover flipped, a building sold or bought.
+    for (let t = 0; t < 600; t++) {
+      fuzzInputs(s, r, t);
+      // Edits while running: a part replaced or turned, a building sold, bought or wrecked.
       if (t % 50 === 25) {
         const x = 1 + r(18), y = 1 + r(10), i = idx(s, x, y), p = s.back[i];
         const what = r(4);
-        if (what === 0 && p && p.k !== 'drop') { s.back[i] = 0; lay(s, x, y, KINDS[r(KINDS.length)], r(4)); } else if (what === 1 && p && BUILD[p.k].rot) { p.d = (p.d + 1) & 3; s.backVer++; } else if (what === 2) { const q = s.back.findIndex((v) => v && v.k === 'shove'); if (q >= 0) applyCommand(s, 0, { c: 'side', f: 1, x: q % s.w, y: (q / s.w) | 0 }); } else if (s.grid[i]) applyCommand(s, 0, { c: 'remove', x, y }); else applyCommand(s, 0, { c: 'place', k: SHOP[r(SHOP.length)], x, y });
+        if (what === 0 && p && p.k !== 'drop') { s.back[i] = 0; lay(s, x, y, FUZZ_KINDS[r(FUZZ_KINDS.length)], r(4)); } else if (what === 1 && p && BUILD[p.k].rot) { p.d = (p.d + 1) & 3; s.backVer++; } else if (what === 2 && s.grid[i]) { s.rubble.push({ i, k: s.grid[i].k, d: 0, o: 0 }); s.grid[i] = 0; s.gridVer++; } else if (!s.grid[i]) { s.grid[i] = { k: FUZZ_SHOP[r(FUZZ_SHOP.length)], o: 0, cd: 0 }; s.gridVer++; }
         since.clear();
       }
-      // Security uses its stock now and then, so it keeps wanting more.
-      if (t % 20 === 0) for (const b of s.grid) if (b && b.s) { for (const tr of ['dmg', 'spd', 'rng', 'wire']) if (b.s && b.s[tr]) { b.s[tr][1] = Math.max(1, b.s[tr][1] - 15); } }
-      const before = JSON.stringify(s.back);
-      stepBack(s, []);
-      if (JSON.stringify(s.back) !== before) moved++;
+      const ev = [], was = checksum(s);
+      stepBack(s, ev);
+      if (checksum(s) !== was) moved++;
+      ups += ev.filter((e) => e.e === 'stocked').length;
+      for (const e of ev) if (e.e === 'stocked') assert.ok(hatchOver(s, e.i) === e.i, `seed ${seed}: stocked a standing hatch building, never rubble`);
       const now = new Set(movable(s));
       for (const k of [...since.keys()]) if (!now.has(k)) since.delete(k);
       for (const k of now) {
@@ -620,7 +683,83 @@ test('the stuck-item fuzz: random layouts with every part, under random security
       }
     }
   }
-  assert.ok(moved > 5000, `things moved (${moved} ticks)`);
+  assert.ok(moved > 9000, `things moved (${moved} ticks)`);
+  assert.ok(ups > 50, `security was stocked (${ups} items)`);
+});
+
+/**
+ * The items in The Back for the conservation check: every item on a lane, in a hand, a slot or a
+ * copy, a bundle being made counting as the two items it was made of.
+ */
+function itemCount(s) {
+  let n = 0;
+  for (const p of s.back) {
+    if (!p) continue;
+    for (const it of [p.it, p.it2, p.a, p.a2, p.b, p.b2]) if (Array.isArray(it)) n += it.length / 2;
+    for (const fld of ['h', 'h2', 'out', 'cp', 'cp2']) if (p[fld]) n++;
+    if (p.m) n += 2;
+  }
+  return n;
+}
+
+test('the fuzz keeps count: every tick, items appear and go only as the made, stocked and binned events say', () => {
+  // (No machines or drops: their junk comes and goes with no event. Supplies only, so a bin always
+  // says what it took.)
+  const kinds = FUZZ_KINDS.filter((k) => !BUILD[k].supply);
+  let checked = 0, events = 0;
+  for (let seed = 101; seed <= 130; seed++) {
+    const { s, r } = fuzzWorld(seed, kinds, false);
+    for (let t = 0; t < 600; t++) {
+      fuzzInputs(s, r, t, t < 400);
+      if (t < 400) fuzzInputs(s, r, 3, true); // (more supplies: one every tick)
+      const before = itemCount(s), ev = [];
+      stepBack(s, ev);
+      let delta = 0;
+      for (const e of ev) {
+        if (e.e === 'stocked' || e.e === 'binned') delta--;
+        else if (e.e === 'made') delta += s.back[e.i].k === 'bogo' ? 1 : -1; // one item into two; two into one
+      }
+      events += ev.length;
+      assert.equal(itemCount(s), before + delta, `seed ${seed}, tick ${t}: ${ev.map((e) => e.e).join(' ')}`);
+      checked++;
+    }
+  }
+  assert.ok(events > 200, `${events} events`);
+});
+
+test('the fuzz copied through JSON at a random tick, with every new part in it, carries on identically', () => {
+  for (let seed = 201; seed <= 225; seed++) {
+    const { s, r } = fuzzWorld(seed);
+    const cut = 50 + r(300);
+    for (let t = 0; t < cut; t++) { fuzzInputs(s, r, t); stepBack(s, []); }
+    const c = JSON.parse(JSON.stringify(s));
+    const rc = (n) => Math.floor(rand(c) * n);
+    for (let t = cut; t < cut + 400; t++) {
+      fuzzInputs(s, r, t); stepBack(s, []);
+      fuzzInputs(c, rc, t); stepBack(c, []);
+      assert.equal(checksum(c), checksum(s), `seed ${seed}: copied at ${cut}, drifts at ${t}`);
+    }
+    assert.equal(JSON.stringify(c.back), JSON.stringify(s.back));
+    assert.equal(JSON.stringify(c.grid), JSON.stringify(s.grid));
+  }
+});
+
+test('an Unpaid Intern does not hand up to rubble, nor pick up for it', () => {
+  const s = blank();
+  lay(s, 5, 5, 'conv', S);
+  const p = lay(s, 6, 5, 'intern', E); // nothing in front of him
+  s.rubble.push({ i: idx(s, 7, 5), k: 'sprinkler', d: 0, o: 0 }, { i: idx(s, 6, 5), k: 'forklift', d: 0, o: 0 });
+  at(s, 5, 5).it = [SPITE, END];
+  assert.deepEqual(internReach(s, idx(s, 6, 5)), []);
+  run(s, 30);
+  assert.equal(p.h, 0, 'nothing picked up');
+  assert.deepEqual(codesOn(at(s, 5, 5).it), [SPITE]);
+  // Holding something already: it stays in his hand.
+  p.h = SPITE; p.t = 0;
+  const ev = run(s, 30);
+  assert.equal(p.h, SPITE);
+  assert.ok(!ev.some((e) => e.e === 'stocked'));
+  assert.ok(!isSupplied(s, idx(s, 7, 5)));
 });
 
 // ---- speed --------------------------------------------------------------------------------------

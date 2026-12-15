@@ -891,9 +891,9 @@ test('a part laid on a plain belt replaces it, for its price less what the belt 
   assert.ok(applyCommand(p, 0, { c: 'place', k: 'over', x: 5, y: 5, f: 1 }).ok);
   assert.equal(p.players[0].cash, 0);
   assert.equal(at(p, 5, 5).c ?? BUILD.over.cost, BUILD.over.cost, 'five on the belt, ten more: spent in all');
-  // Anything that is not a plain belt still refuses; drops and Dumbwaiters stay.
+  // Anything that is not a plain belt still refuses: a drop, a Bundler (0.5; a Dumbwaiter until then).
   lay(p, 7, 5, 'drop');
-  p.back[idx(p, 8, 5)] = { k: 'lift', a: idx(p, 8, 5) };
+  lay(p, 8, 5, 'bundle', E);
   p.players[0].cash = 1e6;
   for (const [x, k] of [[5, 'split'], [7, 'split'], [8, 'still']]) assert.equal(canPlaceBack(p, k, x, 5, 0), 'occupied', `${k} on ${x}`);
 });
