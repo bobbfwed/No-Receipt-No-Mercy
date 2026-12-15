@@ -50,7 +50,7 @@
 // that ran out, as 'tile:track'), turned (dads Razor Wire turned away and charged for).
 import {
   queueTrainingWave, setTrainingCash, addTrainingDrops, TUNE, BUILD, BACK, TICK_HZ, sizeOf, wireLive, unitsIn, stockCap,
-  dropTicks, makeTicks, rebrandTicks, dropUpCost, reinforceCost, itemType, usesPer,
+  dropTicks, makeTicks, bundleTicks, dropUpCost, reinforceCost, brandOf, singleSupply, usesPer,
 } from '../sim/index.js';
 import { tierRows, fmt } from '../content/facts.js';
 
@@ -150,7 +150,9 @@ const BACK_SHARE = `${Math.round(TUNE.sellBack * 100)}%`;
 const secs = (t) => fmt(t / TICK_HZ);
 const JUNK_SECS = secs(dropTicks(0, {}));
 const MAKE_SECS = secs(makeTicks({}));
-const REBRAND_SECS = [1, 2, 3].map((t) => secs(rebrandTicks({}, t)));
+// (0.5: the Rebrander is gone; until the teaching step rewrites its lesson, the Bundler's times for
+// a brand up from two of the brand below.)
+const REBRAND_SECS = [1, 2, 3].map((t) => secs(bundleTicks({}, singleSupply('dmg', t), singleSupply('dmg', t))));
 const CAP = stockCap(null);
 const hit = (k, tier) => fmt(tierRows(k, 'dmg')[tier].dmg);
 const FORK_SHOTS = usesPer('forklift', 'dmg', 1);
@@ -166,11 +168,12 @@ const HITS_WORD = ['no', 'one', 'two', 'three', 'four'][TUNE.smashMax] ?? String
 // The Back's hotkeys, as its build bar numbers them (BACK_GROUPS in src/ui/input.js: what moves
 // things, then what makes them, then what sorts rows (0.4.04), in the order of BUILD; keys 1 to 9,
 // 0, - and =).
+// (0.5: the Bundler and BOGO Machine stand with the machines; the BOGO Machine has no key.)
 const BACK_ORDER = [
-  ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && !BUILD[k].sort && k !== 'rebrand'),
-  ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && (BUILD[k].supply || k === 'rebrand')),
+  ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && !BUILD[k].machine && !BUILD[k].sort),
+  ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && (BUILD[k].supply || BUILD[k].machine)),
   ...Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && BUILD[k].sort),
-];
+].filter((k) => k !== 'bogo');
 const KEY = (k) => ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='][BACK_ORDER.indexOf(k)] || '';
 
 /**
@@ -299,9 +302,9 @@ const dropAt = (s) => atB(s, DROP[0], DROP[1]);
 /** Any supply anywhere downstream of the Still: on the line, in a part, or stocked. */
 const spiteSeen = (s) => {
   const p = atB(s, ...STILL);
-  if (p && p.out && itemType(p.out) === 1) return true;
+  if (p && p.out && brandOf(p.out, 'dmg') > 0) return true;
   // (Either row of a belt: 0.4.03.)
-  const spite = (it) => !!it && it.some((c, n) => n % 2 === 0 && itemType(c) === 1);
+  const spite = (it) => !!it && it.some((c, n) => n % 2 === 0 && brandOf(c, 'dmg') > 0);
   return LINE.some(([x, y]) => { const q = atB(s, x, y); return q && (spite(q.it) || spite(q.it2)); });
 };
 /** The Forklift full of Store Brand Spite: Name Brand cannot go up until it has fired some. */
@@ -976,7 +979,7 @@ export function createTutorial(session, { onChange = () => {}, floor = null, set
       if (e.e === 'rail') facts.beam = Math.max(facts.beam, e.n);
       if (e.e === 'smash') { facts.smashed++; if (e.k === 'crate') facts.smashedCrate++; }
       if (e.e === 'rebuilt') facts.rebuilt += e.n;
-      if (e.e === 'made') { facts.made++; if (itemType(e.c) === 1) facts.spite++; }
+      if (e.e === 'made') { facts.made++; if (brandOf(e.c, 'dmg') > 0) facts.spite++; }
       if (e.e === 'stockOut') facts.outs.push(`${e.i}:${e.t}`);
       if (e.e === 'turned' && !e.free) facts.turned++;
       if (e.e === 'waveStart') facts.waveStarts++;

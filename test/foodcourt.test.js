@@ -1,5 +1,6 @@
 // Tests for the Food Court store design: its furniture, and that it never gets in the way of
-// the rules (shoppers reach the tills, the entrances and tills stay clear, the Returns Drops are free).
+// the rules (shoppers reach the tills, the entrances and tills stay clear, the Returns Drops have
+// open floor beside them).
 // Run with: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,23 +97,25 @@ test('the floor in front of every entrance and every till is clear', () => {
   }
 });
 
-test('no Returns Drop is under or beside furniture, however many entrances there are', () => {
-  // (Until 0.4 this was the old factory's marked floor, which the furniture still keeps clear of:
-  // the drops stand on its Loading Bay patches.)
+test('every Returns Drop stands in furniture (or the wall) with open floor beside it, however many entrances there are', () => {
+  // (Until 0.5 the drops stood on open floor, clear of all furniture; since 0.5 they stand in the
+  // store's obstacles so they take no floor: test/drops.test.js. The wall gets the ones whose old
+  // place was nearer it than any furniture.)
   for (const size of SIZES) for (let slots = 1; slots <= 7; slots++) {
     const s = createGame({ map: { design: 'food', size, slots } });
-    let marked = 0;
+    let marked = 0, inFurniture = 0;
     for (let i = 0; i < s.back.length; i++) {
       if (!s.back[i] || s.back[i].k !== 'drop') continue;
       marked++;
       const x = i % s.w, y = (i / s.w) | 0;
-      assert.equal(s.tiles[i], '.', `${size}: a drop at ${x},${y} is under something solid`);
-      // A tile all round: The Back's walls are the shop's, so its front must be open for a belt.
-      for (let ny = y - 1; ny <= y + 1; ny++) {
-        for (let nx = x - 1; nx <= x + 1; nx++) assert.equal(s.decor[ny * s.w + nx], ' ', `${size}: furniture beside the drop at ${nx},${ny}`);
-      }
+      assert.equal(s.tiles[i], '#', `${size}: the drop at ${x},${y} is on open floor`);
+      if (s.decor[i] !== ' ') inFurniture++;
+      // The Back's walls are the shop's, so a belt needs open floor beside it.
+      const open = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => x + dx >= 0 && x + dx < s.w && s.tiles[(y + dy) * s.w + x + dx] === '.');
+      assert.ok(open, `${size}: no open floor beside the drop at ${x},${y}`);
     }
     assert.ok(marked > 0);
+    assert.ok(inFurniture > 0, `${size}: no drop in the furniture`);
   }
 });
 

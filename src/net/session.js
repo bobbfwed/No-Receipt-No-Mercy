@@ -200,8 +200,8 @@ export function checksum(s) {
   // The Back (0.4), in one pass: how many items are on it (belts, Overpass lanes and the one-item
   // hands), the sums of their positions and codes, each weighted by a number from its tile so an
   // item on the wrong tile shows; the Splitters' hands and turns, the Interns' hands and timers, the
-  // Returns Drops' timers and levels; the machines' and Rebranders' counters and what they hold
-  // (0.4, stage 3); the Dumbwaiters' buildings; and the layout's version. Whole numbers, so exact
+  // Returns Drops' timers and levels; the machines', Bundlers' and BOGO Machines' counters and what
+  // they hold (0.4, stage 3; 0.5); and the layout's version. Whole numbers, so exact
   // (the sums stay far below where whole numbers stop being exact).
   if (s.back) {
     let n = 0, pos = 0, codes = 0, parts = 0, wt = 1;
@@ -217,15 +217,19 @@ export function checksum(s) {
       const wt2 = wt + 1031;
       if (p.it) lane(p.it, wt);
       if (p.it2) lane(p.it2, wt2);
-      // (A Dumbwaiter's `a` is its building's tile, not a lane.)
-      if (p.k === 'lift') { parts += (p.a + 1) * 13 * wt; continue; }
       if (p.a) lane(p.a, wt);
       if (p.a2) lane(p.a2, wt2);
       if (p.b) lane(p.b, wt);
       if (p.b2) lane(p.b2, wt2);
       if (p.h) n++;
-      if (p.q) for (let k = 0; k < p.q.length; k++) { n++; codes += p.q[k] * wt; }
       if (p.out) { n++; codes += p.out * wt; }
+      // (0.5: a Bundler's bundle in the making, a BOGO Machine's two copies, a Side Shover's side, an
+      // Intern's turn among the buildings he hands up to.)
+      if (p.m) { n++; codes += p.m * wt; }
+      if (p.cp) { n++; codes += p.cp * wt; }
+      if (p.cp2) { n++; codes += p.cp2 * wt2; }
+      if (p.sd) parts += 43 * wt;
+      if (p.hu) parts += (p.hu | 0) * 47 * wt;
       parts += ((p.h | 0) * 7 + (p.r | 0) * 3 + (p.t | 0) * 5 + (p.lv | 0) * 11 + (p.d | 0) + (p.n | 0) * 17) * wt;
       // (The row a Splitter's or an Intern's held item came from, 0.4.03: it goes back onto it.)
       if (p.hr) parts += 29 * wt;

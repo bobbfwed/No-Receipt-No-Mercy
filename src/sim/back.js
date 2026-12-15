@@ -12,14 +12,13 @@
 //                                              it came in on (0 left, 1 right; absent reads 0), the
 //                                              row it goes back onto; r: which way took the last one
 //                                              (0 front, 1 left, 2 right)
-//   Side Splitter { k: 'sidesplit', o, d, h, h2, w }  (0.4.04) two hands: h the item that came in
-//                                              on the left row, h2 the right (0 when empty); the
-//                                              left one goes out of its left side, the right one
-//                                              out of its right, either straight on when its side
-//                                              will not take it; w: the hand that tries straight on
-//                                              first next time (0 left, 1 right)
-//   Side Swapper  { k: 'swap', o, d, h, h2, w }  (0.4.04) h came in on the left row and goes on
-//                                              along the right; h2 the other way round; w as above
+//   Side Swapper  { k: 'swap', o, d, h, h2, w }  (0.4.04) two hands: h the item that came in on the
+//                                              left row, h2 the right (0 when empty); h goes on
+//                                              along the right row, h2 along the left; w: the hand
+//                                              that tries first next time (0 left, 1 right)
+//   Side Shover   { k: 'shove', o, d, h, h2, w, sd }  (0.5) hands as a Side Swapper's; both go on
+//                                              along row sd (0 left, the default; 1 right), which
+//                                              the `side` command flips
 //   Shuffler      { k: 'shuffle', o, d, h, h2, l, l2, r, w }  (0.4.04) h goes on along the left row,
 //                                              h2 the right; l, l2: the last item given to each
 //                                              (0 none yet); r: the row for the next item when the
@@ -31,32 +30,38 @@
 //                                              read from the layout (see overpassDirs), never
 //                                              stored; r: bit 0 is lane a's next row to go first,
 //                                              bit 1 lane b's (as a belt's r)
-//   Unpaid Intern { k: 'intern', o, d, h, hr, t, r }  h: the item in his hand; hr: the row he took
-//                                              it from (as a Splitter's); t: ticks before he hands it
-//                                              on; r: the row he takes from when the best item of
-//                                              each row is level, the one he did not take from last
+//   Unpaid Intern { k: 'intern', o, d, h, hr, t, r, hu }  h: the item in his hand; hr: the row he
+//                                              took it from (as a Splitter's); t: ticks before he
+//                                              hands it on; r: the row he takes from when the best
+//                                              item of each row is level, the one he did not take
+//                                              from last; hu (0.5): which of the buildings in his
+//                                              reach (internReach) is offered his item first next
+//                                              time (absent reads 0)
 //   Returns Drop  { k: 'drop', t, lv, r }      t: ticks to the next junk; lv: its cash level (the dropUp
 //                                              command); r: the way (0-3, as DIRS) that took the last
 //                                              junk; owned by nobody. No facing since 0.4.01: it
 //                                              shares out to its four sides like a Splitter
 //   Clearance Bin { k: 'bin', o }
 //   machine       { k, o, d, n, t, out }       k: still, cannery, spooler or bender (BUILD[k].supply
-//                                              is the supply it makes); n: junk waiting (up to 2);
-//                                              t: ticks left on the one being worked; out: the supply
-//                                              made and waiting to go out of its front (0 if none)
-//   Rebrander     { k: 'rebrand', o, d, q: [codes], t, out }  q: the supplies it holds, the one being
-//                                              worked first while t > 0 (up to 2 more waiting); t, out
-//                                              as a machine's
-//   Dumbwaiter    { k: 'lift', a }             under every tile of a security building with `lift`;
-//                                              a: the building's anchor tile. Made and taken away by
-//                                              syncLifts, never by a player
-// An item is a small whole number (itemCode). A position on a belt is a whole number from 0 (just
-// come on) to BACK.sub (leaving), so every browser moves items exactly alike.
+//                                              is the track of the supply it makes); n: junk waiting
+//                                              (up to 2); t: ticks left on the one being worked; out:
+//                                              the supply made and waiting to go out of its front (0
+//                                              if none)
+//   Bundler       { k: 'bundle', o, d, h, h2, m, t, out }  (0.5) h: the item in its left hand, h2
+//                                              its right (0 when empty); m: the bundle being made
+//                                              while t > 0 (0 if none); t, out as a machine's
+//   BOGO Machine  { k: 'bogo', o, d, h, t, cp, cp2 }  (0.5) h: the item being copied (or waiting
+//                                              to start, while t is 0); t: ticks left; cp, cp2: the
+//                                              left and the right copy waiting to go out (0 once gone)
+// An item is a small whole number (see "Items" below). A position on a belt is a whole number from
+// 0 (just come on) to BACK.sub (leaving), so every browser moves items exactly alike.
 //
-// Stock (stage 3): a building with a Dumbwaiter keeps what it is sent as `b.s` on the building, by
-// track, as runs in the order they arrived: { dmg: [tier, uses, tier, uses, ...], ... }. Whole
-// numbers only. A track's oldest run sets its level (levelIn in upgrades.js); using the building
-// takes uses off it (useWork, useStock); an empty track is deleted, and so is an empty `s`.
+// Stock (stage 3): a security building keeps what it is sent as `b.s` on the building, by track, as
+// runs in the order they arrived: { dmg: [tier, uses, tier, uses, ...], ... }. Whole numbers only.
+// A track's oldest run sets its level (levelIn in upgrades.js); using the building takes uses off it
+// (useWork, useStock); an empty track is deleted, and so is an empty `s`. Since 0.5 it takes its
+// supplies through hatches: straight off a belt (or an Overpass's top lane) under it, and from an
+// Unpaid Intern beside it (see "Hatches" below). Neither floor blocks the other.
 //
 // Every hand-over goes through wants() and give(), so a new part only has to answer those two.
 // Lanes and parts are stepped downstream first (a part after whatever it hands to), so a full line
@@ -64,8 +69,8 @@
 // in a WeakMap against state.backVer: it is never part of the state.
 import { BACK, BUILD, TICK_HZ, buildDef } from './constants.js';
 // (state.js and cards.js import from this file too. That is safe: none uses another while loading.)
-import { earn, bump, inBounds, idxOf, footprint } from './state.js';
-import { buildPrice, cardDrop, cardBin, cardRebrand, cardUnits, cardWork, cardUses } from './cards.js';
+import { earn, bump, inBounds, idxOf, tilesOf } from './state.js';
+import { buildPrice, cardDrop, cardBin, cardFast, cardUnits, cardWork, cardUses } from './cards.js';
 
 const SUB = BACK.sub, GAP = BACK.gap, STEP = BACK.step, END = BACK.end;
 /** Where an item lands when it comes onto a belt from the side. */
@@ -80,32 +85,115 @@ const ticks = (s) => Math.max(1, Math.round(s * TICK_HZ));
 export const JUNK = 1;
 
 /**
- * An item's number: 1 for junk; a supply is 10 * type + tier (type 1 Bottled Spite, 2 Rage Cola,
- * 3 Extension Cord, 5 Razor Wire; tier 1 Store Brand to 4 Platinum). Type 4 was Duct Tape until
- * 0.4.01: gone, and its number not reused.
+ * The four supplies, in the order of their digits in an item's number (0.5): Bottled Spite (track
+ * `dmg`), Rage Cola (`spd`), Extension Cord (`rng`), Razor Wire (`wire`). A track's place in this
+ * list is its supply's number everywhere in the rules (n below).
  */
-export const itemCode = (type, tier) => (type ? 10 * type + tier : JUNK);
-/** A supply's type (1, 2, 3 or 5), or 0 for junk. */
-export const itemType = (code) => (code / 10) | 0;
-/** A supply's tier (1 to 4), or 0 for junk. */
-export const itemTier = (code) => (code >= 10 ? code % 10 : 0);
-
-/**
- * The track (BUILD[k].up) each supply type stocks, by type (index 0, junk: none; index 4, Duct
- * Tape's track 'dur' until 0.4.01: none).
- */
-export const SUPPLY_TRACKS = [null, 'dmg', 'spd', 'rng', null, 'wire'];
+export const SUPPLY_TRACKS = ['dmg', 'spd', 'rng', 'wire'];
 /** Every track a building can hold stock in, in a fixed order (the checksum walks them so). */
-export const STOCK_TRACKS = ['dmg', 'spd', 'rng', 'wire'];
+export const STOCK_TRACKS = SUPPLY_TRACKS;
 
-/** True for a part that makes things and puts them out of its front: a machine or a Rebrander. */
-const makes = (p) => p.k === 'rebrand' || !!BUILD[p.k].supply;
+/** The value of each supply's digit in an item's number, by supply (SUPPLY_TRACKS order). */
+const PLACE = [1, 10, 100, 1000];
+/** Every supply item's number is at least this: the 1 in front of the four digits. */
+const SUPPLY_BASE = 10000;
 
 /**
- * The parts with a hand for each row of the belt behind them (0.4.04): the Side Splitter, the Side
- * Swapper and the Shuffler. Each takes from behind only, and only into an empty hand.
+ * Items (0.5, the owner's "combining keeps the best of each"). An item is a whole number. Junk is 1.
+ * A supply item is 10000 + 1000 * wire + 100 * cord + 10 * cola + spite, each digit the brand of
+ * that supply in it, 0 (not in it) to 4 (Platinum: 1 Store Brand, 2 Name Brand, 3 Premium), at
+ * least one of them not 0. So Store Brand Bottled Spite is 10001, Platinum Razor Wire 14000, and
+ * Name Brand Spite bundled with Premium Rage Cola 10032. (Until 0.5 a supply was 10 * type + tier,
+ * one supply to an item.)
+ * @returns {boolean} whether `code` is a supply item (anything but junk and nonsense)
  */
-const TWO_HANDS = new Set(['sidesplit', 'swap', 'shuffle']);
+export function isSupply(code) {
+  if (!(code > SUPPLY_BASE && code <= SUPPLY_BASE + 4444) || code !== (code | 0)) return false;
+  for (let n = 0; n < 4; n++) if (((code / PLACE[n]) | 0) % 10 > 4) return false;
+  return true;
+}
+
+/**
+ * The item holding each supply at the brand given (0 for none), in SUPPLY_TRACKS order: Bottled
+ * Spite, Rage Cola, Extension Cord, Razor Wire. Junk when every brand is 0. Brands are clamped to 0..4.
+ */
+export function supplyCode(spite = 0, cola = 0, cord = 0, wire = 0) {
+  const c = (v) => Math.max(0, Math.min(4, v | 0));
+  const s = c(spite), o = c(cola), r = c(cord), w = c(wire);
+  return s || o || r || w ? SUPPLY_BASE + 1000 * w + 100 * r + 10 * o + s : JUNK;
+}
+
+/** The item holding one supply, of track `track` ('dmg', 'spd', 'rng' or 'wire'), at `brand` (1 to 4). */
+export function singleSupply(track, brand = 1) {
+  const n = SUPPLY_TRACKS.indexOf(track);
+  return n < 0 || !(brand >= 1) ? JUNK : SUPPLY_BASE + PLACE[n] * Math.min(4, brand | 0);
+}
+
+/**
+ * The item holding one supply, named by the type number it had until 0.5 (1 Bottled Spite, 2 Rage
+ * Cola, 3 Extension Cord, 5 Razor Wire) at `tier` (1 to 4); junk for type 0. Kept for the tests and
+ * tools that make single supplies this way: it gives the 0.5 number (itemCode(1, 1) is 10001), never
+ * the old one. New code uses singleSupply or supplyCode.
+ */
+export const itemCode = (type, tier) => (type ? singleSupply(['', 'dmg', 'spd', 'rng', '', 'wire'][type] || '', tier) : JUNK);
+
+/** The brand (0 to 4) of supply n (its place in SUPPLY_TRACKS) in item `code`; 0 for junk. */
+export const brandAt = (code, n) => (code > SUPPLY_BASE ? ((code / PLACE[n]) | 0) % 10 : 0);
+
+/** The brand (0 to 4) of the supply of track `track` in item `code`; 0 when it has none, and for junk. */
+export const brandOf = (code, track) => {
+  const n = SUPPLY_TRACKS.indexOf(track);
+  return n < 0 ? 0 : brandAt(code, n);
+};
+
+/** The brands in an item, as [spite, cola, cord, wire] (SUPPLY_TRACKS order); all 0 for junk. */
+export function itemTiers(code) {
+  return [brandAt(code, 0), brandAt(code, 1), brandAt(code, 2), brandAt(code, 3)];
+}
+
+/** The highest brand in an item (1 to 4), 0 for junk. */
+export function itemTop(code) {
+  let top = 0;
+  for (let n = 0; n < 4; n++) { const b = brandAt(code, n); if (b > top) top = b; }
+  return top;
+}
+
+/**
+ * What a Bundler makes of items a and b (0.5, the owner's rule). Two identical items: one item with
+ * every supply in it a brand higher, Platinum staying Platinum (so two identical all-Platinum items
+ * give one of the same). Two different items: one item holding every supply either had, at the
+ * higher brand where both had it. Junk adds nothing (a Bundler never takes it).
+ */
+export function bundleOf(a, b) {
+  if (!isSupply(a)) return isSupply(b) ? b : JUNK;
+  if (!isSupply(b)) return a;
+  let out = SUPPLY_BASE;
+  for (let n = 0; n < 4; n++) {
+    const x = brandAt(a, n), y = brandAt(b, n);
+    const v = a === b ? (x ? Math.min(4, x + 1) : 0) : Math.max(x, y);
+    out += v * PLACE[n];
+  }
+  return out;
+}
+
+/**
+ * The row a part with no row of its own hands an item over with (0.5): a machine's, a Bundler's or a
+ * Returns Drop's front. Everything that cares about rows reads it as the left row (itemRow), as
+ * before; only a Bundler tells it apart, putting such an item in whichever hand is empty.
+ */
+const NOROW = -3;
+
+/** True for a part that makes things and puts them out of its front only: a machine, a Bundler, a BOGO Machine. */
+const makes = (p) => p.k === 'bundle' || p.k === 'bogo' || !!BUILD[p.k].supply;
+
+/**
+ * The parts with a hand for each row of the belt behind them (0.4.04): the Side Swapper, the
+ * Shuffler and (0.5) the Side Shover. Each takes from behind only, and only into an empty hand.
+ */
+const TWO_HANDS = new Set(['swap', 'shuffle', 'shove']);
+
+/** Whether part p takes items only from behind (travelling its way, d): every part with a facing but a belt and a machine. */
+const behindOnly = (p) => p.k === 'split' || p.k === 'intern' || p.k === 'bundle' || p.k === 'bogo' || TWO_HANDS.has(p.k);
 
 /**
  * Ticks between two pieces of junk from a Returns Drop with `lv` cash levels. With `state`, the
@@ -115,18 +203,34 @@ export const dropTicks = (lv = 0, state = null) =>
   Math.max(1, Math.round((BACK.dropSecs * BACK.dropMul ** (lv | 0) * TICK_HZ) / (state ? cardDrop(state) : 1)));
 
 /**
- * Ticks a machine takes to make one supply, and a Rebrander to raise one from `tier`, in this game
- * (the artisanal card slows both, asseenontv speeds the Rebrander up). The drawing of their progress
- * reads the same numbers.
+ * Ticks a machine takes to make one supply in this game (the artisanal card slows it). The drawing
+ * of its progress reads the same number.
  */
 export const makeTicks = (state) => ticks(BACK.makeSecs * cardWork(state));
-export const rebrandTicks = (state, tier) => ticks((BACK.rebrandSecs[tier] * cardWork(state)) / cardRebrand(state));
+/**
+ * Ticks a Bundler takes to bundle items a and b (0.5): BACK.bundleSecs by the higher top brand of
+ * the two (itemTop), so a pair holding a Premium supply takes as long as anything Premium; the
+ * artisanal card slows it, asseenontv speeds it up.
+ */
+export const bundleTicks = (state, a, b) =>
+  ticks((BACK.bundleSecs[Math.max(itemTop(a), itemTop(b))] * cardWork(state)) / cardFast(state));
+/** Ticks a BOGO Machine takes to copy item `code` (0.5): BACK.bogoSecs by its top brand, the same cards as a Bundler. */
+export const bogoTicks = (state, code) => ticks((BACK.bogoSecs[itemTop(code)] * cardWork(state)) / cardFast(state));
 
 /** The most units of one supply a building holds in this game (BACK.stockUnits; the regifting card adds). */
 export const stockCap = (state) => BACK.stockUnits + (state ? cardUnits(state) : 0);
 
-/** What a Clearance Bin pays for one supply of `tier` in this game (lootbox pays more). */
-const binPay = (state, tier) => (BACK.binPay[tier] || 0) * cardBin(state);
+/**
+ * What a Clearance Bin pays for item `code` in this game (lootbox pays more): nothing for junk; for
+ * a supply item, BACK.binPay at each supply's brand, added up (0.5: a bundle pays what its supplies
+ * would apart).
+ */
+export function binPayFor(state, code) {
+  if (!isSupply(code)) return 0;
+  let v = 0;
+  for (let n = 0; n < 4; n++) v += BACK.binPay[brandAt(code, n)] || 0;
+  return v * cardBin(state);
+}
 
 /**
  * A Returns Drop as the map puts it down (makeDrops in maps.js). It has no facing (0.4.01): it
@@ -164,10 +268,12 @@ export function newPart(k, o, d = 0) {
   if (k === 'conv') { p.it = []; p.it2 = []; }
   else if (k === 'split') { p.h = 0; p.hr = 0; p.r = 2; } // (r 2: the first item goes to the front)
   else if (k === 'over') { p.a = []; p.a2 = []; p.b = []; p.b2 = []; }
-  else if (k === 'intern') { p.h = 0; p.hr = 0; p.t = 0; }
-  else if (k === 'sidesplit' || k === 'swap') { p.h = 0; p.h2 = 0; p.w = 0; }
+  else if (k === 'intern') { p.h = 0; p.hr = 0; p.t = 0; p.hu = 0; }
+  else if (k === 'swap') { p.h = 0; p.h2 = 0; p.w = 0; }
+  else if (k === 'shove') { p.h = 0; p.h2 = 0; p.w = 0; p.sd = 0; }
   else if (k === 'shuffle') { p.h = 0; p.h2 = 0; p.l = 0; p.l2 = 0; p.r = 0; p.w = 0; }
-  else if (k === 'rebrand') { p.q = []; p.t = 0; p.out = 0; }
+  else if (k === 'bundle') { p.h = 0; p.h2 = 0; p.m = 0; p.t = 0; p.out = 0; }
+  else if (k === 'bogo') { p.h = 0; p.t = 0; p.cp = 0; p.cp2 = 0; }
   else if (BUILD[k].supply) { p.n = 0; p.t = 0; p.out = 0; }
   return p;
 }
@@ -177,8 +283,9 @@ export function newPart(k, o, d = 0) {
  * crossings, and a part placed on a belt): an Overpass keeps them all, on the lane that runs the
  * belt's way, each row on its own row (it on a or b, it2 on a2 or b2), at their positions; a
  * Splitter the item furthest along of both rows (level: the left row's), in its hand, with the row
- * it was on (hr), so it goes back onto that row; a Side Splitter, Side Swapper or Shuffler (0.4.04)
- * the front item of each row, in the hand for that row; anything else none.
+ * it was on (hr), so it goes back onto that row; a Side Swapper, Shuffler (0.4.04) or Side Shover
+ * (0.5) the front item of each row, in the hand for that row; anything else none (a Bundler or a
+ * BOGO Machine takes no junk, so it keeps nothing).
  */
 export function takeOverBelt(belt, p) {
   const it = belt.it || [], it2 = belt.it2 || [];
@@ -231,9 +338,9 @@ export function fillBack(state) {
 // The lane order, derived from the layout and cached against state.backVer.
 
 // What a node in the order is. A belt is one lane; an Overpass is two (a and b); the parts that
-// pass items on are one node each. Clearance Bins and Dumbwaiters only take, so they need no turn
-// of their own.
-const CONV = 1, OVA = 2, OVB = 3, SPLIT = 4, INTERN = 5, DROP = 6, MACHINE = 7, REBRAND = 8, SIDES = 9, SWAP = 10, SHUFFLE = 11;
+// pass items on are one node each. Clearance Bins only take, so they need no turn of their own.
+// (8 was the Rebrander's and 9 the Side Splitter's until 0.5.)
+const CONV = 1, OVA = 2, OVB = 3, SPLIT = 4, INTERN = 5, DROP = 6, MACHINE = 7, BUNDLE = 8, BOGO = 9, SWAP = 10, SHUFFLE = 11, SHOVE = 12;
 
 const CACHE = new WeakMap();
 
@@ -246,8 +353,8 @@ function nb(W, H, i, d) {
 /** Whether a part (not an Overpass) puts items out in direction dir. */
 function sendsToward(p, dir) {
   if (!p) return false;
-  if (p.k === 'conv' || p.k === 'intern' || p.k === 'swap' || p.k === 'shuffle' || makes(p)) return p.d === dir;
-  if (p.k === 'split' || p.k === 'sidesplit') return dir !== ((p.d + 2) & 3);
+  if (p.k === 'conv' || p.k === 'intern' || TWO_HANDS.has(p.k) || makes(p)) return p.d === dir;
+  if (p.k === 'split') return dir !== ((p.d + 2) & 3);
   // (A Returns Drop shares out to all four sides, 0.4.01.)
   return p.k === 'drop';
 }
@@ -255,13 +362,14 @@ function sendsToward(p, dir) {
 /**
  * Whether part p, on the tile an Overpass lane would hand into travelling in direction dir, takes
  * from it and carries the flow on that way (0.4.01, for overpassLanes): a belt running that way, a
- * Splitter facing that way, a machine or Rebrander from any side but its front, a Clearance Bin or a
- * Dumbwaiter from anywhere.
+ * part that takes from behind only facing that way (a Splitter, the row parts, and since 0.5 a
+ * Bundler or a BOGO Machine; not an Unpaid Intern, who takes from no Overpass), a machine from any
+ * side but its front, a Clearance Bin from anywhere.
  */
 function leadsAway(p, dir) {
   if (!p) return false;
-  if (p.k === 'conv' || p.k === 'split' || TWO_HANDS.has(p.k)) return p.d === dir;
-  if (p.k === 'bin' || p.k === 'lift') return true;
+  if (p.k === 'conv' || (behindOnly(p) && p.k !== 'intern')) return p.d === dir;
+  if (p.k === 'bin') return true;
   return makes(p) && dir !== ((p.d + 2) & 3);
 }
 
@@ -303,15 +411,15 @@ function overpassLanes(back, W, H) {
 
 /**
  * Whether the part on tile j puts items out in direction dir into the next tile, for working out a
- * belt's shape: a belt, a Returns Drop (every side), a machine's or a Rebrander's front, a
- * Splitter's three ways, an Overpass lane. Not an Unpaid Intern: he puts things down where there is room and does
- * not make a belt a corner.
+ * belt's shape: a belt, a Returns Drop (every side), the front of a machine, a Bundler, a BOGO
+ * Machine or a row part, a Splitter's three ways, an Overpass lane. Not an Unpaid Intern: he puts
+ * things down where there is room and does not make a belt a corner.
  */
 function feeds(back, od, j, dir) {
   const p = back[j];
   if (!p) return false;
-  if (p.k === 'conv' || p.k === 'swap' || p.k === 'shuffle' || makes(p)) return p.d === dir;
-  if (p.k === 'split' || p.k === 'sidesplit') return dir !== ((p.d + 2) & 3);
+  if (p.k === 'conv' || TWO_HANDS.has(p.k) || makes(p)) return p.d === dir;
+  if (p.k === 'split') return dir !== ((p.d + 2) & 3);
   if (p.k === 'over') return od[j * 2 + (dir & 1)] === dir;
   // (A Returns Drop feeds every side, as a Splitter feeds its three ways: 0.4.01.)
   return p.k === 'drop';
@@ -349,8 +457,9 @@ export function beltShape(state, i) {
 
 /**
  * Whether the part on tile j puts items out in direction dir into the next tile, by the layout
- * alone: the same rule that makes belts corners (a belt, a Returns Drop's four sides, a machine's or a
- * Rebrander's front, a Splitter's three ways, an Overpass lane; not an Unpaid Intern). For drawing
+ * alone: the same rule that makes belts corners (a belt, a Returns Drop's four sides, the front of a
+ * machine, Bundler, BOGO Machine or row part, a Splitter's three ways, an Overpass lane; not an
+ * Unpaid Intern). For drawing
  * (where a belt gets an end roller), so the drawing can never disagree with the rules.
  */
 export function feedsInto(state, j, dir) {
@@ -361,9 +470,9 @@ export function feedsInto(state, j, dir) {
 /**
  * Whether the part on tile j ever takes items arriving travelling in direction dir, by the layout
  * alone (wants() says whether it has room right now): a belt from anywhere but head-on, an Overpass
- * lane running that way, a Splitter from behind, a machine or a Rebrander from anywhere but its
- * front, a Clearance Bin or a Dumbwaiter from anywhere, and an Unpaid Intern from the belt behind
- * him (he takes off it). For drawing: a belt pointing into such a part has no end roller.
+ * lane running that way, a Splitter, a row part, a Bundler or a BOGO Machine from behind, a machine
+ * from anywhere but its front, a Clearance Bin from anywhere, and an Unpaid Intern from the belt
+ * behind him (he takes off it). For drawing: a belt pointing into such a part has no end roller.
  */
 export function takesFrom(state, j, dir) {
   const p = state.back && j >= 0 ? state.back[j] : 0;
@@ -371,10 +480,11 @@ export function takesFrom(state, j, dir) {
   switch (p.k) {
     case 'conv': return p.d !== ((dir + 2) & 3);
     case 'over': return cacheOf(state).od[j * 2 + (dir & 1)] === dir;
-    case 'split': case 'intern': case 'sidesplit': case 'swap': case 'shuffle': return p.d === dir;
-    case 'bin': case 'lift': return true;
+    case 'bin': return true;
     case 'drop': return false;
-    default: return makes(p) && dir !== ((p.d + 2) & 3);
+    default:
+      if (behindOnly(p)) return p.d === dir;
+      return makes(p) && dir !== ((p.d + 2) & 3);
   }
 }
 
@@ -411,19 +521,21 @@ function build(state) {
     if (p.k === 'conv') add(CONV, i, p.d, 0);
     else if (p.k === 'over') { add(OVA, i, od[i * 2], 0); add(OVB, i, od[i * 2 + 1], 1); }
     else if (p.k === 'split') add(SPLIT, i, p.d, 0);
-    else if (p.k === 'sidesplit') add(SIDES, i, p.d, 0);
     else if (p.k === 'swap') add(SWAP, i, p.d, 0);
     else if (p.k === 'shuffle') add(SHUFFLE, i, p.d, 0);
+    else if (p.k === 'shove') add(SHOVE, i, p.d, 0);
     else if (p.k === 'intern') add(INTERN, i, p.d, 0);
     else if (p.k === 'drop') add(DROP, i, 0, 0);
-    else if (p.k === 'rebrand') add(REBRAND, i, p.d, 0);
-    else if (BUILD[p.k].supply) add(MACHINE, i, p.d, 0);
+    else if (p.k === 'bundle') add(BUNDLE, i, p.d, 0);
+    else if (p.k === 'bogo') add(BOGO, i, p.d, 0);
+    else if (BUILD[p.k] && BUILD[p.k].supply) add(MACHINE, i, p.d, 0);
   }
   const M = kinds.length;
-  // For each node, up to four tiles it hands to (a Splitter's or a Side Splitter's front, left, right; a Returns Drop's
+  // For each node, up to four tiles it hands to (a Splitter's front, left, right; a Returns Drop's
   // east, south, west and north, 0.4.01; everyone else's front) and the nodes on them (for the order).
   const to = new Int32Array(M * 4).fill(-1), outs = new Int32Array(M * 4).fill(-1);
-  // (A machine or a Rebrander is stepped before whatever feeds it, like a belt: downstream first.)
+  // (A machine, a Bundler or a BOGO Machine is stepped before whatever feeds it, like a belt:
+  // downstream first.)
   const entry = (t, dir) => {
     const q = back[t];
     if (!q) return -1;
@@ -433,7 +545,7 @@ function build(state) {
   };
   for (let m = 0; m < M; m++) {
     const d = dirs[m];
-    const ways = kinds[m] === SPLIT || kinds[m] === SIDES ? [d, (d + 3) & 3, (d + 1) & 3] : kinds[m] === DROP ? [0, 1, 2, 3] : [d];
+    const ways = kinds[m] === SPLIT ? [d, (d + 3) & 3, (d + 1) & 3] : kinds[m] === DROP ? [0, 1, 2, 3] : [d];
     for (let k = 0; k < ways.length; k++) {
       const t = nb(W, H, tiles[m], ways[k]);
       to[m * 4 + k] = t;
@@ -444,9 +556,11 @@ function build(state) {
       if (t >= 0 && kinds[m] === INTERN && back[t] && back[t].k === 'intern') outs[m * 4 + k] = nodeAt[t * 2];
     }
   }
-  // An Unpaid Intern also needs the tile behind him (he takes from it).
+  // An Unpaid Intern also needs the tile behind him (he takes from it), and (0.5) the Interns are
+  // listed in tile order for their pick-up, after every lane has moved (pickUps).
   const from = new Int32Array(M).fill(-1);
-  for (let m = 0; m < M; m++) if (kinds[m] === INTERN) from[m] = nb(W, H, tiles[m], (dirs[m] + 2) & 3);
+  const interns = [];
+  for (let m = 0; m < M; m++) if (kinds[m] === INTERN) { from[m] = nb(W, H, tiles[m], (dirs[m] + 2) & 3); interns.push(m); }
 
   // Tarjan's strongly connected groups, without recursion (a line can be thousands of tiles long).
   const index = new Int32Array(M).fill(-1), low = new Int32Array(M), on = new Uint8Array(M), ei = new Uint8Array(M);
@@ -494,10 +608,15 @@ function build(state) {
       groups++;
     }
   }
+  // (0.5) Every belt's and Overpass's tile, in tile order: where a hatch can take (stepHatches).
+  const lanes = [];
+  for (let i = 0; i < N; i++) if (back[i] && (back[i].k === 'conv' || back[i].k === 'over')) lanes.push(i);
   return {
     ver: state.backVer, back, w: W,
     kinds: Uint8Array.from(kinds), tiles: Int32Array.from(tiles), dirs: Int8Array.from(dirs),
-    nodeAt, to, from, od, shape, order: Int32Array.from(order),
+    nodeAt, to, from, od, shape, order: Int32Array.from(order), lanes: Int32Array.from(lanes), interns: Int32Array.from(interns),
+    // Scratch for an Intern handing up (handUp): the anchors in his reach.
+    reach: new Int32Array(5),
     // Scratch for one stepBack (see give): the pass number, the pass each lane was last stepped in,
     // and the positions (-1 for none) of up to two items handed into each row of a lane before its
     // turn in this pass (only at the break of a ring), which must not move again in the same tick,
@@ -541,9 +660,10 @@ const roomBehind = (it, over) => it.length === 0 || it[it.length - 1] - over >= 
  * The row an item is on, from the `row` a giver passes to wants and give (0.4.03): a belt or
  * Overpass row passes its own row, 0 left or 1 right; any other part passes -1 - row, so -1 (the
  * default) is the left row and -2 the right. A Splitter or an Unpaid Intern passes the row its held
- * item came from (hr); a machine, a Rebrander or a Returns Drop has none and passes -1: the left.
+ * item came from (hr); a machine, a Bundler or a Returns Drop has none and passes NOROW (0.5; -1
+ * until then), which reads as the left row everywhere but in a Bundler's hands.
  */
-const itemRow = (row) => (row >= 0 ? row : -1 - row);
+const itemRow = (row) => (row >= 0 ? row : row === NOROW ? 0 : -1 - row);
 
 /**
  * Where an item arriving on the belt p (tile i) travelling in direction dir lands (0.4.03; the
@@ -574,26 +694,29 @@ function roomAt(it, at) {
  * far past the tile's edge the item already is (a belt handing straight on passes its overshoot; 0
  * for everything else). `row` says which row the item is on: a belt or Overpass row passes its
  * own, 0 left or 1 right; any other part passes -1 - row (see itemRow): -1, or left out, for the
- * left row or for a part with no row (a machine, a Rebrander, a Returns Drop), -2 for the right
- * row (a Splitter's or an Intern's item that came off a right row). No side effects.
+ * left row, -2 for the right row (a Splitter's or an Intern's item that came off a right row), and
+ * NOROW for a part with no row (a machine, a Bundler, a Returns Drop: read as the left row). No
+ * side effects.
  *   belt: two rows (0.4.03); which one the item lands on is landing's rule. From behind (or, on a
  *         corner, from the side that feeds it: see beltShapes), if that row's last item is at least
  *         GAP ahead of where it would land, never the other row instead; from a side otherwise, on
  *         the near row at the middle (MID), if no item of that row is within GAP of it; never head-on
  *   Overpass: on the lane running the way it travels, from behind, as a belt: on the item's row
  *   Splitter: from behind, when its hand is empty
- *   Side Splitter, Side Swapper (0.4.04): from behind, into the hand for the item's row, when that
- *         hand is empty
+ *   Side Swapper (0.4.04), Side Shover (0.5): from behind, into the hand for the item's row, when
+ *         that hand is empty
  *   Shuffler (0.4.04): from behind, into the hand shuffleHand picks for the item, when it is empty
  *   Clearance Bin: anything, from any side
  *   machine: junk, from any side but its front, while fewer than 2 are waiting
- *   Rebrander: a supply below Platinum (tier 4), from any side but its front, while fewer than 2
- *         are waiting
- *   Dumbwaiter: a supply its building takes now (takesSupply), from any side
+ *   Bundler (0.5): a supply (never junk), from behind, into the hand bundleHand picks, when it is
+ *         empty (whether or not it is working)
+ *   BOGO Machine (0.5): a supply (never junk), from behind, when it holds nothing at all (no item
+ *         being copied, no copy waiting to go out)
  *   Unpaid Intern (0.4.04, the owner's request): from another Intern standing behind him or at
  *         his side and facing him (nothing else hands to him: from a belt he takes himself), when
- *         his hand is empty and the far end of his chain wants the item now, as an item of its row
- *         (chainWants); so a chain of Interns takes only what its far end has room for
+ *         his hand is empty and he could place the item now: a building in his reach wants it
+ *         (0.5, reachWants) or the far end of his chain does, as an item of its row (chainWants); so
+ *         a chain of Interns takes only what its far end or a building beside it has room for
  */
 export function wants(state, i, code, dir, over = 0, row = -1) {
   const p = state.back && state.back[i];
@@ -602,17 +725,15 @@ export function wants(state, i, code, dir, over = 0, row = -1) {
     switch (p.k) {
       case 'bin': return true;
       case 'split': return dir === p.d && !p.h;
-      case 'sidesplit': case 'swap': return dir === p.d && !(itemRow(row) ? p.h2 : p.h);
+      case 'swap': case 'shove': return dir === p.d && !(itemRow(row) ? p.h2 : p.h);
       case 'shuffle': return dir === p.d && shuffleHand(p, code) >= 0;
       case 'intern': return internWants(state, i, p, code, dir, row);
-      case 'lift': return takesSupply(state.grid[p.a], code, state);
-      case 'rebrand': {
-        const tier = itemTier(code);
-        return tier >= 1 && tier < 4 && dir !== ((p.d + 2) & 3) && p.q.length - (p.t > 0 ? 1 : 0) < 2;
-      }
+      case 'bundle': return dir === p.d && isSupply(code) && bundleHand(p, row) >= 0;
+      case 'bogo': return dir === p.d && !p.h && !p.cp && !p.cp2 && isSupply(code);
+      case 'drop': return false;
       default:
         // (A machine: only junk, and never from the tile its front puts out to.)
-        return !!BUILD[p.k].supply && code === JUNK && dir !== ((p.d + 2) & 3) && p.n < 2;
+        return !!(BUILD[p.k] && BUILD[p.k].supply) && code === JUNK && dir !== ((p.d + 2) & 3) && p.n < 2;
     }
   }
   const c = cacheOf(state);
@@ -639,34 +760,48 @@ const CHAIN_MAX = 64;
 /**
  * The Unpaid Intern p on tile i (0.4.04): would he take item `code` from the hand of an Intern
  * arriving travelling in direction dir? Only from an Intern on the tile it comes from who faces
- * him, never from the tile in front of him, with his own hand empty, and only if the far end of
- * his chain wants it now (chainWants). See wants.
+ * him, never from the tile in front of him, with his own hand empty, and only if he could place it
+ * now: a building in his reach wants it (0.5, reachWants), or the far end of his chain does
+ * (chainWants). See wants.
  */
 function internWants(state, i, p, code, dir, row) {
   if (p.h || dir === ((p.d + 2) & 3)) return false;
   const from = nb(state.w, state.h, i, (dir + 2) & 3), g = from >= 0 ? state.back[from] : 0;
   if (!g || g.k !== 'intern' || g.d !== dir) return false;
-  return chainWants(state, i, p, code, row);
+  return reachWants(state, i, code) || chainWants(state, i, p, code, row);
 }
 
 /**
  * Whether what the Unpaid Intern p on tile i would hand item `code` (on row `row`, as wants takes
  * it) to wants it now (0.4.04). Another Intern in front of him, facing any way but back at him,
- * is asked about his own front in turn, whatever is in his hand: a busy hand empties within
- * internSecs, so it only makes the item wait in the chain, while the far end being full (a
- * Dumbwaiter whose building has no room for it) means it would never get there. Without this, an
- * Intern would only take an item while every hand ahead of him was empty, and a chain would
- * carry one item at a time. A ring of Interns, with no far end, wants nothing (CHAIN_MAX).
+ * is asked in turn, whatever is in his hand: whether a building in his reach wants it (0.5), or
+ * else his own front. A busy hand empties within internSecs, so it only makes the item wait in the
+ * chain, while the far end being full means it would never get there. Without this, an Intern
+ * would only take an item while every hand ahead of him was empty, and a chain would carry one item
+ * at a time. A ring of Interns, with no far end, wants nothing (CHAIN_MAX) unless a building beside
+ * one of them does.
  */
 function chainWants(state, i, p, code, row) {
   const front = nb(state.w, state.h, i, p.d);
   if (front < 0 || chainDepth >= CHAIN_MAX) return false;
   const q = state.back[front], r = -1 - itemRow(row);
   chainDepth++;
-  const ok = q && q.k === 'intern' ? p.d !== ((q.d + 2) & 3) && chainWants(state, front, q, code, r)
+  const ok = q && q.k === 'intern' ? p.d !== ((q.d + 2) & 3) && (reachWants(state, front, code) || chainWants(state, front, q, code, r))
     : wants(state, front, code, p.d, 0, r);
   chainDepth--;
   return ok;
+}
+
+/**
+ * Which hand of the Bundler p an item handed over with `row` (as wants takes it) goes into (0.5), or
+ * -1 if that hand is full: an item of a row (a belt's or an Overpass lane's row, or a part's -1 - row)
+ * into the hand for that row, 0 the left; an item with no row (NOROW: a machine's or another
+ * Bundler's front) into whichever hand is empty, the left first.
+ */
+export function bundleHand(p, row) {
+  if (row === NOROW) return !p.h ? 0 : !p.h2 ? 1 : -1;
+  const k = itemRow(row);
+  return (k ? p.h2 : p.h) ? -1 : k;
 }
 
 /**
@@ -752,8 +887,8 @@ export function give(state, i, code, dir, over = 0, row = -1) {
       }
       return true;
     }
-    case 'sidesplit':
     case 'swap':
+    case 'shove':
     case 'shuffle': {
       // (0.4.04) Into the hand for the item's row (a Shuffler: the hand shuffleHand picks, and it
       // remembers what went to that row and passes the turn to the other).
@@ -787,7 +922,7 @@ export function give(state, i, code, dir, over = 0, row = -1) {
     }
     case 'bin': {
       // Leftover supplies fetch pennies, shared like any income; junk nothing.
-      const v = binPay(state, itemTier(code));
+      const v = binPayFor(state, code);
       if (v > 0) {
         earn(state, v);
         state.ws.earned = Math.round((state.ws.earned + v) * 1000) / 1000;
@@ -797,15 +932,13 @@ export function give(state, i, code, dir, over = 0, row = -1) {
       }
       return true;
     }
-    case 'lift': {
-      addStock(state.grid[p.a], code, state);
-      // (For the sound of a delivery, and the training shift: the building's anchor, the item.)
-      const c = CACHE.get(state);
-      if (c && c.running && c.ev) c.ev.push({ e: 'stocked', i: p.a, c: code });
+    case 'bundle':
+      // (0.5) Into the hand bundleHand picked; it starts work in its own turn once both are full.
+      if (bundleHand(p, row)) p.h2 = code; else p.h = code;
       return true;
-    }
-    case 'rebrand':
-      p.q.push(code);
+    case 'bogo':
+      // (0.5) It starts copying in its own turn.
+      p.h = code;
       return true;
     default:
       // (A machine: wants let only junk through.)
@@ -910,10 +1043,11 @@ function leanFor(c, next, nn, front, row) {
  * row (-1 - row: see itemRow), since onto a belt in front from behind it would go back onto that
  * same row, and that row may be full while the other is not. With another Intern in front of him
  * (0.4.04), the far end of the chain is asked, whatever the hands in between hold (chainWants), so
- * he takes the next item while the one before is still on its way.
+ * he takes the next item while the one before is still on its way. Since 0.5 an item a building in
+ * his reach wants (reachWants) counts too.
  */
 function firstWanted(state, it, row, i, p) {
-  for (let k = 0; k < it.length; k += 2) if (chainWants(state, i, p, it[k], -1 - row)) return k;
+  for (let k = 0; k < it.length; k += 2) if (reachWants(state, i, it[k]) || chainWants(state, i, p, it[k], -1 - row)) return k;
   return -1;
 }
 
@@ -927,8 +1061,11 @@ function advance(it, k, cap) {
  * One tick of The Back: every lane and part in the cached order, downstream first. Runs once per
  * tick in the build pause and during sales events, before the security buildings fire (step.js).
  * `ev`, if given, collects its events: binned {i, v, by} when a Clearance Bin is paid for a supply;
- * made {i, c} when a machine or Rebrander on tile i finishes item c (0.4, stage 6); stocked {i, c}
- * when a Dumbwaiter sends item c up to the building whose anchor is tile i.
+ * made {i, c} when a machine, Bundler or BOGO Machine on tile i finishes item c (0.4, stage 6; for a
+ * BOGO Machine, c is what it copied, and two of it are now waiting); stocked {i, c, at} when the
+ * building whose anchor is tile i takes item c through a hatch from Back tile `at` (0.5: a belt or an
+ * Overpass under it, or an Unpaid Intern handing it up).
+ * After every lane and part has moved, the Interns pick up (pickUps), then the hatches take (stepHatches).
  */
 export function stepBack(state, ev = null) {
   const back = state.back;
@@ -984,35 +1121,28 @@ export function stepBack(state, ev = null) {
         }
         break;
       }
-      case SIDES:
       case SWAP:
-      case SHUFFLE: {
+      case SHUFFLE:
+      case SHOVE: {
         // (0.4.04) Each hand on its own, the one that did not go first last time first (w), so that
         // where both hand into one single place (straight on into a machine, say) neither starves.
         // Not what a hand was given earlier this tick, before this turn (a ring's break: see give).
-        // A Side Splitter's left hand gives out of its left side, its right hand out of its right,
-        // each on its own row, and straight on (still on its own row) when that side will not take
-        // it. A Side Swapper's hands give straight on, each onto the other row; a Shuffler's onto
-        // their own (the left hand the left row).
+        // A Side Swapper's hands give straight on, each onto the other row; a Shuffler's onto their
+        // own (the left hand the left row); a Side Shover's (0.5) both onto row sd.
         const fresh0 = c.freshA[m * 2] >= 0, fresh1 = c.freshA[m * 2 + 1] >= 0;
         c.freshA[m * 2] = c.freshA[m * 2 + 1] = -1;
         c.stamp[m] = c.pass;
         const front = to[m * 4], first = p.w | 0;
+        if (front < 0) break;
         let last = -1;
         for (let n = 0; n < 2; n++) {
           const k = n ? 1 - first : first, code = k ? p.h2 : p.h;
           if (!code || (k ? fresh1 : fresh0)) continue;
-          let gone = false;
-          if (kind === SIDES) {
-            const side = to[m * 4 + 1 + k];
-            gone = side >= 0 && give(state, side, code, k ? (d + 1) & 3 : (d + 3) & 3, 0, -1 - k);
+          const out = kind === SWAP ? 1 - k : kind === SHOVE ? p.sd | 0 : k;
+          if (give(state, front, code, d, 0, -1 - out)) {
+            last = k;
+            if (k) p.h2 = 0; else p.h = 0;
           }
-          if (!gone && front >= 0) {
-            const out = kind === SWAP ? 1 - k : k;
-            gone = give(state, front, code, d, 0, -1 - out);
-            if (gone) last = k;
-          }
-          if (gone) { if (k) p.h2 = 0; else p.h = 0; }
         }
         if (last >= 0 && (p.w | 0) !== 1 - last) p.w = 1 - last;
         break;
@@ -1021,29 +1151,12 @@ export function stepBack(state, ev = null) {
         const front = to[m * 4];
         if (p.h) {
           if (p.t > 0) p.t--;
-          // (0.4.03) Onto a belt from behind: back onto the row he took it from (hr), waiting while
+          // (0.5) Up to a building in his reach that wants it first, taking turns (handUp); otherwise
+          // (0.4.03) onto a belt from behind: back onto the row he took it from (hr), waiting while
           // that row is full.
-          if (p.t <= 0 && front >= 0 && give(state, front, p.h, d, 0, -1 - (p.hr | 0))) p.h = 0;
+          if (p.t <= 0 && (handUp(state, c, i, p) || (front >= 0 && give(state, front, p.h, d, 0, -1 - (p.hr | 0))))) p.h = 0;
         }
-        if (!p.h && front >= 0) {
-          // Takes, from either row of the belt behind him (0.4.03), the item furthest along that
-          // the tile in front wants now, as an item of its own row; the best of each row level,
-          // from the row he did not take from last (r). He remembers the row (hr).
-          const s = c.from[m], b = s >= 0 ? back[s] : null;
-          if (b && b.k === 'conv') {
-            const k0 = firstWanted(state, b.it, 0, i, p), k1 = firstWanted(state, b.it2, 1, i, p);
-            const row = k0 < 0 ? (k1 < 0 ? -1 : 1) : k1 < 0 ? 0
-              : b.it[k0 + 1] > b.it2[k1 + 1] ? 0 : b.it2[k1 + 1] > b.it[k0 + 1] ? 1 : p.r | 0;
-            if (row >= 0) {
-              const lane = row ? b.it2 : b.it, k = row ? k1 : k0;
-              p.h = lane[k];
-              p.hr = row;
-              p.t = Math.max(1, Math.round(BACK.internSecs * TICK_HZ));
-              takeOff(lane, k);
-              if ((p.r | 0) !== 1 - row) p.r = 1 - row;
-            }
-          }
-        }
+        // (His pick-up off the belt behind him comes after every lane has moved: pickUps.)
         break;
       }
       case DROP: {
@@ -1060,27 +1173,87 @@ export function stepBack(state, ev = null) {
         break;
       }
       case MACHINE:
-      case REBRAND: {
+      case BUNDLE: {
         // Finishing, handing over and starting the next all happen in the same tick, so one takes
         // exactly its time. What is made waits in `out` while the tile in front will not take it,
-        // and nothing new is started meanwhile.
+        // and nothing new is started meanwhile. (0.5) A Bundler starts once both hands hold an
+        // item, emptying them into the bundle it makes (m), so they fill again while it works.
         if (p.t > 0 && --p.t === 0) {
-          p.out = kind === MACHINE ? itemCode(BUILD[p.k].supply, 1) : p.q.shift() + 1;
+          if (kind === MACHINE) p.out = singleSupply(BUILD[p.k].supply, 1);
+          else { p.out = p.m; p.m = 0; }
           // (A unit finished, for its sound in The Back and the training shift: the tile, the item.)
           if (ev) ev.push({ e: 'made', i, c: p.out });
         }
         const front = to[m * 4];
-        if (p.out && front >= 0 && give(state, front, p.out, d, 0)) p.out = 0;
+        if (p.out && front >= 0 && give(state, front, p.out, d, 0, NOROW)) p.out = 0;
         if (p.out || p.t > 0) break;
         if (kind === MACHINE) {
           if (p.n > 0) { p.n--; p.t = makeTicks(state); }
-        } else if (p.q.length) p.t = rebrandTicks(state, itemTier(p.q[0]));
+        } else if (p.h && p.h2) {
+          p.m = bundleOf(p.h, p.h2);
+          p.t = bundleTicks(state, p.h, p.h2);
+          p.h = 0;
+          p.h2 = 0;
+        }
+        break;
+      }
+      case BOGO: {
+        // (0.5) Copies the item it holds for bogoTicks, then holds two of it, a left and a right
+        // copy. Onto a belt or an Overpass lane straight in front, the left copy goes on its left
+        // row and the right on its right, each waiting only for its own row; into anything else,
+        // the left one first (as an item of the left row), then the right (of the right row). It
+        // starts on the next item only once both copies have gone.
+        if (p.t > 0 && --p.t === 0) {
+          p.cp = p.h;
+          p.cp2 = p.h;
+          p.h = 0;
+          if (ev) ev.push({ e: 'made', i, c: p.cp });
+        }
+        const front = to[m * 4];
+        if ((p.cp || p.cp2) && front >= 0) {
+          const q = back[front];
+          const lane = !!q && ((q.k === 'conv' && q.d === d) || (q.k === 'over' && c.od[front * 2 + (d & 1)] === d));
+          if (p.cp && give(state, front, p.cp, d, 0, -1)) p.cp = 0;
+          if (p.cp2 && (lane || !p.cp) && give(state, front, p.cp2, d, 0, -2)) p.cp2 = 0;
+        }
+        if (p.cp || p.cp2 || p.t > 0) break;
+        if (p.h) p.t = bogoTicks(state, p.h);
         break;
       }
     }
   }
+  pickUps(state, c);
+  stepHatches(state, c);
   c.running = false;
   c.ev = null;
+}
+
+/**
+ * The Unpaid Interns' pick-up, once a tick after every lane and part has moved (0.5; in their own
+ * turn until then, which made when he saw an item arrive behind him depend on the order of the
+ * tiles), each Intern with an empty hand in tile order: from either row of the belt behind him
+ * (0.4.03), the item furthest along that a building in his reach (0.5) or the tile in front wants
+ * now, as an item of its own row; the best of each row level, from the row he did not take from
+ * last (r). He remembers the row (hr) and holds it for internSecs.
+ */
+function pickUps(state, c) {
+  const back = state.back, list = c.interns;
+  for (let q = 0; q < list.length; q++) {
+    const m = list[q], i = c.tiles[m], p = back[i];
+    if (p.h) continue;
+    const s = c.from[m], b = s >= 0 ? back[s] : null;
+    if (!b || b.k !== 'conv') continue;
+    const k0 = firstWanted(state, b.it, 0, i, p), k1 = firstWanted(state, b.it2, 1, i, p);
+    const row = k0 < 0 ? (k1 < 0 ? -1 : 1) : k1 < 0 ? 0
+      : b.it[k0 + 1] > b.it2[k1 + 1] ? 0 : b.it2[k1 + 1] > b.it[k0 + 1] ? 1 : p.r | 0;
+    if (row < 0) continue;
+    const lane = row ? b.it2 : b.it, k = row ? k1 : k0;
+    p.h = lane[k];
+    p.hr = row;
+    p.t = Math.max(1, Math.round(BACK.internSecs * TICK_HZ));
+    takeOff(lane, k);
+    if ((p.r | 0) !== 1 - row) p.r = 1 - row;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1123,43 +1296,95 @@ export function usesIn(b, track) {
 }
 
 /**
- * Would building b (from the grid; its anchor) take supply `code` through its Dumbwaiters right
- * now? Only a standing building whose kind has `lift`, only a supply for a track its kind has
- * (BUILD[k].up; every such kind takes Razor Wire), and only while that track holds fewer than
- * stockCap(state) units. No side effects.
+ * Which supplies the standing building b (from the grid; its anchor) has room for right now, as a
+ * mask by supply (bit n for SUPPLY_TRACKS[n]): only a kind with `hatch` (0.5; `lift` until then),
+ * only a track its kind has (BUILD[k].up) or Razor Wire while it has a wire direction (b.wd), and
+ * only while that track holds fewer than stockCap(state) units. 0 for anything else (rubble is not
+ * on the grid; a building's other tiles are not its anchor). No side effects.
  */
-export function takesSupply(b, code, state = null) {
-  if (!b || b.part !== undefined) return false;
-  const def = BUILD[b.k];
-  if (!def || !def.lift) return false;
-  const type = itemType(code), tier = itemTier(code);
-  if (type < 1 || type > 5 || tier < 1 || tier > 4) return false;
-  const track = SUPPLY_TRACKS[type];
-  if (!track) return false;
-  if (track !== 'wire' && !(def.up && def.up[track])) return false;
-  // Razor Wire only for a building that has a wire direction (0.4, stage 7): otherwise every
-  // building on a shared belt would fill up with six units of wire it can never use before the real
-  // fence got any. Wire already in stock when a direction is cleared simply stays.
-  if (track === 'wire' && b.wd === undefined) return false;
-  if (!usesPer(b.k, track, tier)) return false;
-  return unitsIn(b, track, state) < stockCap(state);
+export function roomMask(b, state = null) {
+  return roomWith(b, stockCap(state), state ? cardUses(state) : 1);
 }
 
 /**
- * Adds one unit of supply `code` to building b's stock (takesSupply must have said yes): its uses
- * go on the newest run of that track if the tier is the same, otherwise they start a new run. So
- * mixed tiers are used in the order they came.
+ * roomMask with the game's numbers worked out already (`cap`, stockCap; `m`, cardUses), for the
+ * hatches' turn, which asks it for every belt tile under a building every tick: the same count as
+ * unitsIn, without a function call or a card lookup per run.
+ */
+function roomWith(b, cap, m) {
+  if (!b || b.part !== undefined) return 0;
+  const def = BUILD[b.k];
+  if (!def || !def.hatch) return 0;
+  const s = b.s;
+  let mask = 0;
+  for (let n = 0; n < 4; n++) {
+    const wire = n === 3;
+    // Razor Wire only for a building that has a wire direction (0.4, stage 7): otherwise every
+    // building on a shared belt would fill up with six units of wire it can never use before the
+    // real fence got any. Wire already in stock when a direction is cleared simply stays.
+    if (wire ? b.wd === undefined : !(def.up && def.up[SUPPLY_TRACKS[n]])) continue;
+    const run = s && s[SUPPLY_TRACKS[n]];
+    let units = 0;
+    if (run) {
+      for (let k = 0; k < run.length; k += 2) {
+        const base = wire ? BACK.wireTurns[run[k]] | 0 : def.shots | 0;
+        const per = (m === 1 ? base : Math.ceil(base * m)) || 1;
+        units += Math.ceil(run[k + 1] / per);
+      }
+    }
+    if (units < cap) mask |= 1 << n;
+  }
+  return mask;
+}
+
+/** Which supplies are in each supply item, as roomMask's bits, by item number less 10000 (0 for nonsense). */
+const ITEM_MASK = new Uint8Array(4445);
+for (let v = 1; v <= 4444; v++) {
+  let mask = 0, ok = true;
+  for (let n = 0; n < 4; n++) { const d = ((v / PLACE[n]) | 0) % 10; if (d > 4) ok = false; else if (d) mask |= 1 << n; }
+  if (ok) ITEM_MASK[v] = mask;
+}
+
+/** Which supplies are in item `code`, as roomMask's bits (0 for junk). */
+export const itemMask = (code) => (code > SUPPLY_BASE && code <= SUPPLY_BASE + 4444 ? ITEM_MASK[code - SUPPLY_BASE] : 0);
+
+/**
+ * Would building b (from the grid; its anchor) take item `code` through a hatch right now (0.5)?
+ * When it can use at least one supply in it: it has that track (or, for Razor Wire, a wire
+ * direction) and room for a unit of it (roomMask). The rest of the item is wasted when it takes it
+ * (addStock). Never junk. No side effects.
+ */
+export function takesSupply(b, code, state = null) {
+  return (itemMask(code) & roomMask(b, state)) !== 0;
+}
+
+/**
+ * Stocks building b with item `code` (0.5: a bundle may hold several supplies): a unit of every
+ * supply in it the building has room for (roomMask), at that supply's brand; the rest of the item is
+ * wasted. A unit's uses go on the newest run of its track if the brand is the same, otherwise they
+ * start a new run, so mixed brands are used in the order they came.
+ * @returns {number} how many units went into stock (0 if the building took nothing)
  */
 export function addStock(b, code, state = null) {
-  const track = SUPPLY_TRACKS[itemType(code)], tier = itemTier(code);
+  const mask = itemMask(code) & roomMask(b, state);
+  if (!mask) return 0;
   const s = b.s || (b.s = {});
-  // (Razor Wire arriving at an empty track puts a planned wire live: the dads' map changes, so
-  // gridVer moves on and the path maps are worked out again. Only a building with a wire matters.)
-  if (track === 'wire' && !s.wire && b.wd !== undefined && state) state.gridVer++;
-  const run = s[track] || (s[track] = []);
-  const n = usesPer(b.k, track, tier, state);
-  if (run.length && run[run.length - 2] === tier) run[run.length - 1] += n;
-  else run.push(tier, n);
+  let added = 0;
+  for (let n = 0; n < 4; n++) {
+    if (!(mask & (1 << n))) continue;
+    const track = SUPPLY_TRACKS[n], tier = brandAt(code, n);
+    const per = usesPer(b.k, track, tier, state);
+    if (!per) continue;
+    // (Razor Wire arriving at an empty track puts a planned wire live: the dads' map changes, so
+    // gridVer moves on and the path maps are worked out again. Only a building with a wire matters.)
+    if (track === 'wire' && !s.wire && b.wd !== undefined && state) state.gridVer++;
+    const run = s[track] || (s[track] = []);
+    if (run.length && run[run.length - 2] === tier) run[run.length - 1] += per;
+    else run.push(tier, per);
+    added++;
+  }
+  if (!added && !STOCK_TRACKS.some((t) => s[t])) delete b.s;
+  return added;
 }
 
 /**
@@ -1237,50 +1462,179 @@ export function useWork(b, i, ev) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Dumbwaiters
+// Hatches (0.5, the owner's "access to pull material from a belt"; until then a Dumbwaiter, a part
+// of its own under every tile of a security building, which every belt had to stop at)
+
+/** What hatchLane answers: nothing reachable; both rows of a belt; the top lane of an Overpass. */
+export const HATCH_NONE = 0, HATCH_BELT = 1, HATCH_BRIDGE = 2;
+
+/** The anchor of the standing building with `hatch` whose footprint covers tile t, or -1. */
+function hatchAt(state, t) {
+  const g = state.grid[t];
+  if (!g) return -1;
+  const ai = g.part !== undefined ? g.part : t, b = state.grid[ai];
+  return b && b.part === undefined && BUILD[b.k] && BUILD[b.k].hatch ? ai : -1;
+}
 
 /**
- * The anchor of the building that should have a Dumbwaiter on tile t, or -1: a standing building
- * whose kind has `lift`, or, where nothing stands, the rubble of one (its Dumbwaiters stay, wanting
- * nothing, so nothing can be built under it and it can always be rebuilt).
+ * The anchor tile of the security building standing over Back tile i (one whose kind has `hatch`:
+ * Pepper Sprinkler, Forklift Turret, Barcode Laser, Free Samples, TV Salesman), or -1: nothing there,
+ * another kind (Crate Stacks, a Wet Floor Sign), or rubble (a wreck is not on the grid).
  */
-function liftOwner(state, t) {
-  const g = state.grid[t];
-  if (g) {
-    const ai = g.part !== undefined ? g.part : t, b = state.grid[ai];
-    return b && BUILD[b.k].lift ? ai : -1;
-  }
-  for (const r of state.rubble || []) {
-    if (!BUILD[r.k] || !BUILD[r.k].lift) continue;
-    const under = footprint(state, r.k, r.i % state.w, (r.i / state.w) | 0, r.d | 0);
-    if (under && under.includes(t)) return r.i;
-  }
+export function hatchOver(state, i) {
+  if (!state.grid || !(i >= 0 && i < state.grid.length)) return -1;
+  return hatchAt(state, i);
+}
+
+/**
+ * Which rows of the part on Back tile i the hatch above it can reach (for drawing): HATCH_BELT (1)
+ * for a belt, both rows (it and it2); HATCH_BRIDGE (2) for an Overpass, only its top lane, the
+ * north-south one drawn as the bridge (b and b2); HATCH_NONE (0) for any other part, an empty tile,
+ * or no hatch building standing over it.
+ */
+export function hatchLane(state, i) {
+  if (hatchOver(state, i) < 0) return HATCH_NONE;
+  const p = state.back && state.back[i];
+  return !p ? HATCH_NONE : p.k === 'conv' ? HATCH_BELT : p.k === 'over' ? HATCH_BRIDGE : HATCH_NONE;
+}
+
+/** The array index (even) of the front-most item on row `it` holding a supply in mask `room`, or -1. */
+function firstFits(it, room) {
+  for (let k = 0; k < it.length; k += 2) if (itemMask(it[k]) & room) return k;
   return -1;
 }
 
 /**
- * Makes The Back's Dumbwaiters on `tiles` match the shop floor above: one under every tile of a
- * building with `lift`, and of its rubble; none anywhere else. Called after anything changes the
- * grid or the rubble on those tiles (commands.js, wreck in step.js). A Dumbwaiter is never put on
- * another part (only a save from before Dumbwaiters can have one there: that tile goes without).
- * @returns {boolean} whether anything changed (backVer then goes up)
+ * The hatches' turn, once a tick after every lane and part has moved (stepBack). For each belt and
+ * Overpass under a standing `hatch` building, in tile order: the building takes at most one item off
+ * it, the one furthest along (highest pos) that it wants (takesSupply), from either row of a belt or
+ * either row of an Overpass's top lane (b, b2; its east-west lane a runs underneath, out of reach).
+ * When the best item of each row is level, the row whose turn it is (the part's `r`, as for two rows
+ * handing into one place: the row that did not hand over last), so neither row starves; taking an
+ * item counts as that row handing over. What it does not want rides on, and the belt never stops. A building over
+ * several such tiles may take from each in the same tick, as long as it still has room. It stocks
+ * the item as addStock does and sends stocked {i (its anchor), c (the item), at (the Back tile)}.
  */
-export function syncLifts(state, tiles) {
-  const back = state.back;
-  if (!back || back.length !== state.grid.length) return false;
-  let changed = false;
+function stepHatches(state, c) {
+  const lanes = c.lanes, back = state.back, grid = state.grid;
+  if (!lanes.length || !grid || grid.length !== back.length) return;
+  const cap = stockCap(state), m = cardUses(state);
+  for (let q = 0; q < lanes.length; q++) {
+    const t = lanes[q];
+    if (!grid[t]) continue;
+    const ai = hatchAt(state, t);
+    if (ai < 0) continue;
+    const b = grid[ai], room = roomWith(b, cap, m);
+    if (!room) continue;
+    const p = back[t];
+    const r0 = p.k === 'conv' ? p.it : p.b, r1 = p.k === 'conv' ? p.it2 : p.b2;
+    const k0 = firstFits(r0, room), k1 = firstFits(r1, room);
+    if (k0 < 0 && k1 < 0) continue;
+    // (Level: the row whose turn it is, by the same memory the two rows use to take turns handing
+    // into one place, r: bit 0 a belt's, bit 1 an Overpass's lane b; the other row goes first next.)
+    const bit = p.k === 'conv' ? 1 : 2, rr = p.r | 0;
+    const row = k0 < 0 ? 1 : k1 < 0 ? 0 : r0[k0 + 1] > r1[k1 + 1] ? 0 : r1[k1 + 1] > r0[k0 + 1] ? 1 : rr & bit ? 1 : 0;
+    const nr = row ? rr & ~bit : rr | bit;
+    if (nr !== rr) p.r = nr;
+    const lane = row ? r1 : r0, k = row ? k1 : k0, code = lane[k];
+    takeOff(lane, k);
+    addStock(b, code, state);
+    if (c.ev) c.ev.push({ e: 'stocked', i: ai, c: code, at: t });
+  }
+}
+
+/**
+ * Whether any building an Unpaid Intern on tile i serves (0.5: the `hatch` buildings over his own
+ * tile and the four beside it) wants item `code` now (takesSupply). No side effects.
+ */
+function reachWants(state, i, code) {
+  const mask = itemMask(code), grid = state.grid;
+  if (!mask || !grid) return false;
+  for (let k = -1; k < 4; k++) {
+    const t = k < 0 ? i : nb(state.w, state.h, i, k);
+    if (t < 0 || !grid[t]) continue;
+    const ai = hatchAt(state, t);
+    if (ai >= 0 && (mask & roomMask(grid[ai], state))) return true;
+  }
+  return false;
+}
+
+/**
+ * Fills `out` with the anchors of the buildings an Unpaid Intern on tile i serves: every standing
+ * `hatch` building over his tile or one of the four beside it (east, south, west, north), each once,
+ * lowest anchor first. @returns {number} how many (0 to 5)
+ */
+function reachInto(state, i, out) {
+  const grid = state.grid;
+  let n = 0;
+  if (!grid) return 0;
+  for (let k = -1; k < 4; k++) {
+    const t = k < 0 ? i : nb(state.w, state.h, i, k);
+    if (t < 0 || !grid[t]) continue;
+    const ai = hatchAt(state, t);
+    if (ai < 0) continue;
+    let dup = false;
+    for (let j = 0; j < n; j++) if (out[j] === ai) { dup = true; break; }
+    if (dup) continue;
+    let j = n++;
+    while (j > 0 && out[j - 1] > ai) { out[j] = out[j - 1]; j--; }
+    out[j] = ai;
+  }
+  return n;
+}
+
+/**
+ * The buildings an Unpaid Intern on Back tile i hands up to (0.5, the owner's "the security building
+ * directly above it or to any side of them"): the anchors of the standing `hatch` buildings over his
+ * tile and the four beside it, each once, lowest first. Empty for none. (Asked of any tile; only an
+ * Intern standing there uses it.)
+ */
+export function internReach(state, i) {
+  const out = new Int32Array(5);
+  return Array.from(out.subarray(0, reachInto(state, i, out)));
+}
+
+/**
+ * The Unpaid Intern p on tile i, his hold over, offers what he holds to the buildings in his reach
+ * (0.5), starting with the one at place `hu` in internReach's list and going round: the first that
+ * wants it (takesSupply) is stocked with it (addStock, and stocked {i, c, at: his tile}), and the
+ * next one in the list will be offered first next time, so two buildings that both want take turns.
+ * @returns {boolean} whether one took it (his hand is then to be emptied)
+ */
+function handUp(state, c, i, p) {
+  const out = c.reach, n = reachInto(state, i, out);
+  if (!n) return false;
+  const start = (p.hu | 0) % n;
+  for (let k = 0; k < n; k++) {
+    const j = (start + k) % n, ai = out[j], b = state.grid[ai];
+    if (!takesSupply(b, p.h, state)) continue;
+    addStock(b, p.h, state);
+    if (c.ev) c.ev.push({ e: 'stocked', i: ai, c: p.h, at: i });
+    const next = (j + 1) % n;
+    if ((p.hu | 0) !== next) p.hu = next;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Whether The Back can supply the building on anchor tile ai (0.5; for the drawing's "not supplied"
+ * mark): a standing `hatch` building with a belt or an Overpass under at least one of its tiles, or
+ * an Unpaid Intern on one of its tiles or beside one (who serves it: internReach). Says nothing of
+ * whether anything it wants is on the way. False for any other building or an empty tile.
+ */
+export function isSupplied(state, ai) {
+  const back = state.back, grid = state.grid;
+  if (!back || !grid || hatchOver(state, ai) !== ai) return false;
+  const tiles = tilesOf(state, ai);
+  for (const t of tiles) if (back[t] && (back[t].k === 'conv' || back[t].k === 'over')) return true;
   for (const t of tiles) {
-    if (!(t >= 0 && t < back.length)) continue;
-    const want = liftOwner(state, t), q = back[t];
-    if (want >= 0) {
-      if (!q || (q.k === 'lift' && q.a !== want)) { back[t] = { k: 'lift', a: want }; changed = true; }
-    } else if (q && q.k === 'lift') {
-      back[t] = 0;
-      changed = true;
+    for (let k = -1; k < 4; k++) {
+      const u = k < 0 ? t : nb(state.w, state.h, t, k);
+      if (u >= 0 && back[u] && back[u].k === 'intern') return true;
     }
   }
-  if (changed) state.backVer = (state.backVer | 0) + 1;
-  return changed;
+  return false;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1303,13 +1657,13 @@ export function backPrice(state, k, i) {
 
 /**
  * Checks whether a player may put a Back part of kind k on (x, y) (canPlace's partner for The
- * Back). Nothing in The Back blocks shoppers, so no route check is needed.
+ * Back). Nothing in The Back blocks shoppers, so no route check is needed, and nothing on the shop
+ * floor blocks a part (0.5: under any building or rubble).
  * @returns {string|null} null if allowed, otherwise the reason: 'over', 'lobby', 'cards', 'paused'
- *   as for canPlace; 'kind' not a Back part a player may buy (the Returns Drop is the map's, a
- *   Dumbwaiter its building's); 'bounds' off the map or a wall (the store's walls and shelves go
- *   all the way down); 'occupied' (anything but a plain belt there: a Dumbwaiter's tile too);
- *   'cash' (backPrice). A belt laid on a belt just turns it, free; any other part laid on a plain
- *   belt replaces it (0.4.01), anyone's belt.
+ *   as for canPlace; 'kind' not a Back part a player may buy (the Returns Drop is the map's);
+ *   'bounds' off the map or a wall (the store's walls and shelves go all the way down); 'occupied'
+ *   (anything but a plain belt there); 'cash' (backPrice). A belt laid on a belt just turns it,
+ *   free; any other part laid on a plain belt replaces it (0.4.01), anyone's belt.
  */
 export function canPlaceBack(state, k, x, y, pid = 0, d = 0) {
   if (state.phase === 'won' || state.phase === 'lost') return 'over';

@@ -115,14 +115,14 @@ test('a line from a Returns Drop starts beside it and carries its junk', () => {
   assert.ok(at(s, 8, 5).it.length > 0, 'junk at the far end');
 });
 
-test('a line into a Dumbwaiter or a machine ends beside it, its last belt pointing in', () => {
+test('a line runs under a building as over open floor (0.5); into a machine it ends beside it, its last belt pointing in', () => {
+  // (Until 0.5 a security building had a Dumbwaiter under it, and a line ended beside it.)
   const s = blank();
   s.grid[ix(s, 8, 5)] = { k: 'sprinkler', o: 0, cd: 0 };
-  s.back[ix(s, 8, 5)] = { k: 'lift', a: ix(s, 8, 5) };
-  assert.equal(at(s, 8, 5).k, 'lift');
-  assert.equal(line(s, 3, 5, 8, 5).ok, true);
-  assert.equal(at(s, 7, 5).d, E);
-  assert.equal(at(s, 8, 5).k, 'lift');
+  s.grid[ix(s, 6, 5)] = { k: 'crate', o: 0 };
+  s.gridVer++;
+  assert.equal(line(s, 3, 5, 10, 5).ok, true);
+  for (let x = 3; x <= 10; x++) assert.deepEqual([at(s, x, 5).k, at(s, x, 5).d], ['conv', E], `a belt at ${x},5`);
 
   // A machine facing north takes from the west: the line runs straight in.
   const m = blank();
@@ -447,4 +447,33 @@ test('a line cut short by cash never ends pointing into the side of a belt it wa
   for (let y = 3; y <= 12; y++) lay(u, 7, y, 'conv', N);
   u.players[0].cash = BUILD.conv.cost;
   assert.deepEqual(line(u, 6, 8, 15, 8), { ok: false, why: 'cash' });
+});
+
+test('a line dragged out of a Returns Drop standing in a shelf, or in the outer wall, starts on the open tile beside it (0.5)', () => {
+  // (Since 0.5 every drop stands on an obstacle tile, '#': a line used to be refused at a wall.)
+  const s = createGame({ map: { design: 'warehouse', size: 's' } });
+  addPlayer(s, 'Dave');
+  s.players[0].cash = 1e6;
+  s.phase = 'build';
+  const drops = [];
+  s.back.forEach((p, i) => { if (p && p.k === 'drop') drops.push(i); });
+  const edge = (i) => { const x = i % s.w, y = (i / s.w) | 0; return x === 0 || y === 0 || x === s.w - 1 || y === s.h - 1; };
+  const shelf = drops.find((i) => !edge(i)), wallDrop = drops.find(edge);
+  assert.ok(shelf !== undefined && wallDrop !== undefined, 'this store has a drop of each kind');
+  for (const i of [shelf, wallDrop]) {
+    assert.equal(s.tiles[i], '#', 'the drop is in an obstacle');
+    const x = i % s.w, y = (i / s.w) | 0;
+    // Three tiles out from its open side, the way a player drags.
+    const d = [0, 1, 2, 3].find((k) => { const t = ix(s, x + DX[k], y + DY[k]); return x + DX[k] >= 0 && y + DY[k] >= 0 && x + DX[k] < s.w && y + DY[k] < s.h && s.tiles[t] !== '#' && !s.back[t]; });
+    assert.ok(d !== undefined, 'open floor beside it');
+    let x2 = x, y2 = y;
+    for (let n = 0; n < 3 && s.tiles[ix(s, x2 + DX[d], y2 + DY[d])] !== '#'; n++) { x2 += DX[d]; y2 += DY[d]; }
+    const plan = planLine(s, 0, i, ix(s, x2, y2), d & 1);
+    assert.equal(plan.why, null, `from the drop at ${x},${y}`);
+    assert.equal(plan.steps[0].i, ix(s, x + DX[d], y + DY[d]), 'starting on the open tile beside it');
+    assert.equal(plan.steps[0].d, d, 'leading away from it');
+    assert.equal(line(s, x, y, x2, y2, d & 1).ok, true);
+    assert.equal(at(s, x + DX[d], y + DY[d]).k, 'conv');
+    assert.equal(s.back[i].k, 'drop', 'the drop stays');
+  }
 });

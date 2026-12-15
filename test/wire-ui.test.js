@@ -144,7 +144,12 @@ test("the sheet's Razor Wire row says plainly what the wire is doing", () => {
   place(s, 'forklift', 12, 12);
   const b = s.grid[at(s, 12, 12)];
   assert.equal(wireStatus(b), 'No direction set');
+  // (Wire in stock with no direction: given one, stocked, and the direction cleared. Since 0.5 a
+  // building takes no Razor Wire at all without a direction.)
+  assert.equal(addStock(b, itemCode(5, 1), s), 0, 'no direction, no wire taken');
+  assert.equal(wire(s, 12, 12, N).ok, true);
   addStock(b, itemCode(5, 1), s);
+  assert.equal(wire(s, 12, 12, -1).ok, true);
   const n = BACK.wireTurns[1];
   assert.equal(wireStatus(b), `No direction set (${n} dads' worth waiting)`);
   assert.equal(wire(s, 12, 12, N).ok, true);

@@ -7,7 +7,7 @@ import { beginWave } from './step.js';
 import { spentOn, rebuildDeal, reinforceCost, upgradeCost } from './upgrades.js';
 import { officePlayer, checkPlan, tidyPlan, refreshBudget } from './office.js';
 import { buildPrice, cardStock, boozeRoll, nextCard } from './cards.js';
-import { canPlaceBack, newPart, syncLifts, dropTicks, takesSupply, addStock, itemCode, takeOverBelt, backPrice } from './back.js';
+import { canPlaceBack, newPart, dropTicks, takesSupply, addStock, singleSupply, takeOverBelt, backPrice } from './back.js';
 import { planLine } from './line.js';
 import { carriesWire, wireCovers, buildingTiles, planWith, wireLive, wireChanged, wireMap } from './wire.js';
 
@@ -60,22 +60,17 @@ function placement(state, k, x, y, d) {
  */
 function clearRubble(state, tiles) {
   if (!state.rubble.length) return;
-  const gone = [];
   state.rubble = state.rubble.filter((r) => {
     const under = footprint(state, r.k, r.i % state.w, (r.i / state.w) | 0, r.d | 0) || [r.i];
     if (!under.some((t) => tiles.includes(t))) return true;
     releaseOrder(state, r);
-    gone.push(...under);
     return false;
   });
-  // (Its Dumbwaiters, 0.4, go with it, except where the new building has its own.)
-  if (gone.length) syncLifts(state, gone);
 }
 
 /**
  * Drops one wreck from the list if something has been built where it lay since (that hole is
- * already patched), giving back any money held for it (and taking away its Dumbwaiters, 0.4).
- * Returns true if it was dropped.
+ * already patched), giving back any money held for it. Returns true if it was dropped.
  */
 function tidyRubble(state, r) {
   const tiles = footprint(state, r.k, r.i % state.w, (r.i / state.w) | 0, r.d | 0);
@@ -83,7 +78,6 @@ function tidyRubble(state, r) {
   const j = state.rubble.indexOf(r);
   if (j >= 0) state.rubble.splice(j, 1);
   releaseOrder(state, r);
-  syncLifts(state, tiles || [r.i]);
   return true;
 }
 
@@ -100,8 +94,9 @@ function tidyRubble(state, r) {
  *   'cash' he cannot afford it, 'shopper' someone is standing there,
  *   'blocked' it would wall off the tills from an entrance or from a shopper,
  *   'bank' it would wall off one of the two banks of tills (the car park); both counting every
- *   planned Razor Wire as a wall (0.4.01: shopPlanCheck), as wire stocked later would be one,
- *   'back' (0.4) a security building with Dumbwaiters over a part in The Back.
+ *   planned Razor Wire as a wall (0.4.01: shopPlanCheck), as wire stocked later would be one.
+ *   (From 0.4 to 0.4.04 a security building over a part in The Back was refused with 'back'; since
+ *   0.5 neither floor blocks the other.)
  */
 export function canPlace(state, k, x, y, pid = 0, d = 0) {
   return placeCheck(state, k, x, y, pid, d, false);
@@ -130,9 +125,6 @@ function placeCheck(state, k, x, y, pid, d, paid) {
     if (state.tiles[t] !== '.') return 'fit';
   }
   for (const t of at.tiles) if (state.grid[t]) return t === own ? 'occupied' : 'fit';
-  // (0.4) A building with Dumbwaiters needs The Back under it clear for them. Dumbwaiters already
-  // there belong to rubble (nothing stands above them), which this building clears away.
-  if (def.lift && state.back) for (const t of at.tiles) if (state.back[t] && state.back[t].k !== 'lift') return 'back';
   if (!paid) {
     const player = state.players[pid];
     // (The game's cards may change what a new building costs: buildPrice.)
@@ -183,14 +175,13 @@ function newBuilding(k, owner, d, card = null) {
 }
 
 /**
- * Puts a building on the grid: the anchor holds it, its other tiles point at the anchor. A security
- * building with `lift` (0.4) gets a Dumbwaiter under each tile.
+ * Puts a building on the grid: the anchor holds it, its other tiles point at the anchor. (Nothing
+ * changes in The Back since 0.5: a security building takes through hatches over whatever is there.)
  */
 function put(state, tiles, b) {
   state.grid[tiles[0]] = b;
   for (let n = 1; n < tiles.length; n++) state.grid[tiles[n]] = { k: b.k, part: tiles[0] };
   state.gridVer++;
-  syncLifts(state, tiles);
 }
 
 /**
@@ -208,13 +199,12 @@ function restoreWire(state, ai, wd) {
   wireChanged(state);
 }
 
-/** Takes a building off the grid, all of its tiles, and its Dumbwaiters with it. Returns it. */
-function lift(state, ai) {
+/** Takes a building off the grid, all of its tiles. Returns it. */
+function pickUp(state, ai) {
   const b = state.grid[ai];
   const tiles = tilesOf(state, ai);
   for (const t of tiles) state.grid[t] = 0;
   state.gridVer++;
-  syncLifts(state, tiles);
   return b;
 }
 
@@ -356,6 +346,9 @@ export function stepRebuilds(state, ev) {
  *   place, remove and rotate with f: 1 do the same on The Back (0.4; see backCommand)
  *   { c: 'line', f: 1, x, y, x2, y2, a }  (0.4.01) a whole line of belts in The Back from (x, y)
  *                               to (x2, y2), paid for at once (see layLine and planLine in line.js)
+ *   { c: 'side', f: 1, x, y }   (0.5) flip the row the Side Shover on (x, y) in The Back puts
+ *                               everything on (see flipSide); place with f: 1 may carry sd (0 or 1)
+ *                               to put a Side Shover down on that side
  *   { c: 'dropUp', x, y }       pay for the next cash level of the Returns Drop on (x, y) in The
  *                               Back: junk comes down faster (0.4; see dropUp)
  *   { c: 'give', to, n }        hand n of your cash to player `to`
@@ -431,6 +424,8 @@ function setPause(state, pid, cmd, ev) {
 function backCommand(state, pid, cmd, ev) {
   const player = state.players[pid];
   if (cmd.c === 'place') {
+    // (0.5) A Side Shover may be put down on the side the player last chose: sd 0 (left) or 1.
+    if (cmd.sd !== undefined && cmd.sd !== 0 && cmd.sd !== 1) return { ok: false, why: 'bad' };
     const why = canPlaceBack(state, cmd.k, cmd.x, cmd.y, pid, cmd.d | 0);
     if (why) return { ok: false, why };
     const i = idxOf(state, cmd.x, cmd.y);
@@ -443,6 +438,7 @@ function backCommand(state, pid, cmd, ev) {
     const def = BUILD[cmd.k];
     const paid = backPrice(state, cmd.k, i);
     const p = newPart(cmd.k, pid, cmd.d | 0);
+    if (cmd.k === 'shove' && cmd.sd === 1) p.sd = 1;
     // (A card changed the price, or a belt was replaced: what was spent is kept, so that selling it
     // back returns the usual share of it.)
     const spent = old ? spentOn(old) + paid : paid;
@@ -476,6 +472,25 @@ function backCommand(state, pid, cmd, ev) {
   if (!p || !BUILD[p.k].rot) return { ok: false, why: 'empty' };
   p.d = (p.d + 1) & 3;
   state.backVer = (state.backVer | 0) + 1;
+  return { ok: true };
+}
+
+/**
+ * The `side` command on The Back (0.5): `{ c: 'side', f: 1, x, y }` flips the row the Side Shover on
+ * (x, y) puts everything on (sd: 0 left, 1 right). Anyone in the store may, at any time in a
+ * running game (as anyone may turn a part), and it is free. Refused with 'over' (the game is
+ * finished), 'bounds' (off the map), 'empty' (no Side Shover there); 'lobby', 'cards', 'paused' and
+ * 'office' (Head Office) come from applyCommand. (Without `f`, `side` is Head Office's job switch.)
+ * Sends sided {x, y, sd, by, f: 1}. The layout does not change, so backVer stays.
+ */
+function flipSide(state, pid, cmd, ev) {
+  if (state.phase === 'won' || state.phase === 'lost') return { ok: false, why: 'over' };
+  if (state.players[pid].side === 'office') return { ok: false, why: 'office' };
+  if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y) || !inBounds(state, cmd.x, cmd.y) || !state.back) return { ok: false, why: 'bounds' };
+  const p = state.back[idxOf(state, cmd.x, cmd.y)];
+  if (!p || p.k !== 'shove') return { ok: false, why: 'empty' };
+  p.sd = (p.sd | 0) ? 0 : 1;
+  ev.push({ e: 'sided', x: cmd.x, y: cmd.y, sd: p.sd, by: pid, f: 1 });
   return { ok: true };
 }
 
@@ -567,7 +582,7 @@ function dropUp(state, pid, cmd, ev) {
  *   harmless yes), otherwise the reason: 'over', 'lobby', 'cards', 'paused' as for canPlace;
  *   'bad' no such player or d is not -1 to 3; 'office' Head Office does not touch the store;
  *   'bounds' off the map; 'empty' no building there; 'kind' a building that cannot carry wire (a
- *   Crate Stack: only buildings with Dumbwaiters can); 'blocked' on the dads' planned map
+ *   Crate Stack: only buildings with hatches can); 'blocked' on the dads' planned map
  *   (DADPLAN: every wire, live or not) with this change, an entrance, open or shut, would have no
  *   way to the tills or a bank of tills would be cut off from the others; or (0.4.01) the same, or
  *   a shopper shut in, on the ordinary shoppers' planned map (PLAN: buildings and every wire; see
@@ -748,6 +763,11 @@ export function applyCommand(state, pid, cmd, ev = []) {
     if (cmd.f !== 1) return { ok: false, why: 'bad' };
     return backCommand(state, pid, cmd, ev);
   }
+  // (0.5) `side` with f: 1 flips a Side Shover; without, it is Head Office's job switch (below).
+  if (cmd.c === 'side' && cmd.f !== undefined && cmd.f !== 0) {
+    if (cmd.f !== 1) return { ok: false, why: 'bad' };
+    return flipSide(state, pid, cmd, ev);
+  }
   switch (cmd.c) {
     case 'skipCards':
     case 'nextCard':
@@ -775,8 +795,8 @@ export function applyCommand(state, pid, cmd, ev = []) {
       }
       const b = newBuilding(cmd.k, pid, at.d, card);
       // The mallcop card: bought new, it comes stocked with Store Brand of every supply it takes but
-      // Razor Wire (types 1 to 3; Duct Tape, type 4, went in 0.4.01), as if that many units had
-      // come up its Dumbwaiter (takesSupply keeps to the cap).
+      // Razor Wire (Spite, Cola and Cord), as if that many units had come up through its hatches
+      // (takesSupply keeps to the cap).
       // Only the first time on its tiles (0.4.00): selling it and buying it again must not be a
       // refill at a quarter of its price. `state.mallcop` lists every tile a building has arrived
       // stocked on (absent in a game without the card, or before the first).
@@ -786,8 +806,8 @@ export function applyCommand(state, pid, cmd, ev = []) {
         if (at.tiles.some((t) => seen.includes(t))) units = 0;
         else seen.push(...at.tiles);
       }
-      for (let type = 1; type <= 3; type++) {
-        const code = itemCode(type, 1);
+      for (const track of ['dmg', 'spd', 'rng']) {
+        const code = singleSupply(track, 1);
         for (let n = 0; n < units && takesSupply(b, code, state); n++) addStock(b, code, state);
       }
       put(state, at.tiles, b);
@@ -810,7 +830,7 @@ export function applyCommand(state, pid, cmd, ev = []) {
       if (!Number.isInteger(cmd.x) || !Number.isInteger(cmd.y) || !inBounds(state, cmd.x, cmd.y)) return { ok: false, why: 'bounds' };
       const ai = anchorOf(state, idxOf(state, cmd.x, cmd.y));
       if (!state.grid[ai]) return { ok: false, why: 'empty' };
-      const b = lift(state, ai);
+      const b = pickUp(state, ai);
       // (Its wire went with it: dads forget what they knew of the wire, 0.4.)
       if (b.wd !== undefined) wireChanged(state);
       const back = Math.floor(spentOn(b) * TUNE.sellBack);

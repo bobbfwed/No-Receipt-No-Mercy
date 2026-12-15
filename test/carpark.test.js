@@ -137,22 +137,23 @@ test('the floor in front of every entrance and every till is clear', () => {
   }
 });
 
-test('no Returns Drop is under or beside a car, however many entrances there are', () => {
-  // (Until 0.4 this was the old factory's marked floor, which the furniture still keeps clear of:
-  // the drops stand on its Loading Bay patches.)
+test('every Returns Drop stands in a row of cars (or the wall) with open floor beside it, however many entrances there are', () => {
+  // (Until 0.5 the drops stood on open floor, clear of every car; since 0.5 they stand in the
+  // store's obstacles so they take no floor: test/drops.test.js.)
   for (const size of SIZES) for (let slots = 1; slots <= 7; slots++) {
     const s = createGame({ map: { design: 'carpark', size, slots } });
-    let marked = 0;
+    let marked = 0, inCars = 0;
     for (let i = 0; i < s.back.length; i++) {
       if (!s.back[i] || s.back[i].k !== 'drop') continue;
       marked++;
       const x = i % s.w, y = (i / s.w) | 0;
-      assert.equal(s.tiles[i], '.', `${size}: a drop at ${x},${y} is under something solid`);
-      for (let ny = y - 1; ny <= y + 1; ny++) {
-        for (let nx = x - 1; nx <= x + 1; nx++) assert.equal(s.decor[ny * s.w + nx], ' ', `${size}: a car beside the drop at ${nx},${ny}`);
-      }
+      assert.equal(s.tiles[i], '#', `${size}: the drop at ${x},${y} is on open floor`);
+      if (s.decor[i] !== ' ') inCars++;
+      const open = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => x + dx >= 0 && x + dx < s.w && s.tiles[(y + dy) * s.w + x + dx] === '.');
+      assert.ok(open, `${size}: no open floor beside the drop at ${x},${y}`);
     }
     assert.ok(marked > 0);
+    assert.ok(inCars >= marked - 1, `${size}: only ${inCars} of ${marked} drops in the car park's pieces`);
   }
 });
 

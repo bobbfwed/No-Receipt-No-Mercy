@@ -48,7 +48,7 @@ test('a sheet row says what the stock gives now, or EMPTY', () => {
   const b = { k: 'sprinkler' };
   // (Razor Wire's row says what the wire is doing instead, 0.4 stage 4b: see the wire test below.)
   assert.ok(stockRows(b).every((r) => r.gives === (r.track === 'wire' ? 'No direction set' : 'EMPTY') && r.units === 0 && r.cap === BACK.stockUnits && r.tierName === ''));
-  addStock(b, 12); // Name Brand Spite
+  addStock(b, itemCode(1, 2)); // Name Brand Spite
   assert.equal(tierIn(b, 'dmg'), 2);
   assert.equal(stockGives(b, 'dmg'), `+${BACK.tierLevel[2]} levels of damage`);
   const dmg = stockRows(b).find((r) => r.track === 'dmg');
@@ -89,16 +89,21 @@ test('a Returns Drop sheet: junk a minute, the next level, and why MORE JUNK can
 test("The Back's build bar: three groups, every part a player can buy once, keys like the shop bar's", () => {
   assert.deepEqual(BACK_GROUPS.map((g) => g.label), ['BELTS', 'MACHINES', 'ROWS']);
   assert.deepEqual(BACK_GROUPS[0].keys, ['conv', 'split', 'over', 'intern', 'bin']);
-  assert.deepEqual(BACK_GROUPS[1].keys, ['still', 'cannery', 'spooler', 'bender', 'rebrand']);
+  // (0.5) The Bundler where the Rebrander was, then the BOGO Machine.
+  assert.deepEqual(BACK_GROUPS[1].keys, ['still', 'cannery', 'spooler', 'bender', 'bundle', 'bogo']);
   // (0.4.04) The row sorters after the machines, so the keys players know stay put; the top row
-  // runs out of keys for the last one.
-  assert.deepEqual(BACK_GROUPS[2].keys, ['sidesplit', 'shuffle', 'swap']);
+  // runs out of keys for the last one. (0.5: the Side Shover where the Side Splitter was.)
+  assert.deepEqual(BACK_GROUPS[2].keys, ['shove', 'shuffle', 'swap']);
   const buyable = Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed);
   assert.deepEqual([...BACK_KEYS].sort(), [...buyable].sort());
-  assert.deepEqual(BACK_HOTKEYS, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', '']);
+  // (0.5: the BOGO Machine has no key, so every key players knew stays where it was.)
+  assert.deepEqual(BACK_HOTKEYS, ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '', '-', '=', '']);
   const keyed = BACK_HOTKEYS.filter(Boolean);
   assert.equal(new Set(keyed).size, keyed.length, 'no key twice');
-  assert.equal(hotkeyOf('rebrand'), '0');
+  assert.equal(hotkeyOf('bundle'), '0', 'the Rebrander\'s key');
+  assert.equal(hotkeyOf('shove'), '-', 'the Side Splitter\'s key');
+  assert.equal(hotkeyOf('shuffle'), '=');
+  assert.equal(hotkeyOf('bogo'), '');
   assert.equal(hotkeyOf('still'), '6');
   // The shop floor's own keys (0.4, with the old factory gone): 1 Crates, then security, in the
   // order of its bar.
@@ -111,7 +116,7 @@ test("The Back's build bar: three groups, every part a player can buy once, keys
   }
   // Each machine's card names what it makes, and says it takes junk.
   for (const k of BACK_GROUPS[1].keys.filter((k) => BUILD[k].supply)) {
-    const name = Object.values(SUPPLIES).find((s) => s.type === BUILD[k].supply).name;
+    const name = SUPPLIES[BUILD[k].supply].name;
     assert.ok(BACK_HOW[k].does.includes(name) && /junk/.test(BACK_HOW[k].does), k);
   }
 });
@@ -142,15 +147,19 @@ test('the demo store has a working supply chain that stocks its security, and a 
   const s = createGame({ seed: 1 });
   addPlayer(s, 'Dave');
   assert.deepEqual(applyDemoLayout(s, 0), []);
-  for (const k of ['still', 'cannery', 'rebrand', 'split', 'over', 'intern', 'bin']) assert.ok(s.back.some((p) => p && p.k === k), k);
+  // (0.5) Belts under security, an Intern handing up, a BOGO Machine into a Bundler, a Bundler fed two
+  // different supplies, a Side Shover, and the store's own Returns Drops, in its shelves.
+  for (const k of ['still', 'cannery', 'spooler', 'bender', 'bundle', 'bogo', 'shove', 'intern', 'bin', 'drop']) assert.ok(s.back.some((p) => p && p.k === k), k);
+  for (const [i, p] of s.back.entries()) if (p && p.k === 'drop') assert.equal(s.tiles[i], '#', 'a drop in an obstacle');
   const outs = [];
   for (let t = 0; t < 3000; t++) {
     if (s.phase === 'build' && t % 30 === 0) applyCommand(s, 0, { c: 'start' });
     for (const e of step(s)) if (e.e === 'stockOut') outs.push(e);
   }
   const at = (x, y) => s.grid[y * s.w + x];
-  assert.ok(unitsIn(at(12, 3), 'dmg') > 0 && unitsIn(at(14, 3), 'dmg') > 0, 'the interns stock both sprinklers with Spite');
-  assert.equal(tierIn(at(9, 8), 'spd'), 3, 'the forklift gets Premium Rage Cola, twice rebranded');
+  assert.ok(unitsIn(at(12, 3), 'dmg') > 0 && unitsIn(at(14, 3), 'spd') > 0, 'the belt under both sprinklers stocks them');
+  assert.deepEqual([tierIn(at(17, 7), 'dmg'), tierIn(at(17, 7), 'spd')], [2, 2], 'the Intern hands the forklift Name Brand Spite-and-Cola, bundled, copied and bundled again');
+  assert.ok(unitsIn(at(20, 13), 'rng') > 0 && unitsIn(at(22, 13), 'rng') > 0, 'Cord off the belt under the two sprinklers at the bottom');
   assert.ok(outs.length > 0, 'something runs dry');
 });
 

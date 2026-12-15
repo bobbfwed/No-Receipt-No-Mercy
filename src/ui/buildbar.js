@@ -27,7 +27,7 @@ try { const v = localStorage.getItem(FOLD_KEY); if (v !== null) folded = v === '
 
 const DIR_NAMES = ['east', 'south', 'west', 'north'];
 /** Names short enough for a button; the tooltip has the full one. */
-const SHORT = { conv: 'Belt', sidesplit: 'Side Split', swap: 'Swapper', intern: 'Intern', bin: 'Bin', still: 'Still', cannery: 'Cannery', spooler: 'Spooler', bender: 'Bender', crate: 'Crates', sprinkler: 'Sprinkler', forklift: 'Forklift', wetfloor: 'Wet Floor', samples: 'Samples', salesman: 'Salesman', railgun: 'Laser' };
+const SHORT = { conv: 'Belt', shove: 'Shover', bundle: 'Bundler', bogo: 'BOGO', swap: 'Swapper', intern: 'Intern', bin: 'Bin', still: 'Still', cannery: 'Cannery', spooler: 'Spooler', bender: 'Bender', crate: 'Crates', sprinkler: 'Sprinkler', forklift: 'Forklift', wetfloor: 'Wet Floor', samples: 'Samples', salesman: 'Salesman', railgun: 'Laser' };
 const DIR_ARROWS = ['→', '↓', '←', '↑'];
 /**
  * The cheapest first level of reinforcement of any kind that can have one (0.4.01: every security

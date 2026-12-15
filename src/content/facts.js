@@ -5,7 +5,7 @@ import {
   SHOPPERS, SUPERS, BUILD, TUNE, SETTINGS, TICK_HZ, waveSpec, statsOf, priceOf,
   tracksOf, usesPer, BACK, BOSS, BABY, bossTier, bossTitle, bossPatience, perHead,
   patienceScaleAt, patienceGrowth, OFFICE, releaseNo, releaseSize, eventPay, speedPar,
-  makeTicks, rebrandTicks, stockCap, dropUpCost, SUPPLY_TRACKS, reinforceCost, upgradeCost, takesSupply, itemCode,
+  makeTicks, bundleTicks, bogoTicks, stockCap, dropUpCost, reinforceCost, upgradeCost, takesSupply, singleSupply,
 } from '../sim/index.js';
 import { EDGE_HELP } from './help.js';
 import { TIER_NAMES, SUPPLIES, stockTracks, junkPerMinute } from './supplies.js';
@@ -21,10 +21,10 @@ export const SHOPPER_ORDER = ['hunter', 'dad', 'clipper', 'mom', 'teen', 'karen'
 export const WALL_ORDER = ['crate'];
 export const SECURITY_ORDER = ['sprinkler', 'forklift', 'railgun', 'wetfloor', 'samples', 'salesman'];
 /**
- * The Back's parts (0.4), in the order the junk meets them: the Returns Drop, what carries it, the
- * machines and the Rebrander, and the Dumbwaiter that takes the supplies up.
+ * The Back's parts (0.4), in the order the junk meets them: the Returns Drop, what carries and sorts
+ * it, the machines, and (0.5) the Bundler and the BOGO Machine that make supplies better.
  */
-export const BACK_ORDER = ['drop', 'conv', 'split', 'sidesplit', 'swap', 'shuffle', 'over', 'intern', 'bin', 'still', 'cannery', 'spooler', 'bender', 'rebrand', 'lift'];
+export const BACK_ORDER = ['drop', 'conv', 'split', 'shove', 'swap', 'shuffle', 'over', 'intern', 'bin', 'still', 'cannery', 'spooler', 'bender', 'bundle', 'bogo'];
 
 /** How much more patient shoppers are in wave n than in wave 1, by growth alone (the simulation's own). */
 export { patienceGrowth };
@@ -331,8 +331,8 @@ export function shopperFacts(k) {
  */
 export function tierRows(k, track) {
   const def = BUILD[k], rows = [];
-  // (0.4.01: a kind with no Dumbwaiter, the Wet Floor Sign, takes no supplies: see upgradeRows.)
-  if (!def.lift || !tracksOf(k).includes(track) || !Object.hasOwn(SUPPLIES, track)) return rows;
+  // (0.4.01: a kind with no hatches, the Wet Floor Sign, takes no supplies: see upgradeRows.)
+  if (!def.hatch || !tracksOf(k).includes(track) || !Object.hasOwn(SUPPLIES, track)) return rows;
   for (let tier = 0; tier < TIER_NAMES.length; tier++) {
     const st = statsOf(tier ? { k, s: { [track]: [tier, 1] } } : { k });
     const row = { tier, name: tier ? TIER_NAMES[tier] : 'as built', uses: tier ? usesPer(k, track, tier) : 0 };
@@ -388,7 +388,7 @@ export function crateFacts() {
     ['Shoppers', 'blocked, all but dads: a dad walks straight through it'],
     ['Gym bros', `with a hit ready, stop, hit it and walk through once it is down: one hit, and one more for each level it is reinforced (a Gym Bro has ${TUNE.smashMax} hits a visit, a ${SUPERS.gymbro.name} ${SUPERS.gymbro.smashMax ?? TUNE.smashMax}); resting after a hit, they walk round`],
     ['Reinforce', reinforceText()],
-    ['Supplies', 'none: no Dumbwaiter under it, so nothing to stock, nothing to steal, and no Razor Wire'],
+    ['Supplies', 'none: it takes nothing from The Back, so nothing to stock, nothing to steal, and no Razor Wire'],
   ];
 }
 
@@ -442,12 +442,14 @@ const PLAIN = {};
 const secs = (t) => t / TICK_HZ;
 /** Dollars and cents: "$0.25", "$1.00". */
 const cents = (v) => `$${v.toFixed(2)}`;
-/** The security buildings with no Dumbwaiter (0.4.01: the Wet Floor Sign, upgraded with cash instead). */
-export const unfed = () => SECURITY_ORDER.filter((k) => !BUILD[k].lift);
+/** The security buildings with no hatches (0.4.01: the Wet Floor Sign, upgraded with cash instead). */
+export const unfed = () => SECURITY_ORDER.filter((k) => !BUILD[k].hatch);
 /** Every security building that takes this supply (its track, or Razor Wire), by name. */
 const takers = (track) => SECURITY_ORDER.filter((k) => stockTracks(k).includes(track)).map((k) => BUILD[k].name);
-/** The machine that makes a supply (BUILD[k].supply is its type). */
-const makerOf = (track) => Object.keys(BUILD).find((k) => BUILD[k].supply === SUPPLIES[track].type);
+/** The machine that makes a supply (BUILD[k].supply is its track, 0.5). */
+const makerOf = (track) => Object.keys(BUILD).find((k) => BUILD[k].supply === track);
+/** Seconds a Bundler takes to make a brand from two identical items of the brand below (0.5). */
+const bundleSecsTo = (tier) => secs(bundleTicks(PLAIN, singleSupply('dmg', tier - 1), singleSupply('dmg', tier - 1)));
 
 /** The speed of a belt lane, in tiles a second (an Overpass's lanes are belts too). */
 const laneSpeed = () => (BACK.step * TICK_HZ) / BACK.sub;
@@ -472,15 +474,16 @@ export function backFacts(k) {
   } else if (k === 'conv') {
     out.push(['Carries', lane]);
     out.push(['Takes from', 'behind and both sides, never head-on']);
-    out.push(['Rows', 'left and right, each keeping to its side round corners, through Splitters, Overpasses and Interns, and onto the next belt; an item never moves to the other row, however empty it is. A part beside it loads the row on its side; a machine, Rebrander or Returns Drop straight behind it loads the left row only; a belt joining from the side, the near row']);
+    out.push(['Rows', 'left and right, each keeping to its side round corners, through Splitters, Overpasses and Interns, and onto the next belt; an item never moves to the other row, however empty it is. A part beside it loads the row on its side; a machine, Bundler or Returns Drop straight behind it loads the left row only; a belt joining from the side, the near row']);
+    out.push(['Under security', 'a belt may run under any building. Security above it takes what it can use straight off either row as it passes, one item a tile at a time; the rest rides on']);
     out.push(['Laying', 'press on the first tile, drag to the last, let go: a line of belts the shortest way, with as few turns as it can. A plain belt it crosses becomes an Overpass, and the line stops where your money does']);
   } else if (k === 'split') {
     out.push(['Holds', 'one item at a time']);
     out.push(['Deals out', 'to the front, the left and the right in turn, skipping a way that will not take it']);
     out.push(['Rows', 'onto a belt straight ahead of a way, each item goes back on the row it came in on; a way whose row is full is skipped, even with the other row empty. A belt running past a way gets it on the near row']);
-  } else if (k === 'sidesplit') {
+  } else if (k === 'shove') {
     out.push(['Holds', 'one item from each row of the belt behind it']);
-    out.push(['Deals out', 'the left row out of its left side, the right row out of its right; whatever a side will not take goes straight on, still on its own row']);
+    out.push(['Rows', 'everything goes on along one row: the left as built, the right once flipped. Flip it any time']);
   } else if (k === 'swap') {
     out.push(['Holds', 'one item from each row of the belt behind it']);
     out.push(['Rows', 'what came in on the left row goes on along the right, and the right along the left']);
@@ -490,27 +493,28 @@ export function backFacts(k) {
   } else if (k === 'over') {
     out.push(['Carries', `two lanes that never mix, east-west and north-south, each ${lane}`]);
     out.push(['Which way', 'each lane runs the way the belt feeding it runs']);
+    out.push(['Under security', 'only the north-south lane, the bridge on top, is in reach of a building above']);
   } else if (k === 'intern') {
-    out.push(['Holds', `one item for ${fmt(BACK.internSecs)} s, then hands it to the tile in front of him`]);
-    out.push(['Picks', 'from either row of the belt behind him, the item furthest along that the tile in front has room for; level, from the row he did not take from last; belts only, not an Overpass']);
+    out.push(['Holds', `one item for ${fmt(BACK.internSecs)} s, then hands it up to security over him or beside him if it wants it (taking turns between them), otherwise to the tile in front of him`]);
+    out.push(['Picks', 'from either row of the belt behind him, the item furthest along that security in his reach or the tile in front has room for; level, from the row he did not take from last; belts only, not an Overpass']);
     out.push(['Chains', 'he also takes from the hand of another Intern facing him, from behind or either side. A line of Interns only picks up what the far end has room for']);
     out.push(['Rows', 'onto a belt in front of him, back on the row he took it from, and he leaves an item whose row there is full; onto a belt running past him, the near row']);
   } else if (k === 'bin') {
-    out.push(['Pays', `${TIER_NAMES.slice(1).map((name, t) => `${name} ${cents(BACK.binPay[t + 1])}`).join(', ')} a supply; junk nothing. Shared between the players like any income`]);
+    out.push(['Pays', `${TIER_NAMES.slice(1).map((name, t) => `${name} ${cents(BACK.binPay[t + 1])}`).join(', ')} a supply, a bundle what its supplies would apart; junk nothing. Shared between the players like any income`]);
     out.push(['Takes from', 'any side, and never fills up']);
   } else if (def.supply) {
-    const track = SUPPLY_TRACKS[def.supply], s = SUPPLIES[track], t = secs(makeTicks(PLAIN));
+    const track = def.supply, s = SUPPLIES[track], t = secs(makeTicks(PLAIN));
     out.push(['Makes', `${s.name} (${TIER_NAMES[1]}) from one junk every ${fmt(t)} s (${fmt(60 / t)} a minute)`]);
     out.push(['Takes', 'junk only, at the back and both sides; the supply comes out of the front']);
     out.push(['Stocks', takers(track).join(', ')]);
-  } else if (k === 'rebrand') {
-    out.push(['Raises', [1, 2, 3].map((t) => `${TIER_NAMES[t]} to ${TIER_NAMES[t + 1]} in ${fmt(secs(rebrandTicks(PLAIN, t)))} s`).join(', ')]);
-    out.push(['Takes', `any supply below ${TIER_NAMES[TIER_NAMES.length - 1]}, never junk, at the back and both sides; out of the front one tier up`]);
-  } else if (k === 'lift') {
-    out.push(['Where', `under every tile of every security building, put there and taken away with it; none under a Crate Stack${unfed().length ? ` or ${unfed().map((k) => an(BUILD[k].name)).join(' or ')}` : ''}`]);
-    out.push(['Holds', `up to ${stockCap(null)} units of each supply its building takes; it takes the next only once a whole unit is used up`]);
-    out.push(['Takes from', 'any side']);
-    out.push(['Lost', 'everything in it when the building above is wrecked or removed']);
+  } else if (k === 'bundle') {
+    out.push(['Takes', 'one item from each row of the belt behind it, never junk; it needs both']);
+    out.push(['Makes', `two the same: one a brand up (${[2, 3, 4].map((t) => `${TIER_NAMES[t]} in ${fmt(bundleSecsTo(t))} s`).join(', ')}). Two different: one item holding every supply of both, the better brand where both have it`]);
+    out.push(['Time', `by the best brand going in: ${TIER_NAMES.slice(1).map((name, t) => `${name} ${fmt(BACK.bundleSecs[t + 1])} s`).join(', ')}`]);
+  } else if (k === 'bogo') {
+    out.push(['Takes', 'one supply at a time from the belt behind it, never junk']);
+    out.push(['Makes', 'two of it: one on each row of a belt straight ahead, or one after the other into anything else']);
+    out.push(['Time', `by the item's best brand: ${TIER_NAMES.slice(1).map((name, t) => `${name} ${fmt(secs(bogoTicks(PLAIN, singleSupply('dmg', t + 1))))} s`).join(', ')}`]);
   }
   // (0.4.01, the owner) Put down on a plain belt, a part takes its place: no removing it first.
   if (!def.fixed && k !== 'conv') out.push(['On a belt', `put it straight on a plain belt and it replaces it, for its price less the belt's (${money(def.cost - BUILD.conv.cost)})`]);
@@ -533,8 +537,8 @@ export function supplyFacts() {
  * One row per brand tier, from Store Brand to Platinum: { tier, name, level (the levels it counts
  * as for Bottled Spite, Rage Cola and Extension Cord), wire (dads a unit of Razor Wire turns away),
  * bin (what a Clearance Bin pays for it),
- * secs (the Rebrander's time to make it from the tier below; 0 for Store Brand, which the machines
- * make) }.
+ * secs (0.5: the Bundler's time to make it from two of the tier below; 0 for Store Brand, which the
+ * machines make) }.
  */
 export function tierFacts() {
   const out = [];
@@ -542,7 +546,7 @@ export function tierFacts() {
     out.push({
       tier, name: TIER_NAMES[tier], level: BACK.tierLevel[tier],
       wire: usesPer(null, 'wire', tier), bin: BACK.binPay[tier],
-      secs: tier > 1 ? secs(rebrandTicks(PLAIN, tier - 1)) : 0,
+      secs: tier > 1 ? bundleSecsTo(tier) : 0,
     });
   }
   return out;
@@ -555,7 +559,7 @@ export function tierFacts() {
  */
 export function unitFacts() {
   // (Not the Wet Floor Sign from 0.4.01: it takes no supplies.)
-  return SECURITY_ORDER.filter((k) => BUILD[k].lift).map((k) => ({ k, name: BUILD[k].name, uses: usesPer(k, 'dmg', 1), per: BUILD[k].tower ? 'shots' : 'shoppers' }));
+  return SECURITY_ORDER.filter((k) => BUILD[k].hatch).map((k) => ({ k, name: BUILD[k].name, uses: usesPer(k, 'dmg', 1), per: BUILD[k].tower ? 'shots' : 'shoppers' }));
 }
 
 /**
@@ -579,23 +583,23 @@ export function howItWorks(difficulty = SETTINGS.defaults.difficulty) {
     },
     {
       id: 'floor', title: 'The shop floor: the maze',
-      text: `Crate Stacks (${money(BUILD.crate.cost)}) and security block shoppers, so whatever you build is the route they walk: make it long and make it hurt. You can never block it completely. Security wears down patience until shoppers storm out empty-handed; Wet Floor Signs, Free Samples and the TV Salesman hold them in reach for longer. Each security building but the Wet Floor Sign has a Dumbwaiter under it, which is how The Back stocks it; a new one starts empty. The sign takes no supplies: UPGRADE on its card makes it better with cash, for good (${upgradeRows('wetfloor').slice(1).map((r) => money(r.cost)).join(', ')}), and it can stand over anything in The Back.`,
+      text: `Crate Stacks (${money(BUILD.crate.cost)}) and security block shoppers, so whatever you build is the route they walk: make it long and make it hurt. You can never block it completely. Security wears down patience until shoppers storm out empty-handed; Wet Floor Signs, Free Samples and the TV Salesman hold them in reach for longer. Each security building but the Wet Floor Sign takes supplies from The Back through hatches under every tile of it; a new one starts empty. The sign takes no supplies: UPGRADE on its card makes it better with cash, for good (${upgradeRows('wetfloor').slice(1).map((r) => money(r.cost)).join(', ')}), and it can stand over anything in The Back.`,
     },
     {
       id: 'back', title: 'The Back: the factory under the shop',
-      text: `Tab (or the floor switch) takes you down. Same grid, same walls, and nothing down there gets in a shopper's way. Returns Drops, put down by the store, cough up returned junk (${fmt(junkPerMinute(0))} pieces a minute each) and share it out between every belt or machine touching them. Belts carry anything, ${fmt(laneSpeed())} tiles a second, the way their arrows point: with Belt (press on the first tile, drag to the last, let go) you lay a whole line, a plain belt it crosses becomes an Overpass, and the line stops where your money does. A machine turns a piece of junk into a unit of supply every ${fmt(secs(makeTicks(PLAIN)))} seconds and puts it out of its front. A belt that runs into a Dumbwaiter sends what it carries up to the building above, which holds up to ${stockCap(null)} units of each supply it takes. An Unpaid Intern lifts what the tile in front of him wants off a passing belt, a Splitter shares one line between up to three, an Overpass lets two lines cross, and a Clearance Bin at the end of a line takes the leftovers for pennies so nothing jams. Any of them put down on a plain belt replaces it, for its price less the belt's. Q puts down whatever you are holding.`,
+      text: `Tab (or the floor switch) takes you down. Same grid, same walls, and nothing down there gets in a shopper's way. Returns Drops, put down by the store, cough up returned junk (${fmt(junkPerMinute(0))} pieces a minute each) and share it out between every belt or machine touching them. Belts carry anything, ${fmt(laneSpeed())} tiles a second, the way their arrows point: with Belt (press on the first tile, drag to the last, let go) you lay a whole line, a plain belt it crosses becomes an Overpass, and the line stops where your money does. A machine turns a piece of junk into a unit of supply every ${fmt(secs(makeTicks(PLAIN)))} seconds and puts it out of its front. Neither floor blocks the other: a belt can run under any building, and security over a belt takes what it can use straight off it as it passes (only the top lane of an Overpass), holding up to ${stockCap(null)} units of each supply it takes; the rest rides on. An Unpaid Intern lifts what security over or beside him, or the tile in front of him, wants off a passing belt, a Splitter shares one line between up to three, an Overpass lets two lines cross, and a Clearance Bin at the end of a line takes the leftovers for pennies so nothing jams. Any of them put down on a plain belt replaces it, for its price less the belt's. Q puts down whatever you are holding.`,
     },
     {
       id: 'supplies', title: 'Supplies and brands',
-      text: `Bottled Spite (Spite Still) makes security hit harder, Rage Cola (Cola Cannery) fire faster, Extension Cord (Cord Spooler) reach further, and Razor Wire (Barb Bender) stops dads and walls off shoppers. The machines make ${tiers[0].name}. A Rebrander puts any supply up a brand, slower each time: ${tiers.slice(1).map((t) => `${t.name} in ${fmt(t.secs)} s`).join(', ')}. For Spite, Cola and Cord the brands count as ${tiers.map((t) => `+${t.level}`).join(', ')} levels; a ring round the pip shows the brand (bronze, silver, gold).`,
+      text: `Bottled Spite (Spite Still) makes security hit harder, Rage Cola (Cola Cannery) fire faster, Extension Cord (Cord Spooler) reach further, and Razor Wire (Barb Bender) stops dads and walls off shoppers. The machines make ${tiers[0].name}. A Bundler takes an item from each row: two the same make one a brand up (${tiers.slice(1).map((t) => `${t.name} in ${fmt(t.secs)} s`).join(', ')}), two different make one item holding both. A BOGO Machine turns one item into two, so a BOGO Machine straight into a Bundler puts a whole line up a brand. For Spite, Cola and Cord the brands count as ${tiers.map((t) => `+${t.level}`).join(', ')} levels; a ring round the pip shows the brand (bronze, silver, gold).`,
     },
     {
       id: 'stock', title: 'Stock, and running dry',
-      text: `Stock is used up as a building works: a unit of Spite, Cola or Cord lasts ${units.map((u) => `${u.name} ${u.uses} ${u.per}`).join(', ')}, whatever its brand. A building that is not working keeps what it has, so a fed one refills between shoppers and between events. When a supply runs out a red OUT OF ... bubble pops up over it and it is back to as built. The pips over a building show what it holds; zoomed out, a green disc means everything it takes is stocked, amber some, a red ring none. A blinking red lamp on a Dumbwaiter (and on the mark, zoomed out) means its building has a wire direction and no Razor Wire: it is asking for some. A building wrecked or removed loses its stock.`,
+      text: `Stock is used up as a building works: a unit of Spite, Cola or Cord lasts ${units.map((u) => `${u.name} ${u.uses} ${u.per}`).join(', ')}, whatever its brand. A building that is not working keeps what it has, so a fed one refills between shoppers and between events. When a supply runs out a red OUT OF ... bubble pops up over it and it is back to as built. The pips over a building show what it holds; zoomed out, a green disc means everything it takes is stocked, amber some, a red ring none. A blinking red lamp on a building's mark in The Back means its building has a wire direction and no Razor Wire: it is asking for some. A building wrecked or removed loses its stock.`,
     },
     {
       id: 'dads', title: 'Dads and Razor Wire',
-      text: `Dads walk straight through every building; only the store's walls and live Razor Wire stop them. Pick up Wire (Z) and click a security building (any but a Wet Floor Sign, which has no Dumbwaiter) to give it a wire direction: it then covers its own tiles and the ${BACK.wireReach} beyond them that way. While it holds Razor Wire the wire is live: ordinary shoppers see it and walk round it like a wall, for nothing, but a dad walks into it, is turned away and goes round; each wire charges a dad once, and a unit turns away ${turns.slice(0, -1).join(', ')} or ${turns[turns.length - 1]} dads by brand. With no wire in stock it is only planned (dashed) and stops nobody${takesSupply({ k: 'forklift' }, itemCode(5, 1)) ? '' : '; a building takes Razor Wire only once it has a direction, and its Dumbwaiter blinks red until some comes'}. The floor shows two blue routes: DADS, where they walk now, and DADS, IF WIRED, where they would walk with every planned wire stocked. A wire that would wall anyone in is refused, and so is a building that would, counting every planned wire as stocked.`,
+      text: `Dads walk straight through every building; only the store's walls and live Razor Wire stop them. Pick up Wire (Z) and click a security building (any but a Wet Floor Sign, which takes nothing from The Back) to give it a wire direction: it then covers its own tiles and the ${BACK.wireReach} beyond them that way. While it holds Razor Wire the wire is live: ordinary shoppers see it and walk round it like a wall, for nothing, but a dad walks into it, is turned away and goes round; each wire charges a dad once, and a unit turns away ${turns.slice(0, -1).join(', ')} or ${turns[turns.length - 1]} dads by brand. With no wire in stock it is only planned (dashed) and stops nobody${takesSupply({ k: 'forklift' }, singleSupply('wire', 1)) ? '' : '; a building takes Razor Wire only once it has a direction, and its mark in The Back blinks red until some comes'}. The floor shows two blue routes: DADS, where they walk now, and DADS, IF WIRED, where they would walk with every planned wire stocked. A wire that would wall anyone in is refused, and so is a building that would, counting every planned wire as stocked.`,
     },
     {
       id: 'gym', title: 'Gym bros, reinforcing and rebuilding',

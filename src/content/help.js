@@ -16,7 +16,7 @@ const RF = BUILD.crate.reinforce;
 /** Per building: `does` = what it is for, `use` = how to place it so it works. */
 export const HOW = {
   crate: {
-    does: `A wall. No Dumbwaiter, no supplies, nothing for a thief to steal. Pay to reinforce it (from $${RF.cost}, up to ${word(RF.max)} levels, each dearer than the last) and it takes one more gym bro hit a sales event for each level.`,
+    does: `A wall. No supplies, nothing for a thief to steal. Pay to reinforce it (from $${RF.cost}, up to ${word(RF.max)} levels, each dearer than the last) and it takes one more gym bro hit a sales event for each level.`,
     use: 'Use it to shape the route shoppers must walk: the longer the walk past your security, the better. Nothing in The Back is in anyone\'s way, so crates and security are the whole maze for everyone but dads, and crates are the cheap part of it.',
     maze: 'Blocks every shopper but two: a dad walks straight through it (only walls and Razor Wire stop him), and a gym bro with a hit left in him smashes through.',
   },
@@ -32,7 +32,7 @@ export const HOW = {
   },
   wetfloor: {
     does: 'Shoppers crossing it walk at half speed. Dads ignore the sign and have a 1 in 3 chance of slipping and lying stunned.',
-    use: 'It does not block the way, so it can sit right in a gap, next to a sprinkler. Mobility scooters are not affected. It takes nothing from The Back and has no Dumbwaiter, so it can stand over belts and machines: UPGRADE on its card makes it slower to cross and slippier, with cash, for good.',
+    use: 'It does not block the way, so it can sit right in a gap, next to a sprinkler. Mobility scooters are not affected. It takes nothing from The Back: UPGRADE on its card makes it slower to cross and slippier, with cash, for good.',
     maze: 'Does not block anyone.',
   },
   samples: {
@@ -54,8 +54,7 @@ export const HOW = {
 
 /**
  * The Back's parts (0.4), for the same info card when one is picked on The Back's build bar, and
- * for the Employee Handbook (which also shows the two nobody buys: the Returns Drop and the
- * Dumbwaiter). Nothing in The Back blocks shoppers, so they have no `maze` line. The numbers are
+ * for the Employee Handbook (which also shows the one nobody buys: the Returns Drop). Nothing in The Back blocks shoppers, so they have no `maze` line. The numbers are
  * read from BACK in constants.js.
  */
 export const BACK_HOW = {
@@ -64,7 +63,7 @@ export const BACK_HOW = {
     use: 'Run a belt away from any side, or put a machine right against it: one line or four, it feeds them all, so more lines means less junk on each. MORE JUNK on its card makes it faster, for a price, a few times over.',
   },
   conv: {
-    does: `Carries whatever is put on it, in the direction of its arrows: ${word((BACK.step * TICK_HZ) / BACK.sub)} tiles a second, in two rows, ${word(2 * Math.floor(BACK.sub / BACK.gap))} items to a tile. Whatever stands beside a belt loads the row on its side, so feed it from both sides or it runs half empty; a machine or Returns Drop straight behind it only ever loads the left row. A belt joining from the side squeezes onto the near row. Nothing ever hops to the other row, however empty it is, so Spite down one side and Cola down the other stays that way all the way to the Dumbwaiter. Returned junk comes down the Returns Drops onto belts.`,
+    does: `Carries whatever is put on it, in the direction of its arrows: ${word((BACK.step * TICK_HZ) / BACK.sub)} tiles a second, in two rows, ${word(2 * Math.floor(BACK.sub / BACK.gap))} items to a tile. Whatever stands beside a belt loads the row on its side, so feed it from both sides or it runs half empty; a machine or Returns Drop straight behind it only ever loads the left row. A belt joining from the side squeezes onto the near row. Nothing ever hops to the other row, however empty it is, so Spite down one side and Cola down the other stays that way all the way to the security above it. Returned junk comes down the Returns Drops onto belts.`,
     use: 'Press on the first tile, drag to the last, let go: a whole line goes down the shortest way, with as few turns as it can, and goes round corners by itself. A plain belt it crosses becomes an Overpass, and the line stops where your money does. Items wait at the end of a belt that has nowhere to go. Turning a belt is free: lay belt over it again in the new direction, or point at it and press R. Q puts the tool down.',
   },
   split: {
@@ -72,13 +71,13 @@ export const BACK_HOW = {
     use: 'Put it straight on a belt in a line (it replaces the belt) and lay belts away from any of its three other sides. One line in, up to three out, shared evenly. Press R before placing to turn it.',
   },
   // The parts that sort a belt's two rows (0.4.04, the owner's request).
-  sidesplit: {
-    does: 'Sends the left row of the belt behind it out of its left side and the right row out of its right, each item on its own row. Whatever a side will not take, because it is full or there is nothing there, goes straight on instead, still on its own row: the overflow.',
-    use: 'Put it straight on a belt in a line (it replaces the belt) and lay belts away from its sides, and one straight on for the overflow. Load Spite down one side of the belt and Cola down the other, and each goes its own way. Press R before placing to turn it.',
+  shove: {
+    does: 'Takes both rows of the belt behind it and pushes everything onto one row ahead: the left row as built, the right once you flip it. The big arrow on it shows which.',
+    use: 'Put it straight on a belt in a line (it replaces the belt), with a belt carrying on in front of it. Flip its side from its card whenever you like. Press R before placing to turn it.',
   },
   swap: {
     does: 'Takes both rows of the belt behind it and sends them on swapped: the left row goes on along the right, and the right row along the left. Nothing gets mixed.',
-    use: 'Put it straight on a belt in a line (it replaces the belt), with a belt carrying on in front of it. Handy when the row you want ends up on the wrong side for an Intern or a Side Splitter. Press R before placing to turn it.',
+    use: 'Put it straight on a belt in a line (it replaces the belt), with a belt carrying on in front of it. Handy when the row you want ends up on the wrong side for a Bundler. Press R before placing to turn it.',
   },
   shuffle: {
     does: 'Takes both rows of the belt behind it and deals them out evenly over both rows in front. One line coming in goes out half on each row; Spite down one side and Cola down the other goes out Spite, Cola, Spite, Cola on both rows.',
@@ -89,7 +88,7 @@ export const BACK_HOW = {
     use: 'Easiest of all: drag a belt line across another one and the crossing becomes an Overpass by itself. Or put one where two lines must cross (straight on a belt, if you like: it replaces it). Each lane goes the way the belt feeding it goes.',
   },
   intern: {
-    does: 'Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for (for a Dumbwaiter, any supply the building above can still use), and hands it over. Onto a belt in front of him it goes back on the row he took it from, so he never mixes your rows. Line several up and they pass it hand to hand, picking up only what the far end has room for. He is not paid, and it shows.',
+    does: 'Stands between two tiles. Reaches into both rows of the belt behind him, grabs the item furthest along that the tile in front of him has room for and hands it over; anything security over him or beside him can use, he hands up to it first, taking turns. Onto a belt in front of him it goes back on the row he took it from, so he never mixes your rows. Line several up and they pass it hand to hand, picking up only what the far end has room for. He is not paid, and it shows.',
     use: 'Put him beside a belt, facing away from it, with what you want fed in front of him: another belt, a Splitter, a Clearance Bin. Press R before placing to turn it.',
   },
   bin: {
@@ -98,28 +97,29 @@ export const BACK_HOW = {
   },
   // The machines (0.4, stage 3). Each takes junk and makes one supply at Store Brand.
   still: {
-    does: `Takes returned junk and boils it down into Bottled Spite, one every ${secs(BACK.makeSecs)}. Security stocked with Spite hits harder: Store Brand works like ${BACK.tierLevel[1]} levels of damage, and each tier up from a Rebrander adds ${BACK.tierLevel[2] - BACK.tierLevel[1]} more.`,
-    use: 'Feed junk into its back or either side; the Spite comes out of the side with the arrow. Run a belt from there into a Dumbwaiter, the hatch under every security building, or past an Unpaid Intern standing beside one. Put it down on a belt and it takes the belt\'s place. Press R before placing to turn it.',
+    does: `Takes returned junk and boils it down into Bottled Spite, one every ${secs(BACK.makeSecs)}. Security stocked with Spite hits harder: Store Brand works like ${BACK.tierLevel[1]} levels of damage, and each brand up from a Bundler adds ${BACK.tierLevel[2] - BACK.tierLevel[1]} more.`,
+    use: 'Feed junk into its back or either side; the Spite comes out of the side with the arrow. Run a belt from there under the security that wants it, or past an Unpaid Intern standing beside it. Put it down on a belt and it takes the belt\'s place. Press R before placing to turn it.',
   },
   cannery: {
     does: `Takes returned junk and cans it as Rage Cola, one every ${secs(BACK.makeSecs)}. Security on Cola fires faster: Store Brand works like ${BACK.tierLevel[1]} levels of speed.`,
-    use: 'Junk in at the back or the sides, Cola out of the side with the arrow, and on to a Dumbwaiter. Press R before placing to turn it.',
+    use: 'Junk in at the back or the sides, Cola out of the side with the arrow, and on under the security that wants it. Press R before placing to turn it.',
   },
   spooler: {
     does: `Takes returned junk and winds it into Extension Cord, one every ${secs(BACK.makeSecs)}. Security plugged into Cord reaches further: Store Brand works like ${BACK.tierLevel[1]} levels of range.`,
-    use: 'Junk in at the back or the sides, Cord out of the side with the arrow, and on to a Dumbwaiter. Press R before placing to turn it.',
+    use: 'Junk in at the back or the sides, Cord out of the side with the arrow, and on under the security that wants it. Press R before placing to turn it.',
   },
   bender: {
     does: `Takes returned junk and twists it into Razor Wire, one every ${secs(BACK.makeSecs)}. It is the one thing that stops a dad: a security building given a wire direction keeps everyone off its own tiles and the ${BACK.wireReach} beyond it that way while it holds Razor Wire. Ordinary shoppers walk round it for free; each dad it turns away uses some up.`,
-    use: 'Junk in at the back or the sides, Wire out of the side with the arrow. A Dumbwaiter blinking a red lamp belongs to a building with a wire direction and no wire: send it there. Press R before placing to turn it.',
+    use: 'Junk in at the back or the sides, Wire out of the side with the arrow. A building with a wire direction and no wire blinks a red lamp in The Back: send it there. Press R before placing to turn it.',
   },
-  rebrand: {
-    does: `Takes any supply below Platinum and puts the same thing out one tier up, with a better label: Store Brand to Name Brand in ${secs(BACK.rebrandSecs[1])}, Name Brand to Premium in ${secs(BACK.rebrandSecs[2])}, Premium to Platinum in ${secs(BACK.rebrandSecs[3])}. It never takes junk.`,
-    use: 'Put it in a supply line after a machine, straight on a belt (it replaces it). Two in a row make Premium, three Platinum, but each pass is slower than the last. In at the back or the sides, out of the side with the arrow. Press R before placing to turn it.',
+  // (0.5) The Bundler replaced the Rebrander; the BOGO Machine is new.
+  bundle: {
+    does: `Takes one item from each row of the belt behind it and makes one item of them. Two the same come out a brand better: Store Brand to Name Brand in ${secs(BACK.bundleSecs[1])}, Name Brand to Premium in ${secs(BACK.bundleSecs[2])}, Premium to Platinum in ${secs(BACK.bundleSecs[3])}. Two different come out as one item holding every supply of both, the better brand where both have it. It needs both rows, and never takes junk.`,
+    use: 'Put it straight on a belt (it replaces it) with something on each row behind it: a BOGO Machine straight behind it fills both rows with the same thing, so the pair puts a whole line up a brand. In at the back, out of the side with the arrow. Press R before placing to turn it.',
   },
-  lift: {
-    does: 'The hatch under every tile of a security building (not a Crate Stack or a Wet Floor Sign). A new building starts with nothing in it. It takes the supplies that building uses, from any side, and sends them up to it, until it is full. It comes and goes with the building, and so does whatever is in it.',
-    use: 'Nothing to buy: build security upstairs and its Dumbwaiters appear down here. Point a belt, a machine or an Unpaid Intern at one. It only takes what its building can use, so send the rest on past it. A blinking red lamp on it: the building has a wire direction and no Razor Wire, so it wants some.',
+  bogo: {
+    does: `Takes one supply at a time from the belt behind it and puts out two of it, one on each row of the belt ahead. Copying takes as long as the brand did to make: ${secs(BACK.bogoSecs[1])} for Store Brand up to ${secs(BACK.bogoSecs[4])} for Platinum. It never takes junk.`,
+    use: 'Put it straight on a belt (it replaces it), with a belt or a Bundler in front of it. Press R before placing to turn it.',
   },
 };
 
@@ -226,7 +226,7 @@ export const HOW_REBUILD = {
 
 /** What the Wire tool does (0.4, stage 4b): Razor Wire's direction, for the same info card. */
 export const HOW_WIRE = {
-  does: `Lays Razor Wire from a security building: over the building and the ${word(BACK.wireReach)} tiles beyond it one way: north, east, south or west on the floor, whichever way the building itself faces. While the building holds Razor Wire from The Back, nobody sets foot on those tiles: ordinary shoppers walk round it like a wall, and dads walk into it and are turned away. Empty, the wire is only planned and stops nobody, and the building's Dumbwaiter blinks red for wire. Free, and anyone can change anyone's, any time.`,
+  does: `Lays Razor Wire from a security building: over the building and the ${word(BACK.wireReach)} tiles beyond it one way: north, east, south or west on the floor, whichever way the building itself faces. While the building holds Razor Wire from The Back, nobody sets foot on those tiles: ordinary shoppers walk round it like a wall, and dads walk into it and are turned away. Empty, the wire is only planned and stops nobody, and the building's mark in The Back blinks red for wire. Free, and anyone can change anyone's, any time.`,
   use: 'Click a security building to step its wire north, east, south, west, then off, or press on it and drag the way the wire should run. Right-click takes it off, and Q puts the tool down. Lay it across the blue DADS line; the faint DADS, IF WIRED line shows where they will walk once every planned wire is stocked. A wire that would cut anyone off from the tills is refused.',
   maze: '',
 };

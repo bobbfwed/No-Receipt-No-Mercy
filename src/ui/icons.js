@@ -43,11 +43,10 @@ const BUILDING = {
     <path d="M10 20l11-4 7-10 5 3-6 11 6 11-5 3-7-10z" fill="#d4d8dc" stroke="#111" stroke-width="2" stroke-linejoin="round"/>`,
   // The parts that sort a belt's two rows (0.4.04): a belt with a plate on it, its arrows in the
   // left row's blue and the right row's pink.
-  sidesplit: `<path d="M2 20h36M20 20V2M20 20v18" fill="none" stroke="#2b2f36" stroke-width="9"/>
-    <rect x="8" y="8" width="24" height="24" rx="4" fill="#3b4148" stroke="#f97316" stroke-width="2"/>
-    <path d="M11 16q8 0 8-8" fill="none" stroke="#7dd3fc" stroke-width="3" stroke-linecap="round"/>
-    <path d="M11 24q8 0 8 8" fill="none" stroke="#fca5a5" stroke-width="3" stroke-linecap="round"/>
-    <path d="M14 20h14" stroke="#f5f5f5" stroke-width="2.5" stroke-linecap="round"/>`,
+  // (0.5) Placeholder pictures for the Side Shover, Bundler and BOGO Machine: a later step draws them.
+  shove: `<rect x="2" y="9" width="36" height="22" rx="3" fill="#2b2f36" ${S}/>
+    <rect x="8" y="6" width="24" height="28" rx="4" fill="#3b4148" stroke="#7dd3fc" stroke-width="2"/>
+    <path d="M12 26q8 0 14-12M12 14h14" fill="none" stroke="#7dd3fc" stroke-width="2.8" stroke-linecap="round"/>`,
   swap: `<rect x="2" y="9" width="36" height="22" rx="3" fill="#2b2f36" ${S}/>
     <rect x="9" y="6" width="22" height="28" rx="4" fill="#3b4148" stroke="#a5b4fc" stroke-width="2"/>
     <path d="M12 14q8 0 14 12M12 26q8 0 14-12" fill="none" stroke="#111" stroke-width="5" stroke-linecap="round"/>
@@ -74,7 +73,7 @@ const BUILDING = {
     <path d="M8 13l14 14M8 21l6 6M14 9l18 18M22 9l10 10M8 27l18-18M8 19l10-10M18 27l14-14M26 27l6-6" stroke="#cfd4d8" stroke-width="1"/>
     <rect x="3" y="25" width="34" height="10" rx="2" fill="#d9372b" ${S}/>
     <path d="M9 30h22" stroke="#fff" stroke-width="2.5" stroke-dasharray="3 1.5"/>`,
-  // The Back's machines and the Rebrander (0.4, stage 3): a coloured machine with a window showing
+  // The Back's machines (0.4, stage 3): a coloured machine with a window showing
   // what it makes, and the yellow out arrow.
   still: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
     <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#d9372b" stroke="#111" stroke-width="1.6"/>
@@ -96,11 +95,13 @@ const BUILDING = {
     <circle cx="20" cy="19" r="9.5" fill="#fbfbf4" stroke="#111" stroke-width="1.8"/>
     <ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/>
     <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
-  rebrand: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
+  bundle: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
     <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#2f8fe0" stroke="#111" stroke-width="1.6"/>
-    <rect x="9" y="8" width="22" height="10" rx="4.5" fill="#fbfbf4" stroke="#111" stroke-width="1.6"/>
-    <path d="M20 9.5l1.2 2.5 2.7.3-2 1.8.6 2.7-2.5-1.4-2.5 1.4.6-2.7-2-1.8 2.7-.3z" fill="#ffc928" stroke="#111" stroke-width=".8"/>
-    <rect x="8" y="25" width="24" height="7" rx="1.5" fill="#1d2125"/><path d="M11 28.5h18" stroke="#ffd23f" stroke-width="2.5" stroke-dasharray="2.5 1"/>
+    <circle cx="15" cy="19" r="5" fill="#e0402f" stroke="#111" stroke-width="1.4"/><circle cx="25" cy="19" r="5" fill="#3fae49" stroke="#111" stroke-width="1.4"/>
+    <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
+  bogo: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
+    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#d9a21b" stroke="#111" stroke-width="1.6"/>
+    <text x="20" y="24" text-anchor="middle" font-size="11" font-weight="bold" font-family="sans-serif" fill="#111">2x1</text>
     <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
   // The Returns Drop (0.4.01): a chute from above in a hazard frame, with an outlet on every side.
   drop: `<rect x="5" y="5" width="30" height="30" fill="#f2c21b" ${S}/>

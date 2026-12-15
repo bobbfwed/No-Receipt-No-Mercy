@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, addPlayer, applyCommand, step, canPlace, setPlayerOnline, waveSpec, statsOf, spentOn,
-  rebuildDeal, buildPrice, dropTicks, itemCode, unitsIn, usesPer, addStock, takesSupply, stockCap, makeTicks, rebrandTicks, eventPay, give, stepBack, BACK, STOCK_TRACKS, DIRS, dealCards, cleanHand, hasCard, cardKind, cardKinds, cardParts, cardsShown,
+  rebuildDeal, buildPrice, dropTicks, itemCode, unitsIn, usesPer, addStock, takesSupply, stockCap, makeTicks, bundleTicks, bogoTicks, newPart, eventPay, give, stepBack, BACK, STOCK_TRACKS, DIRS, dealCards, cleanHand, hasCard, cardKind, cardKinds, cardParts, cardsShown,
   revealTick, dealLength, idShare, smashReady, patienceFor, bossPatience, CARDS, DEALABLE, CARDS_APART,
   CARD_SKIP_KINDS, DEAL_ORDER, SHOPPERS, SUPERS, BUILD, SHOP_KINDS, BOSS, BABY, TUNE, TICK_HZ, ST, cleanSettings, cardsOn,
 } from '../src/sim/index.js';
@@ -453,31 +453,39 @@ test('lootbox: a Clearance Bin pays three times as much for leftover supplies; j
   }
 });
 
-test('asseenontv: Rebranders work 30% faster; artisanal: machines and Rebranders 25% slower', () => {
+test('asseenontv: Bundlers and BOGO Machines work 30% faster; artisanal: machines, Bundlers and BOGO Machines 25% slower (0.5)', () => {
   const ticks = (x) => Math.max(1, Math.round(x * TICK_HZ));
-  for (const tier of [1, 2, 3]) {
-    const base = BACK.rebrandSecs[tier];
-    assert.equal(rebrandTicks(game(), tier), ticks(base));
-    assert.equal(rebrandTicks(game(['asseenontv']), tier), ticks(base / CARDS.asseenontv.rebrand), `tier ${tier}`);
-    assert.equal(rebrandTicks(game(['artisanal']), tier), ticks(base * CARDS.artisanal.work), `tier ${tier}`);
-    assert.equal(rebrandTicks(game(['artisanal', 'asseenontv']), tier), ticks((base * CARDS.artisanal.work) / CARDS.asseenontv.rebrand));
+  for (const tier of [1, 2, 3, 4]) {
+    const a = itemCode(1, tier), b = itemCode(2, 1);
+    for (const base of [BACK.bundleSecs[tier], BACK.bogoSecs[tier]]) assert.ok(base > 0);
+    assert.equal(bundleTicks(game(), a, b), ticks(BACK.bundleSecs[tier]), 'by the higher brand going in');
+    assert.equal(bundleTicks(game(['asseenontv']), a, b), ticks(BACK.bundleSecs[tier] / CARDS.asseenontv.fast), `tier ${tier}`);
+    assert.equal(bundleTicks(game(['artisanal']), a, b), ticks(BACK.bundleSecs[tier] * CARDS.artisanal.work), `tier ${tier}`);
+    assert.equal(bundleTicks(game(['artisanal', 'asseenontv']), a, b), ticks((BACK.bundleSecs[tier] * CARDS.artisanal.work) / CARDS.asseenontv.fast));
+    assert.equal(bogoTicks(game(), a), ticks(BACK.bogoSecs[tier]));
+    assert.equal(bogoTicks(game(['asseenontv']), a), ticks(BACK.bogoSecs[tier] / CARDS.asseenontv.fast), `tier ${tier}`);
+    assert.equal(bogoTicks(game(['artisanal']), a), ticks(BACK.bogoSecs[tier] * CARDS.artisanal.work), `tier ${tier}`);
   }
   assert.equal(makeTicks(game()), ticks(BACK.makeSecs));
   assert.equal(makeTicks(game(['artisanal'])), ticks(BACK.makeSecs * CARDS.artisanal.work));
-  assert.equal(makeTicks(game(['asseenontv'])), ticks(BACK.makeSecs), 'machines are not Rebranders');
-  // In play: a Spite Still fed junk starts its work at the card's time, and so does a Rebrander.
-  for (const [cards, k, code, want] of [[['artisanal'], 'still', 1, makeTicks(game(['artisanal']))],
-    [['asseenontv'], 'rebrand', itemCode(2, 1), rebrandTicks(game(['asseenontv']), 1)]]) {
+  assert.equal(makeTicks(game(['asseenontv'])), ticks(BACK.makeSecs), 'machines are not sped up');
+  // In play: a Spite Still fed junk starts its work at the card's time, and so do a Bundler with both
+  // hands full and a BOGO Machine.
+  const two = itemCode(1, 2), cola = itemCode(2, 1);
+  for (const [cards, k, codes, want] of [[['artisanal'], 'still', [1], makeTicks(game(['artisanal']))],
+    [['asseenontv'], 'bundle', [two, cola], bundleTicks(game(['asseenontv']), two, cola)],
+    [['artisanal'], 'bundle', [two, cola], bundleTicks(game(['artisanal']), two, cola)],
+    [['asseenontv'], 'bogo', [two], bogoTicks(game(['asseenontv']), two)]]) {
     const g = game(cards);
     assert.ok(applyCommand(g, 0, { c: 'place', k, x: 5, y: 5, d: 0, f: 1 }).ok);
     const i = 5 * g.w + 5;
-    assert.ok(give(g, i, code, 0));
+    codes.forEach((code, n) => assert.ok(give(g, i, code, 0, 0, -1 - n), `${k} takes ${code}`));
     stepBack(g, []);
-    assert.equal(g.back[i].t, want, `${k}`);
+    assert.equal(g.back[i].t, want, `${k} with ${cards}`);
   }
 });
 
-test('regifting: every Dumbwaiter holds two more units of each supply', () => {
+test('regifting: every security building holds two more units of each supply', () => {
   const s = game(['regifting']), plain = game();
   assert.equal(stockCap(plain), BACK.stockUnits);
   assert.equal(stockCap(s), BACK.stockUnits + CARDS.regifting.units);
@@ -488,8 +496,12 @@ test('regifting: every Dumbwaiter holds two more units of each supply', () => {
     while (takesSupply(b, itemCode(1, 1), g)) { addStock(b, itemCode(1, 1), g); n++; }
     assert.equal(n, cap);
     assert.equal(unitsIn(b, 'dmg', g), cap);
-    // Up its Dumbwaiter too: full is full.
-    assert.equal(give(g, 5 * g.w + 5, itemCode(1, 1), 0), false);
+    // Off a belt under it too (0.5): full is full, and the unit rides on.
+    g.back[5 * g.w + 5] = Object.assign(newPart('conv', 0, 0), { it: [itemCode(1, 1), 100] });
+    g.backVer++;
+    stepBack(g, []);
+    assert.equal(g.back[5 * g.w + 5].it[0], itemCode(1, 1));
+    assert.equal(unitsIn(b, 'dmg', g), cap);
   }
 });
 
@@ -735,7 +747,7 @@ test('shrinkflation, staffdiscount, rentacop, sweatshop: what a building costs, 
 
 test('mallcop: security bought new arrives with Store Brand of every supply it takes but Razor Wire', () => {
   const units = CARDS.mallcop.units;
-  for (const k of SHOP_KINDS.filter((kind) => BUILD[kind].lift)) {
+  for (const k of SHOP_KINDS.filter((kind) => BUILD[kind].hatch)) {
     const s = game(['mallcop']);
     const cash = s.players[0].cash, rng = s.rng;
     assert.ok(applyCommand(s, 0, { c: 'place', k, x: 5, y: 5, d: 0 }).ok, k);
@@ -749,7 +761,7 @@ test('mallcop: security bought new arrives with Store Brand of every supply it t
       if (takes) assert.equal(b.s[t][0], 1, `${k} ${t}: Store Brand`);
     }
   }
-  // Not a Crate Stack (no Dumbwaiter), not a Back part, and nothing without the card.
+  // Not a Crate Stack (no hatches), not a Back part, and nothing without the card.
   const s = game(['mallcop']);
   assert.ok(applyCommand(s, 0, { c: 'place', k: 'crate', x: 5, y: 5 }).ok);
   assert.equal(s.grid[5 * s.w + 5].s, undefined);
@@ -766,7 +778,7 @@ test('mallcop: security bought new arrives with Store Brand of every supply it t
   assert.equal(applyCommand(s, 0, { c: 'rebuild' }).n, 1);
   assert.equal(s.grid[5 * s.w + 12].k, 'forklift');
   assert.equal(s.grid[5 * s.w + 12].s, undefined);
-  // Never past what a Dumbwaiter holds, whatever the card's number.
+  // Never past what a building holds, whatever the card's number.
   const was = CARDS.mallcop.units;
   try {
     CARDS.mallcop.units = BACK.stockUnits + 4;
@@ -1023,8 +1035,10 @@ test('every card has a name, a rule built from its numbers and a joke; a per-kin
   assert.match(cardText('lootbox').rule, /Clearance Bin pays 3 times as much/);
   assert.match(cardText('clearance').rule, /^Every sales event pays 15% less/);
   assert.match(cardText('overtime').rule, /^Every sales event pays 50% more/);
-  assert.match(cardText('asseenontv').rule, /Rebranders work 30% faster/);
-  assert.match(cardText('regifting').rule, /2 more units of each supply \(8 instead of 6\)/);
+  assert.match(cardText('asseenontv').rule, /Bundlers and BOGO Machines work 30% faster/);
+  assert.match(cardText('regifting').rule, /Every security building holds 2 more units of each supply \(8 instead of 6\)/);
+  assert.doesNotMatch(cardText('regifting').rule + cardText('regifting').joke, /dumbwaiter/i);
+  assert.match(cardText('artisanal').rule, /Machines, Bundlers and BOGO Machines/);
   assert.match(cardText('artisanal').rule, /take 25% longer, and every unit of supply lasts 25% longer/);
   assert.match(cardText('payday').rule, /pays 20% more .* every refund costs 60% more/);
   assert.match(cardText('rentacop').rule, /Security buildings and Crate Stacks cost 20% less, parts for The Back 20% more/);

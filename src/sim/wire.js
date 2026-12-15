@@ -1,7 +1,7 @@
 // Razor Wire (0.4): the one thing that stops a dad. Dads walk straight through every building; only
 // the store's walls and live wire stop them (docs/architecture.md, "Razor Wire and dads").
 //
-// A security building (one with Dumbwaiters, BUILD[k].lift) may be given a wire direction `b.wd`
+// A security building (one with hatches, BUILD[k].hatch; `lift` until 0.5) may be given a wire direction `b.wd`
 // (0 to 3, as DIRS; absent for none) with the `wire` command. Its wire covers the building's own
 // tiles and a strip BACK.wireReach tiles long beyond its edge that way, as wide as that side of
 // the building, each line of the strip stopping at the first wall and at the edge of the map. The
@@ -18,8 +18,8 @@ import { BUILD, BACK, DIRS } from './constants.js';
 import { footprint, anchorOf } from './state.js';
 import { useStock } from './back.js';
 
-/** True if a building of this kind can carry Razor Wire: it has Dumbwaiters (not a Crate Stack). */
-export const carriesWire = (k) => !!(BUILD[k] && BUILD[k].lift && !BUILD[k].back);
+/** True if a building of this kind can carry Razor Wire: it has hatches (not a Crate Stack, not a Wet Floor Sign). */
+export const carriesWire = (k) => !!(BUILD[k] && BUILD[k].hatch && !BUILD[k].back);
 
 /** True if building b's wire is live: it has a direction and holds Razor Wire. */
 export const wireLive = (b) => !!(b && b.wd !== undefined && b.s && b.s.wire);

@@ -12,8 +12,8 @@
 // in `vis` are visited, and every part and item is a sprite painted once per resolution step, so a
 // big Back costs a few drawImage calls a tile.
 import {
-  BACK, TICK_HZ, beltShape as backShape, overpassDirs, feedsInto, takesFrom, itemType, itemTier, unitsIn,
-  stockCap, makeTicks, rebrandTicks, wireLive,
+  BACK, TICK_HZ, beltShape as backShape, overpassDirs, feedsInto, takesFrom, brandAt, itemMask, itemTop, unitsIn,
+  stockCap, makeTicks, bundleTicks, bogoTicks, wireLive,
 } from '../sim/index.js';
 import { SUPPLIES, stockTracks } from '../content/supplies.js';
 import { TILE, INK, C, rr, paint, box, circle, line, label, text, hazard, makeSprite } from './paint.js';
@@ -56,8 +56,8 @@ const BELT_PX = (STEP * TILE) / SUB;
 const TRANSIT = 1.5, MAX_GLIDE = 12;
 /** Where a Splitter holds its item, and where the belt feeding it ends, behind its middle. */
 const HOLD_AT = 6, IN_AT = TILE * (1.5 - END / SUB);
-/** (0.4.04) The parts with a hand for each row: Side Splitter, Side Swapper, Shuffler. */
-const TWO = new Set(['sidesplit', 'swap', 'shuffle']);
+/** (0.4.04) The parts with a hand for each row: Side Swapper, Shuffler, and (0.5) Side Shover. */
+const TWO = new Set(['swap', 'shuffle', 'shove']);
 /** How long a Clearance Bin's "+$" floats, in milliseconds. */
 const FLOAT_MS = 1300;
 
@@ -153,13 +153,20 @@ const ART = [
   },
 ];
 
-/** The supply types there are (0.4.01: 4, Duct Tape, is gone). */
-const SUPPLY_TYPES = [1, 2, 3, 5];
+/** (0.5) The item drawings by supply, in the order of its digits (SUPPLY_TRACKS): Spite, Cola, Cord, Wire. */
+const ART_BY = [ART[1], ART[2], ART[3], ART[5]];
 
-/** (0.4.03) Each item's colour as a dot (see paintDot), by supply type (0 is junk). */
-const DOT = [C.cardboard, C.red, C.green, C.orange, null, '#8b5cf6'];
-/** Item codes from here on are an item's dot (code + DOTS): the same item, zoomed out. */
-const DOTS = 100;
+/** (0.4.03) Each supply's colour as a dot (see paintDot), in SUPPLY_TRACKS order (0.5). */
+const DOT = [C.red, C.green, C.orange, '#8b5cf6'];
+/** Item codes from here on are an item's dot (code + DOTS): the same item, zoomed out (0.5: items reach 14444). */
+const DOTS = 100000;
+
+/** (0.5) The supplies in an item, in SUPPLY_TRACKS order, as their numbers (0 to 3); empty for junk. */
+function suppliesIn(code) {
+  const m = itemMask(code), out = [];
+  for (let n = 0; n < 4; n++) if (m & (1 << n)) out.push(n);
+  return out;
+}
 /**
  * Below this zoom (CSS pixels a tile, where the belts' chevrons turn bold) an item on a belt is
  * drawn as a dot: a disc in its supply's colour (cardboard for junk), ringed bronze, silver or gold
@@ -170,24 +177,32 @@ const DOT_ZOOM = 28;
 
 /** Draws item `code`'s dot centred on (0, 0), as big as the item's tier ring (see DOT_ZOOM). */
 function paintDot(g, code) {
-  const ring = TIER_RING[itemTier(code)];
+  const ring = TIER_RING[itemTop(code)];
   g.beginPath(); g.arc(0, 0, ring ? 9.5 : 9, 0, TAU);
   g.lineWidth = ring ? 4.5 : 3; g.strokeStyle = INK; g.stroke();
   if (ring) { g.lineWidth = 2.6; g.strokeStyle = ring; g.stroke(); }
-  g.beginPath(); g.arc(0, 0, ring ? 7.4 : 8, 0, TAU);
-  g.fillStyle = DOT[itemType(code)] || C.cardboard; g.fill();
+  const r = ring ? 7.4 : 8, ns = suppliesIn(code);
+  if (!ns.length) { g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fillStyle = C.cardboard; g.fill(); return; }
+  // (0.5, a placeholder until the drawing step) A bundle's dot is split into a slice per supply.
+  for (let k = 0; k < ns.length; k++) {
+    g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r, -Math.PI / 2 + (k / ns.length) * TAU, -Math.PI / 2 + ((k + 1) / ns.length) * TAU); g.closePath();
+    g.fillStyle = DOT[ns[k]]; g.fill();
+  }
 }
 
 /** Draws item `code` centred on (0, 0) in a sprite painter: its tier ring, then the item. */
 function paintItem(g, code) {
   if (code >= DOTS) { paintDot(g, code - DOTS); return; }
-  const ring = TIER_RING[itemTier(code)];
+  const ns = suppliesIn(code);
+  // (0.5, a placeholder until the drawing step) A bundle of several supplies is drawn as its dot.
+  if (ns.length > 1) { paintDot(g, code); return; }
+  const ring = TIER_RING[itemTop(code)];
   if (ring) {
     g.beginPath(); g.arc(0, 0.5, 9, 0, TAU);
     g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
     g.lineWidth = 3; g.strokeStyle = ring; g.stroke();
   }
-  const draw = ART[itemType(code)];
+  const draw = ns.length ? ART_BY[ns[0]] : ART[0];
   if (draw) draw(g);
 }
 
@@ -349,22 +364,19 @@ function paintShufflePlate(g, d) {
 }
 
 /**
- * Side Splitter facing d (0.4.04): the plate split down the middle, the left row's arrow bending
- * out to the left, the right row's to the right, and a thin white one straight on for what
- * overflows.
+ * Side Shover facing d (0.5; a placeholder until the drawing step): the plate, both rows' arrows
+ * bending onto row sd (0 left, 1 right) and a big white arrow along that row.
  */
-function paintSideSplitPlate(g, d) {
+function paintShovePlate(g, d, sd) {
   g.save();
   g.rotate(ROT[d]);
-  sortPlate(g, C.orange);
-  g.beginPath(); g.moveTo(-6, 0); g.lineTo(7, 0);
-  stroke2(g, '#f5f5f5');
-  head(g, 12, 0, '#f5f5f5');
-  for (const [s, color] of [[-1, ROW_L], [1, ROW_R]]) {
-    g.beginPath(); g.moveTo(-10, s * 5); g.quadraticCurveTo(-1, s * 5, -1, s * 9);
+  sortPlate(g, sd ? ROW_R : ROW_L);
+  const y = sd ? 6 : -6, color = sd ? ROW_R : ROW_L;
+  for (const s of [-1, 1]) {
+    g.beginPath(); g.moveTo(-10, s * 6); g.bezierCurveTo(-3, s * 6, -3, y, 4, y);
     stroke2(g, color);
-    g.save(); g.translate(-1, s * 15); g.rotate(s * Math.PI / 2); head(g, 0, 0, color); g.restore();
   }
+  head(g, 11, y, '#f5f5f5');
   g.restore();
 }
 
@@ -494,10 +506,11 @@ function paintMachine(g, kind, d, on) {
 }
 
 /**
- * The Rebrander facing d: a big roll of labels on a blue machine with a gold star sticker, its
- * stencil plate (PREMIUM) below the arrows, and the yellow out arrow. `on` lights its lamp.
+ * The Bundler facing d (0.5; the Rebrander's picture, a placeholder until the drawing step): a big
+ * roll of labels on a blue machine with a gold star sticker, its stencil plate (BUNDLE) below the
+ * arrows, and the yellow out arrow. `on` lights its lamp.
  */
-function paintRebrand(g, d, on) {
+function paintBundle(g, d, on) {
   shadow(g);
   box(g, -17, -17, 34, 34, 5, '#4b5058', 2.5);
   box(g, -14.5, -14.5, 29, 29, 4, C.blue, 2);
@@ -519,34 +532,23 @@ function paintRebrand(g, d, on) {
   circle(g, 11, 4, 2.2, on ? '#7CFC00' : '#2b2f34', 1.1);
   outMark(g, d);
   box(g, -16, 8.5, 32, 9, 2, INK, 0);
-  text(g, 'PREMIUM', 0, 13.2, 6.6, '#ffd23f', 900);
+  text(g, 'BUNDLE', 0, 13.2, 6.6, '#ffd23f', 900);
 }
 
-/**
- * A Dumbwaiter's hatch: a steel lift door in a hazard frame with a yellow up arrow. `gauges`: the
- * tile that carries its building's gauges (one per building) has the hatch to the left and room for
- * them on the right; every other tile of a big building has the whole hatch.
- */
-function paintLift(g, gauges) {
-  const x = gauges ? -19 : -18, w = gauges ? 25 : 36;
-  g.fillStyle = 'rgba(0,0,0,0.3)';
-  g.fillRect(x + 3, -14, w, 34);
-  hazard(g, x, -18, w, 36, 5);
-  box(g, x + 4, -13, w - 8, 26, 2, C.steelDark, 2);
-  box(g, x + 6, -11, w - 12, 22, 1.5, C.steel, 1.5);
-  const cx = x + w / 2;
-  g.beginPath();
-  g.moveTo(cx, -9); g.lineTo(cx + 6, -2); g.lineTo(cx + 2.5, -2);
-  g.lineTo(cx + 2.5, 8); g.lineTo(cx - 2.5, 8); g.lineTo(cx - 2.5, -2);
-  g.lineTo(cx - 6, -2); g.closePath();
-  g.lineJoin = 'round';
-  paint(g, '#ffe14a', 1.6);
-  if (gauges) box(g, 7.5, -18, 12.5, 36, 2.5, '#262b31', 1.6);
+/** BOGO Machine facing d (0.5; a placeholder until the drawing step): a labelled box. */
+function paintBogo(g, d, on) {
+  shadow(g);
+  box(g, -17, -17, 34, 34, 5, '#4b5058', 2.5);
+  box(g, -14.5, -14.5, 29, 29, 4, '#d9a21b', 2);
+  text(g, 'BOGO', 0, -4, 9, INK, 900);
+  text(g, '1 = 2', 0, 6, 7, INK, 900);
+  circle(g, 11, 11, 2.2, on ? '#7CFC00' : '#2b2f34', 1.1);
+  outMark(g, d);
 }
 
 /**
  * True if the building b has a wire direction but no Razor Wire (0.4.01, the owner): its
- * Dumbwaiter shows a red lamp asking for some, which goes out the moment a unit arrives.
+ * mark in The Back shows a red lamp asking for some, which goes out the moment a unit arrives.
  */
 export function wantsWire(b) {
   return !!b && b.wd !== undefined && b.wd !== null && !wireLive(b);
@@ -725,7 +727,7 @@ export function dropOutlets(s, i) {
   let open = 0;
   for (let d = 0; d < 4; d++) {
     const j = nb(s, x, y, d), q = j >= 0 ? s.back[j] : 0;
-    if (q && q.k !== 'lift' && q.k !== 'rebrand' && takesFrom(s, j, d)) open |= 1 << d;
+    if (q && q.k !== 'bundle' && q.k !== 'bogo' && takesFrom(s, j, d)) open |= 1 << d;
   }
   return open;
 }
@@ -812,7 +814,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   /** An item's sprite (null for a code that is no item). */
   function itemSprite(code) {
     const c = code % DOTS;
-    if (!(c === 1 || (SUPPLY_TYPES.includes((c / 10) | 0) && c % 10 >= 1 && c % 10 <= 4))) return null;
+    if (!(c === 1 || itemMask(c))) return null;
     let sp = items.have(code);
     if (!sp) {
       budget.begin();
@@ -826,28 +828,30 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   /** Every item and part sprite, for the prepaint queue ([cache, key, args]). */
   function jobs() {
     const out = [[items, 1, 1], [items, DOTS + 1, DOTS + 1]];
-    for (const type of SUPPLY_TYPES) for (let tier = 1; tier <= 4; tier++) for (const k of [0, DOTS]) out.push([items, k + type * 10 + tier, k + type * 10 + tier]);
+    // (0.5: every single supply at every brand; bundles are painted when first seen.)
+    for (let n = 0; n < 4; n++) for (let tier = 1; tier <= 4; tier++) for (const k of [0, DOTS]) { const c = k + 10000 + tier * 10 ** n; out.push([items, c, c]); }
     const add = (kind, d, step) => { const key = kind * 64 + d * 8 + step; out.push([parts, key, key]); };
-    for (let d = 0; d < 4; d++) { add(SPLIT, d, 0); add(SIDESPLIT, d, 0); add(SWAP, d, 0); add(SHUFFLE, d, 0); add(INTERN, d, 0); add(INTERN, d, 1); add(INTERN, d, 2); add(REBRAND, d, 0); add(REBRAND, d, 1); }
+    for (let d = 0; d < 4; d++) { add(SPLIT, d, 0); add(SHOVE, d, 0); add(SHOVE, d, 1); add(SWAP, d, 0); add(SHUFFLE, d, 0); add(INTERN, d, 0); add(INTERN, d, 1); add(INTERN, d, 2); add(BUNDLE, d, 0); add(BUNDLE, d, 1); add(BOGO, d, 0); add(BOGO, d, 1); }
     for (let open = 0; open < 16; open++) add(DROP, open >> 2, open & 3);
     for (const id of Object.values(MACHINE_ID)) for (let d = 0; d < 4; d++) { add(id, d, 0); add(id, d, 1); }
     for (const d of [1, 3]) for (let st = 0; st < PHASES; st++) add(BRIDGE, d, st);
-    add(BIN, 0, 0); add(LIFT, 0, 0); add(LIFT, 0, 1);
+    add(BIN, 0, 0);
     return out;
   }
 
-  const SPLIT = 1, BRIDGE = 2, DROP = 3, BIN = 4, INTERN = 5, REBRAND = 11, LIFT = 12, SIDESPLIT = 13, SWAP = 14, SHUFFLE = 15;
-  // (A machine's sprite is per kind: 6 to 10. For machines and the Rebrander `step` is 1 at work;
-  // for a Dumbwaiter it is 1 on the tile that carries the gauges. A Returns Drop's sprite is one per
+  // (0.5: 11 was the Rebrander's and is the Bundler's; 12, the Dumbwaiter's, and 13, the Side Splitter's, are gone.)
+  const SPLIT = 1, BRIDGE = 2, DROP = 3, BIN = 4, INTERN = 5, BUNDLE = 11, SHOVE = 16, BOGO = 17, SWAP = 14, SHUFFLE = 15;
+  // (A machine's sprite is per kind: 6 to 10. For machines, the Bundler and the BOGO Machine `step` is 1
+  // at work; for a Side Shover it is its side. A Returns Drop's sprite is one per
   // set of open outlets: bits 2 and 3 of the set in d, bits 0 and 1 in step.)
   const MACHINE_ID = { still: 6, cannery: 7, spooler: 8, bender: 10 };
   const PAINT = {
     [SPLIT]: paintSplitPlate, [BRIDGE]: paintBridge, [DROP]: (g, d, step) => paintDrop(g, d * 4 + step), [BIN]: paintBin, [INTERN]: (g, d, pose) => paintIntern(g, d, pose),
-    [REBRAND]: (g, d, on) => paintRebrand(g, d, on === 1), [LIFT]: (g, d, on) => paintLift(g, on === 1),
-    [SIDESPLIT]: paintSideSplitPlate, [SWAP]: paintSwapPlate, [SHUFFLE]: paintShufflePlate,
+    [BUNDLE]: (g, d, on) => paintBundle(g, d, on === 1), [BOGO]: (g, d, on) => paintBogo(g, d, on === 1),
+    [SHOVE]: paintShovePlate, [SWAP]: paintSwapPlate, [SHUFFLE]: paintShufflePlate,
   };
   /** (0.4.04) The plate sprite of each part with a hand for each row. */
-  const PLATE = { sidesplit: SIDESPLIT, swap: SWAP, shuffle: SHUFFLE };
+  const PLATE = { shove: SHOVE, swap: SWAP, shuffle: SHUFFLE };
   for (const [k, id] of Object.entries(MACHINE_ID)) PAINT[id] = (g, d, on) => paintMachine(g, k, d, on === 1);
   function part(kind, d = 0, step = 0) {
     const key = kind * 64 + d * 8 + step;
@@ -974,9 +978,9 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   }
 
   /** True if the part on tile j swallows what is handed to it (a Dumbwaiter or a Clearance Bin). */
-  const sink = (s, j) => { const q = j >= 0 ? s.back[j] : 0; return !!q && (q.k === 'lift' || q.k === 'bin'); };
+  const sink = (s, j) => { const q = j >= 0 ? s.back[j] : 0; return !!q && q.k === 'bin'; };
   /** True if the part on tile j works on what is handed to it (a machine or a Rebrander). */
-  const maker = (s, j) => { const q = j >= 0 ? s.back[j] : 0; return !!q && (q.k === 'rebrand' || !!MACHINE_ID[q.k]); };
+  const maker = (s, j) => { const q = j >= 0 ? s.back[j] : 0; return !!q && (q.k === 'bundle' || q.k === 'bogo' || !!MACHINE_ID[q.k]); };
 
   /**
    * Where an item put out by the part on tile j (code `code`) was last seen, for its glide onto the
@@ -1006,7 +1010,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       return true;
     }
     if (q.k === 'drop') { o[0] = x; o[1] = y - 4; o[4] = 0; o[5] = BELT_K; return true; }
-    if (q.k === 'rebrand' || MACHINE_ID[q.k]) { o[0] = x + AHEAD_X[q.d] * 13; o[1] = y + AHEAD_Y[q.d] * 13 - 1; o[4] = 0; o[5] = 1; return true; }
+    if (q.k === 'bundle' || q.k === 'bogo' || MACHINE_ID[q.k]) { o[0] = x + AHEAD_X[q.d] * 13; o[1] = y + AHEAD_Y[q.d] * 13 - 1; o[4] = 0; o[5] = 1; return true; }
     return false;
   }
   const src = [0, 0, 0, 0, 0, 0];
@@ -1209,12 +1213,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       const h = k ? p.h2 : p.h;
       const r = h ? glides.held(i, h, k) : null;
       if (h && !(r && r.t0 === tick)) continue;
-      const side = k ? (p.d + 1) & 3 : (p.d + 3) & 3;
-      let way = p.d, j = nb(s, x, y, way);
-      if (p.k === 'sidesplit') {
-        const js = nb(s, x, y, side);
-        if (sink(s, js) || maker(s, js)) { way = side; j = js; }
-      }
+      const way = p.d, j = nb(s, x, y, way);
       if (!(sink(s, j) || maker(s, j))) continue;
       const jx = (j % W) * T + HALF, jy = ((j / W) | 0) * T + HALF;
       startGlide(1, j, code, 0, sh[b + 1], sh[b + 2], jx - AHEAD_X[way] * 6, jy - AHEAD_Y[way] * 6, tick).len = 7;
@@ -1270,15 +1269,9 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
           if (takesFrom(s, nb(s, x, y, l), l)) drawBeltTile(ctx, x, y, l, -1, 4, phase, belts, base);
           if (takesFrom(s, nb(s, x, y, r), r)) drawBeltTile(ctx, x, y, r, 1, 4, phase, belts, base);
         } else if (TWO.has(p.k)) {
-          // (0.4.04) In from behind and straight on; a Side Splitter also curves off to each side
-          // that something takes from, like a Splitter.
+          // (0.4.04) In from behind and straight on.
           const d = p.d;
           drawBeltTile(ctx, x, y, d, 0, takesFrom(s, nb(s, x, y, d), d) ? 0 : 2, phase, belts, base);
-          if (p.k === 'sidesplit') {
-            const l = (d + 3) & 3, r = (d + 1) & 3;
-            if (takesFrom(s, nb(s, x, y, l), l)) drawBeltTile(ctx, x, y, l, -1, 4, phase, belts, base);
-            if (takesFrom(s, nb(s, x, y, r), r)) drawBeltTile(ctx, x, y, r, 1, 4, phase, belts, base);
-          }
         } else if (p.k === 'over') {
           drawBeltTile(ctx, x, y, overpassDirs(s, i)[0], 0, 0, phase, belts, base);
         }
@@ -1329,11 +1322,12 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
               if (shown.length > i * 3) { shown[i * 3] = p.h; shown[i * 3 + 1] = hx; shown[i * 3 + 2] = hy; }
             } else if (shown.length > i * 3) shown[i * 3] = 0;
             break;
-          case 'sidesplit':
+          case 'shove':
           case 'swap':
           case 'shuffle':
-            // (0.4.04) The plate, then what each hand holds, on its own row's side.
-            stamp(ctx, part(PLATE[p.k], p.d), cx, cy);
+            // (0.4.04) The plate, then what each hand holds, on its own row's side. (A Side Shover's
+            // plate shows its side, 0.5.)
+            stamp(ctx, part(PLATE[p.k], p.d, p.k === 'shove' ? p.sd & 1 : 0), cx, cy);
             for (let k = 0; k < 2; k++) {
               const h = k ? p.h2 : p.h, sh = k ? shown2 : shown;
               if (!h) { if (sh.length > i * 3) sh[i * 3] = 0; continue; }
@@ -1363,14 +1357,26 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
           case 'intern':
             drawIntern(ctx, p, i, cx, cy, F);
             break;
-          case 'lift':
-            drawLift(ctx, s, p, i, cx, cy, F);
+          case 'bundle':
+            // (The time a bundle takes is set by what went in; read back from what is being made, near enough for a placeholder.)
+            drawMaker(ctx, p, BUNDLE, cx, cy, F, p.t > 0 && p.m ? Math.max(p.t, bundleTicks(s, p.m, p.m)) : 0);
             break;
-          case 'rebrand':
-            drawMaker(ctx, p, REBRAND, cx, cy, F, p.t > 0 && p.q.length ? rebrandTicks(s, itemTier(p.q[0])) : 0);
+          case 'bogo':
+            drawMaker(ctx, p, BOGO, cx, cy, F, p.t > 0 && p.h ? bogoTicks(s, p.h) : 0);
             break;
           default:
             if (MACHINE_ID[p.k]) drawMaker(ctx, p, MACHINE_ID[p.k], cx, cy, F, makeTicks(s));
+        }
+      }
+    }
+    // (0.5, a placeholder until the drawing step) Each security building's supply gauges, or its mark
+    // zoomed out, on its anchor tile in The Back.
+    const grid = s.grid;
+    if (grid) {
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0, i = y * W + x0; x < x1; x++, i++) {
+          const b = grid[i];
+          if (b && b.part === undefined && stockTracks(b.k).length) drawHatch(ctx, s, b, x * T + HALF, y * T + HALF, F);
         }
       }
     }
@@ -1383,16 +1389,17 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   }
 
   /**
-   * A machine or a Rebrander (sprite `id`): at work, its lamp is lit, it shudders a little and a
-   * ring fills round its window (the Rebrander's sticker) as the job goes on, `total` ticks a job;
-   * what it is working on shows in the Rebrander's roll; what it has made and cannot hand on yet
-   * waits at its front; junk waiting to go into a machine shows as small pips at its back.
+   * A machine, a Bundler or a BOGO Machine (sprite `id`): at work, its lamp is lit, it shudders a
+   * little and a ring fills round its window as the job goes on, `total` ticks a job; what a Bundler
+   * is making shows in its roll and its two hands at its back, a BOGO Machine's item in its middle
+   * and its two copies at its front; what a machine has made and cannot hand on yet waits at its
+   * front; junk waiting to go into a machine shows as small pips at its back.
    */
   function drawMaker(ctx, p, id, cx, cy, F, total) {
     const on = p.t > 0;
     const jig = on ? Math.sin(F.time * 47) * 0.6 : 0;
     stamp(ctx, part(id, p.d, on ? 1 : 0), cx + jig, cy);
-    const rebrand = id === REBRAND;
+    const rebrand = id === BUNDLE, bogo = id === BOGO;
     if (on && total > 0) {
       const f = Math.max(0, Math.min(1, 1 - (p.t - F.alpha) / total));
       const ry = rebrand ? cy - 9.5 : cy - 1, r = rebrand ? 6.5 : 11.5;
@@ -1403,9 +1410,22 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       ctx.lineWidth = 2.2; ctx.strokeStyle = '#7CFC00'; ctx.stroke();
       ctx.lineCap = 'butt';
     }
-    if (rebrand && on && p.q.length) itemSmall(ctx, p.q[0], cx + jig, cy - 1, 0.7);
+    if (rebrand && on && p.m) itemSmall(ctx, p.m, cx + jig, cy - 1, 0.7);
+    if (bogo && p.h) itemSmall(ctx, p.h, cx + jig, cy - 1, 0.7);
     if (p.out) item(ctx, p.out, cx + AHEAD_X[p.d] * 13, cy + AHEAD_Y[p.d] * 13 - 1);
-    const waiting = rebrand ? p.q.length - (on ? 1 : 0) : p.n;
+    // (0.5) A BOGO Machine's two copies wait at its front, the left one on its left.
+    if (bogo) {
+      const fx = cx + AHEAD_X[p.d] * 13, fy = cy + AHEAD_Y[p.d] * 13 - 1, sx = -AHEAD_Y[p.d] * 6, sy = AHEAD_X[p.d] * 6;
+      if (p.cp) itemSmall(ctx, p.cp, fx - sx, fy - sy, 0.7);
+      if (p.cp2) itemSmall(ctx, p.cp2, fx + sx, fy + sy, 0.7);
+    }
+    // (A Bundler's two hands show as items at its back, the left hand on its left.)
+    if (rebrand) {
+      const bx = cx - AHEAD_X[p.d] * 15, by = cy - AHEAD_Y[p.d] * 15 - 1, sx = -AHEAD_Y[p.d] * 6, sy = AHEAD_X[p.d] * 6;
+      if (p.h) itemSmall(ctx, p.h, bx - sx, by - sy, 0.6);
+      if (p.h2) itemSmall(ctx, p.h2, bx + sx, by + sy, 0.6);
+    }
+    const waiting = rebrand || bogo ? 0 : p.n;
     for (let k = 0; k < waiting; k++) {
       // Along the back edge, across the line of travel.
       const bx = cx - AHEAD_X[p.d] * 18.5 + AHEAD_Y[p.d] * (k * 6 - 3), by = cy - AHEAD_Y[p.d] * 18.5 - AHEAD_X[p.d] * (k * 6 - 3);
@@ -1457,32 +1477,24 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
   }
 
   /**
-   * A Dumbwaiter, and on its building's anchor tile the gauges: one bar for each supply the
-   * building above takes, in that supply's colour, filled to the units it holds out of
-   * the most it holds in this game, stockCap (red Spite, green Cola, orange Cord, purple Wire).
-   * A building with a wire direction and no Razor Wire gets a blinking red lamp on its hatch
-   * (wantsWire), or zoomed out on its mark.
+   * (0.5, a placeholder until the drawing step) A security building's gauges in The Back, on its
+   * anchor tile: one bar for each supply it takes, in that supply's colour, filled to the units it
+   * holds out of stockCap; zoomed out, its status mark instead. A building with a wire direction and
+   * no Razor Wire gets a blinking red lamp (wantsWire).
    */
-  function drawLift(ctx, s, p, i, cx, cy, F) {
-    const b = s.grid[p.a];
-    const anchor = i === p.a && !!b && b.part === undefined;
-    // Zoomed out, the gauges would be a few pixels: one status mark instead, on a whole hatch.
-    const marks = useMarks(F.zoom);
-    const gauges = anchor && !marks;
-    stamp(ctx, part(LIFT, 0, gauges ? 1 : 0), cx, cy);
-    // (0.4.01, the owner) A building with a wire direction and no Razor Wire is asking for some.
-    const asking = anchor && wantsWire(b);
-    if (anchor && marks) {
+  function drawHatch(ctx, s, b, cx, cy, F) {
+    const asking = wantsWire(b);
+    if (useMarks(F.zoom)) {
       const r = markRadius(F.zoom);
       if (asking) drawMarkLamp(ctx, cx, cy, r, lampPulse(F.now));
       drawMark(ctx, stockMark(b), cx, cy, r);
       return;
     }
-    if (!gauges) return;
     if (asking) drawWireLamp(ctx, cx - 6.5, cy - 13, lampPulse(F.now));
     const tracks = stockTracks(b.k), n = tracks.length;
-    if (!n) return;
     const x0 = cx + 9.2, w = 9.2, bw = (w - (n - 1) * 0.5) / n, top = cy - 16, h = 32;
+    ctx.fillStyle = '#262b31';
+    ctx.fillRect(x0 - 1.5, top - 1.5, w + 3, h + 3);
     for (let k = 0; k < n; k++) {
       const bx = x0 + k * (bw + 0.5);
       ctx.fillStyle = '#0d1014';
@@ -1530,12 +1542,7 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
         drawBeltTile(ctx, x, y, 0, 0, 0, 0, belts, base);
         stamp(ctx, part(BRIDGE, 1, 0), cx, cy);
         break;
-      case 'sidesplit':
-        drawBeltTile(ctx, x, y, d, 0, 0, 0, belts, base);
-        drawBeltTile(ctx, x, y, (d + 3) & 3, -1, 4, 0, belts, base);
-        drawBeltTile(ctx, x, y, (d + 1) & 3, 1, 4, 0, belts, base);
-        stamp(ctx, part(SIDESPLIT, d), cx, cy);
-        break;
+      case 'shove':
       case 'swap':
       case 'shuffle':
         drawBeltTile(ctx, x, y, d, 0, 0, 0, belts, base);
@@ -1547,8 +1554,11 @@ export function createBackArt(budget = createPaintBudget({ ms: Infinity })) {
       case 'bin':
         stamp(ctx, part(BIN), cx, cy);
         break;
-      case 'rebrand':
-        stamp(ctx, part(REBRAND, d, 0), cx, cy);
+      case 'bundle':
+        stamp(ctx, part(BUNDLE, d, 0), cx, cy);
+        break;
+      case 'bogo':
+        stamp(ctx, part(BOGO, d, 0), cx, cy);
         break;
       default:
         if (MACHINE_ID[k]) stamp(ctx, part(MACHINE_ID[k], d, 0), cx, cy);

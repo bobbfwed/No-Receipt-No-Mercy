@@ -26,10 +26,11 @@ export {
 } from './cards.js';
 export { getBackField } from './path.js';
 // The Back (0.4): the floor under the shop and its belt engine.
-export { JUNK, itemCode, itemType, itemTier, dropTicks, newPart, wants, give, stepBack, canPlaceBack, backPrice, overpassDirs, beltShape, feedsInto, takesFrom, addTrainingDrops, takeOverBelt, fillBack } from './back.js';
+export { JUNK, isSupply, supplyCode, singleSupply, itemCode, brandAt, brandOf, itemTiers, itemTop, itemMask, bundleOf, bundleHand, dropTicks, newPart, wants, give, stepBack, canPlaceBack, backPrice, overpassDirs, beltShape, feedsInto, takesFrom, addTrainingDrops, takeOverBelt, fillBack } from './back.js';
 export { makeDrops } from './maps.js';
 // Belt lines (0.4.01): the route the `line` command lays, for the interface's preview.
 export { planLine } from './line.js';
-// The Back's supplies (0.4, stage 3): stock on the security buildings, Dumbwaiters, the dropUp price.
-export { SUPPLY_TRACKS, STOCK_TRACKS, usesPer, unitsIn, usesIn, takesSupply, addStock, useStock, useWork, syncLifts, stockCap, makeTicks, rebrandTicks } from './back.js';
+// The Back's supplies (0.4, stage 3): stock on the security buildings, hatches (0.5), the dropUp price.
+export { SUPPLY_TRACKS, STOCK_TRACKS, usesPer, unitsIn, usesIn, takesSupply, roomMask, addStock, useStock, useWork, stockCap, makeTicks, bundleTicks, bogoTicks, binPayFor } from './back.js';
+export { hatchOver, hatchLane, internReach, isSupplied, HATCH_NONE, HATCH_BELT, HATCH_BRIDGE } from './back.js';
 export { dropUpCost } from './commands.js';

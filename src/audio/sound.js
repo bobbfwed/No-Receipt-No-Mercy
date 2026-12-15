@@ -32,7 +32,7 @@ import { hashText, built } from './synth.js';
 import { createGate } from './crowd.js';
 import { readSettings, settingsToSave, setLevel, toggleLevel, isOn, GROUP_KEYS } from './groups.js';
 import { SOUND_CHECK } from '../content/lines.js';
-import { TUNE } from '../sim/index.js';
+import { TUNE, itemTop } from '../sim/index.js';
 
 const STORE_KEY = 'returnsDept.sound';
 /** The four effect groups the old "Sound effects" switch stood for (get/set 'sfx'). */
@@ -235,7 +235,8 @@ export function createSound() {
         case 'upgrade': if (!mine(e.by)) fire('reinforce', { r: (e.u | 0) * 2 }, { gain: OTHERS }); break;
         // The Back (0.4, stage 6). A unit finished and a unit sent up are only heard while The Back
         // is on screen (they happen all the time); running dry is heard from either floor.
-        case 'made': if (backView()) fire('made', { tier: e.c % 10 }); break;
+        // (0.5: the item's best brand, an item may hold several supplies.)
+        case 'made': if (backView()) fire('made', { tier: itemTop(e.c) }); break;
         case 'stocked': if (backView()) fire('stocked'); break;
         case 'stockOut': fire('stockOut', { t: e.t }); break;
         case 'dropUp': fire('moreJunk', { lv: e.lv | 0 }); break;

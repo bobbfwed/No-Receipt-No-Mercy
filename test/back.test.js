@@ -4,8 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, addPlayer, applyCommand, step, makeDrops, makeMap, overpassDirs,
-  BACK, BUILD, TUNE, TICK_HZ, MAP_DESIGNS, MAP_SIZES, JUNK, itemCode, itemType, itemTier, dropTicks, newPart, wants, give, stepBack, canPlaceBack, canPlace,
-  beltShape, rebrandTicks,
+  BACK, BUILD, TUNE, TICK_HZ, MAP_DESIGNS, MAP_SIZES, JUNK, itemCode, itemTiers, itemTop, singleSupply, supplyCode, isSupply, dropTicks, newPart, wants, give, stepBack, canPlaceBack, canPlace,
+  beltShape, bundleTicks, bogoTicks,
 } from '../src/sim/index.js';
 import { checksum } from '../src/net/session.js';
 
@@ -36,6 +36,11 @@ function row(s, x0, x1, y, d) { for (let x = Math.min(x0, x1); x <= Math.max(x0,
 function col(s, x, y0, y1, d) { for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++) lay(s, x, y, 'conv', d); }
 const at = (s, x, y) => s.back[y * s.w + x];
 const idx = (s, x, y) => y * s.w + x;
+// (0.5) Supplies these tests were written with, by their old numbers (10 * type + tier): C11 is Store
+// Brand Spite, C23 Premium Cola, C44 Platinum Razor Wire (type 4, Duct Tape, is gone). Items here are
+// mostly just things to carry, but a Clearance Bin pays (and says so) only for a supply.
+const C11 = itemCode(1, 1), C12 = itemCode(1, 2), C13 = itemCode(1, 3), C14 = itemCode(1, 4);
+const C21 = itemCode(2, 1), C22 = itemCode(2, 2), C23 = itemCode(2, 3), C33 = itemCode(3, 3), C44 = itemCode(5, 4);
 
 /** Every row of a part that carries items: a belt's two, an Overpass's four (0.4.03). */
 const rowsOf = (p) => [p.it, p.it2, p.a, p.a2, p.b, p.b2].filter(Boolean);
@@ -95,18 +100,21 @@ function feed(s, x, y, d, code, n, ev = [], check = false) {
   return ev;
 }
 /** Fills every belt tile from (x0, y) to (x1, y) with three items, front at END, as a held-up line. */
-function fill(s, x0, x1, y, code = 11) {
+function fill(s, x0, x1, y, code = C11) {
   for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) at(s, x, y).it = [code, END, code, END - GAP, code, END - 2 * GAP];
 }
 
 // ---------------------------------------------------------------------------------------------
 
-test('items: junk is 1, a supply is 10 * type + tier', () => {
+test('items: junk is 1, a supply is 10000 + a brand digit for each supply (0.5)', () => {
   assert.equal(JUNK, 1);
-  assert.equal(itemCode(2, 3), 23, 'Premium Rage Cola');
+  assert.equal(itemCode(2, 3), 10030, 'Premium Rage Cola, by its old type number');
+  assert.equal(singleSupply('spd', 3), 10030);
   assert.equal(itemCode(0, 0), JUNK);
-  assert.deepEqual([itemType(23), itemTier(23)], [2, 3]);
-  assert.deepEqual([itemType(JUNK), itemTier(JUNK)], [0, 0]);
+  assert.deepEqual(itemTiers(10030), [0, 3, 0, 0]);
+  assert.deepEqual(itemTiers(JUNK), [0, 0, 0, 0]);
+  assert.equal(itemTop(JUNK), 0);
+  assert.ok(isSupply(10030) && !isSupply(JUNK) && !isSupply(10000) && !isSupply(10005));
   assert.equal(END, SUB - GAP / 2);
   assert.equal(BACK.step * TICK_HZ / BACK.sub, 2, 'two tiles a second');
 });
@@ -118,18 +126,19 @@ test('a new game has an empty Back the size of its grid; the default map has no 
   assert.equal(s.backVer, 0);
   const m = createGame({ map: { design: 'warehouse', size: 's' } });
   const drops = m.back.filter((p) => p && p.k === 'drop');
-  assert.equal(drops.length, 3);
+  assert.equal(drops.length, 5, 'three until 0.5, half as many again since');
   for (const p of drops) assert.ok(!('o' in p), 'owned by nobody');
 });
 
-test('makeDrops: at least one Returns Drop on every design at every size, never on a wall, next to open floor', () => {
+test('makeDrops: at least three Returns Drops on every design at every size, each on an obstacle next to open floor', () => {
   for (const design of Object.keys(MAP_DESIGNS)) {
     for (const size of Object.keys(MAP_SIZES)) {
       const s = createGame({ map: { design, size } });
       const drops = makeDrops(s.w, s.h, s.tiles, s.doors, design);
-      assert.ok(drops.length >= 1, `${design} ${size}`);
+      assert.ok(drops.length >= 3, `${design} ${size}`);
       for (const { i } of drops) {
-        assert.notEqual(s.tiles[i], '#', `${design} ${size}: not on a wall`);
+        // (Since 0.5 every drop stands in a shelf, a piece of furniture or a wall: test/drops.test.js.)
+        assert.equal(s.tiles[i], '#', `${design} ${size}: on an obstacle`);
         const d = dropWay(s, i), x = (i % s.w) + [1, 0, -1, 0][d], y = ((i / s.w) | 0) + [0, 1, 0, -1][d];
         assert.notEqual(s.tiles[y * s.w + x], '#', `${design} ${size}: open floor beside it`);
         assert.deepEqual(s.back[i], { k: 'drop', t: dropTicks(0), lv: 0, r: 3 });
@@ -139,73 +148,75 @@ test('makeDrops: at least one Returns Drop on every design at every size, never 
   }
 });
 
-// Where every Returns Drop is, recorded on 0.4.00 before the old marked floor went (removal step 3).
-// The drops used to be placed from the Unpacker patches of that floor, and the food court's and car
-// park's furniture still keeps clear of where all four kinds of patch were, so the layout code was
-// kept (as factoryPatches in maps.js) and these must never move. Each design and size: the drops of
-// a new game (tile indexes; until 0.4.01 each had its facing too, and the hashes were taken again
-// then with the positions checked unchanged for every design, size and number of entrances), then a hash of the tiles, the furniture and the drops for every number
-// of entrances from 1 to 7.
+// Where every Returns Drop is, and a hash of every store round them. The stores were recorded on
+// 0.4.00 before the old marked floor went (removal step 3): the food court's and car park's furniture
+// still keeps clear of where its patches were, so the layout code was kept (as factoryPatches in
+// maps.js), and the tiles and furniture must never change. The drops were pinned there too until
+// 0.5, which moved them into the store's obstacles and made half as many again (makeDrops in
+// maps.js; the old places are loadingBays there): the tiles-and-furniture hashes below were checked
+// against the old combined hashes then, and the drops were recorded again. Each design and size:
+// the drops of a new game (tile indexes), a hash of the tiles and the furniture for every number of
+// entrances from 1 to 7, and a hash of the drops for every number of entrances from 1 to 7.
 const PINNED_DROPS = {
-  'warehouse/xs': ['100 380', '2niyw9'],
-  'warehouse/s': ['102 118 596', '11o1tz5'],
-  'warehouse/m': ['118 142 856', 'lace2r'],
-  'warehouse/l': ['192 226 1371 1444', 'rzlmu0'],
-  'warehouse/xl': ['228 248 274 2199 2218 2238', '1b5czkt'],
-  'warehouse/xxl': ['253 293 313 354 3341 3361 3381', '98jxpg'],
-  'warehouse/huge': ['307 327 347 367 387 4970 4990 5109 5129', '9vmapb'],
-  'warehouse/titan': ['373 393 433 453 473 534 7643 7663 7683 7703 7723', '1ufgmvh'],
-  'showroom/xs': ['101 381', 'ns35m0'],
-  'showroom/s': ['102 118 596', 'vrtkai'],
-  'showroom/m': ['118 142 856', '1jfgdwh'],
-  'showroom/l': ['192 226 1370 1444', '1tb8496'],
-  'showroom/xl': ['228 248 274 2198 2218 2238', '12w0519'],
-  'showroom/xxl': ['253 293 314 355 3342 3362 3382', 'oa64xw'],
-  'showroom/huge': ['308 328 348 368 387 4971 4991 5109 5129', '1xgmrvl'],
-  'showroom/titan': ['373 394 434 453 474 535 7643 7664 7683 7704 7723', '1yd5rzp'],
-  'aisles/xs': ['101 410', 'ibw3bs'],
-  'aisles/s': ['103 119 632', 'yf4rlo'],
-  'aisles/m': ['119 143 856', 'xsz6ak'],
-  'aisles/l': ['193 227 1370 1444', '17k7ioz'],
-  'aisles/xl': ['229 249 275 2198 2218 2238', '7awska'],
-  'aisles/xxl': ['254 294 314 355 3341 3361 3381', 'eo6k3k'],
-  'aisles/huge': ['308 328 348 368 388 4970 4990 5109 5129', 'nxu4kx'],
-  'aisles/titan': ['374 394 434 454 474 535 7643 7663 7683 7703 7723', '1mcjbh0'],
-  'food/xs': ['100 380', 'zumtw4'],
-  'food/s': ['102 118 596', 'o20yxg'],
-  'food/m': ['118 142 856', '1xksekp'],
-  'food/l': ['192 226 1370 1444', '1487354'],
-  'food/xl': ['228 248 274 2198 2218 2238', '1i80ldy'],
-  'food/xxl': ['253 293 313 354 3341 3361 3381', 'myln8t'],
-  'food/huge': ['307 327 347 367 387 4970 4990 5109 5129', '3dwmgs'],
-  'food/titan': ['373 393 433 453 473 534 7643 7663 7683 7703 7723', '16wfsnk'],
-  'carpark/xs': ['100 350', '1lfwty8'],
-  'carpark/s': ['102 118 596', '16vxzup'],
-  'carpark/m': ['118 142 856', '19qq470'],
-  'carpark/l': ['192 226 1370 1390', 'frkt8l'],
-  'carpark/xl': ['228 248 274 2198 2218 2238', '17fln6v'],
-  'carpark/xxl': ['253 293 313 354 3300 3341 3361', '65bfer'],
-  'carpark/huge': ['307 327 347 367 387 4970 4990 5030 5109', 'ohl1e1'],
-  'carpark/titan': ['373 393 433 453 473 534 7602 7643 7663 7683 7703', '1mnqffa'],
-  'corridors/xs': ['100 470', 'hvqvaw'],
-  'corridors/s': ['102 119 812', 'amrmec'],
-  'corridors/m': ['142 162 1032', 'q04viw'],
-  'corridors/l': ['172 192 1640 1660', '29ctl3'],
-  'corridors/xl': ['208 228 248 2528 2548 2568', '118rvw4'],
-  'corridors/xxl': ['253 273 293 313 3908 3928 3948', '1ubn45k'],
-  'corridors/huge': ['307 327 347 367 387 5960 5980 6000 6020', '1yl25wd'],
-  'corridors/titan': ['373 393 413 433 453 473 8853 8873 8893 8913 8933', '17ov0rm'],
-  'horseshoe/xs': ['91 104', '1fpshcp'],
-  'horseshoe/s': ['111 126 339', '44b4qk'],
-  'horseshoe/m': ['134 151 503', '2cz2f6'],
-  'horseshoe/l': ['154 249 744 1788', '96lgwe'],
-  'horseshoe/xl': ['249 273 298 1135 2644 2765', 'asaxaj'],
-  'horseshoe/xxl': ['276 300 320 344 1823 4024 4161', 'mecm0c'],
-  'horseshoe/huge': ['354 380 406 426 443 2659 2679 6230 6302', 'vht7'],
-  'horseshoe/titan': ['453 473 497 517 542 562 4081 4101 9396 9416 9485 9505', 'ukp12v'],
+  'warehouse/xs': ['128 140 350', '1seoy9z', 'vvntim'],
+  'warehouse/s': ['30 152 164 404 416', 'h80l93', 'px70ob'],
+  'warehouse/m': ['184 196 208 800 812', '11bzhoy', '12nuc6e'],
+  'warehouse/l': ['224 248 614 638 1370 1394', '9amcb', '1l89ev1'],
+  'warehouse/xl': ['50 272 296 746 1658 1682 2132 2156 2168', 'ewo97g', '1wkzesk'],
+  'warehouse/xxl': ['50 332 356 392 1478 1502 2033 2093 3179 3604 3624', '111p75z', '1t2hq6f'],
+  'warehouse/huge': ['50 90 404 428 464 1802 1862 2531 3176 3200 4574 4598 4634 5406', '18bsaqc', '9w228e'],
+  'warehouse/titan': ['110 492 516 528 552 576 3045 3105 3928 3976 4727 4751 7280 7340 8026 8046 8086', 'rcuz86', '4iecvq'],
+  'showroom/xs': ['130 266 409', '3jd7o7', 'qq6ezb'],
+  'showroom/s': ['30 120 275 408 599', 'bpqx46', 'qp93l5'],
+  'showroom/m': ['30 187 664 700 902', 'nqazzk', '1g3tfx3'],
+  'showroom/l': ['194 281 430 1191 1371 1500', '12n063q', '18c3vtt'],
+  'showroom/xl': ['50 231 341 1033 1276 1453 1974 2068 2221', '1relrnz', '1dueavv'],
+  'showroom/xxl': ['91 131 273 313 1559 1599 2350 2425 3280 3422 3462', '1u4agwa', 'lt826e'],
+  'showroom/huge': ['406 425 445 465 484 2298 2335 2415 3070 3164 4871 4890 4910 4929', '1teb9fi', '1ncrcel'],
+  'showroom/titan': ['131 211 393 433 473 655 2682 2762 3590 3791 4478 4591 7401 7441 7481 7663 7703', '1hi8twb', '1izwy1f'],
+  'aisles/xs': ['99 365 381', '1wgtrkn', 'q3wojq'],
+  'aisles/s': ['117 137 269 581 597', '1xznlgj', '5o9uoi'],
+  'aisles/m': ['141 161 785 841 857', 'lrssyz', '1o3glp9'],
+  'aisles/l': ['191 225 423 1193 1371 1445', '1cl9s4r', '3bnvqg'],
+  'aisles/xl': ['227 247 273 941 1027 1655 2199 2219 2235', '1npg3g1', '1id6kj'],
+  'aisles/xxl': ['252 292 312 353 1394 1495 2260 2354 3342 3362 3382', 'hdnjgv', 'xbtgtp'],
+  'aisles/huge': ['306 326 346 366 386 1898 2433 3102 3158 3371 4971 4991 5110 5130', 'f641h7', 'fmtc1j'],
+  'aisles/titan': ['372 392 432 452 472 533 2679 2719 3667 3707 4711 4845 7644 7664 7684 7704 7724', '1oibnr7', '1rjt0rf'],
+  'food/xs': ['84 126 470', '1txbjgg', 'abav31'],
+  'food/s': ['10 30 340 544 600', 'w7dao4', '1b5k0bi'],
+  'food/m': ['30 102 566 816 927', 'q3dlmg', '6q7sq2'],
+  'food/l': ['169 188 372 898 1366 1448', '1ocshis', 'mxzt7i'],
+  'food/xl': ['232 244 278 981 1081 1322 2194 2215 2234', 'sjfvxw', 'blqowy'],
+  'food/xxl': ['168 289 309 351 1393 1657 1858 2432 3304 3426 3604', '1e8ul24', '9snej7'],
+  'food/huge': ['303 323 343 363 384 1957 2432 2501 3262 3368 4887 4974 5125 5205', '1m376m5', '1g5ei6o'],
+  'food/titan': ['248 429 449 469 538 877 3343 4037 4109 4237 5229 5531 7320 7360 7640 7659 7700', 'hye8pt', '1496lwk'],
+  'carpark/xs': ['85 127 347', 'qkcwpl', 'brpl3p'],
+  'carpark/s': ['99 151 508 531 557', '9qmtx3', '1r30qfg'],
+  'carpark/m': ['115 139 797 829 853', 'rf3d9z', '1y3pmd9'],
+  'carpark/l': ['223 243 425 1354 1374 1387', '1gyvmyx', 'j4ok02'],
+  'carpark/xl': ['232 245 271 883 1298 1588 2129 2169 2215', 'mx7415', 'umvsrg'],
+  'carpark/xxl': ['169 270 290 310 1413 1434 2191 2262 3257 3277 3297', '1rrbwpx', '1q0eqht'],
+  'carpark/huge': ['304 324 344 364 384 1997 2411 2937 3271 3361 4875 4987 5027 5106', '12db381', '1hdzktb'],
+  'carpark/titan': ['249 349 430 450 531 877 2678 3333 4239 4280 4321 4713 7320 7599 7640 7660 7700', '13l08r', '10ls8ts'],
+  'corridors/xs': ['160 395 410', 'vwr7rk', 's35abt'],
+  'corridors/s': ['191 210 380 545 740', '1yudmcr', 'j4k607'],
+  'corridors/m': ['274 294 709 944 963', '12czfhz', '1v4zug5'],
+  'corridors/l': ['334 354 697 1192 1532 1552', '4mgoij', '31bkfa'],
+  'corridors/xl': ['406 426 446 1395 1421 1442 2396 2416 2436', '10j62nv', '1o5qud7'],
+  'corridors/xxl': ['496 516 536 556 1739 2121 2168 2989 3746 3766 3786', 'gpp8sa', '3exhe8'],
+  'corridors/huge': ['604 624 644 664 684 2196 2258 3226 3676 3755 5762 5782 5802 5822', '1x5ss20', '1w6cs85'],
+  'corridors/titan': ['736 756 776 796 816 836 3245 3774 4426 5586 5676 6243 8611 8631 8651 8671 8691', '1xk43if', 'b427q2'],
+  'horseshoe/xs': ['5 25 560', '1c7kesn', '60xcgd'],
+  'horseshoe/s': ['5 31 419 800 839', '1shde65', '8l04g6'],
+  'horseshoe/m': ['7 38 599 1152 1199', '1hytuel', '15j9ipk'],
+  'horseshoe/l': ['9 34 599 924 1860 1968', '1lg9i93', 'tjslcc'],
+  'horseshoe/xl': ['6 30 54 1167 1354 1703 1825 2936 2984', '1k796tv', 'cm13zi'],
+  'horseshoe/xxl': ['9 33 53 77 2090 2313 2581 2729 2877 4380 4428', '1wodflf', '1vw76u'],
+  'horseshoe/huge': ['5 27 53 79 99 2986 3006 3378 3924 4977 5159 5994 6557 6629', '2yffyh', '1eeejgr'],
+  'horseshoe/titan': ['6 24 51 71 95 115 1071 4287 4483 4503 5494 6208 7459 8576 9798 9818 9887 9907', '1vbbj87', '1lk5dwu'],
 };
 
-test('the Returns Drops, and the stores round them, are exactly where they were before the marked floor went', () => {
+test('the Returns Drops are where 0.5 put them, and the stores round them exactly as before the marked floor went', () => {
   const fnv = (str) => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
   let n = 0;
   for (const design of Object.keys(MAP_DESIGNS)) {
@@ -216,12 +227,14 @@ test('the Returns Drops, and the stores round them, are exactly where they were 
       const drops = [];
       s.back.forEach((p, i) => { if (p && p.k === 'drop') drops.push(i); });
       assert.equal(drops.join(' '), PINNED_DROPS[key][0], `${key}: the drops of a new game`);
-      let all = '';
+      let all = '', dropsAll = '';
       for (let slots = 1; slots <= 7; slots++) {
         const m = makeMap(design, size, slots);
-        all += m.tiles + m.decor + JSON.stringify(makeDrops(m.w, m.h, m.tiles, m.doors, design)) + '|';
+        all += m.tiles + m.decor + '|';
+        dropsAll += JSON.stringify(makeDrops(m.w, m.h, m.tiles, m.doors, design)) + '|';
       }
-      assert.equal(fnv(all), PINNED_DROPS[key][1], `${key}: tiles, furniture and drops for 1 to 7 entrances`);
+      assert.equal(fnv(all), PINNED_DROPS[key][1], `${key}: tiles and furniture for 1 to 7 entrances`);
+      assert.equal(fnv(dropsAll), PINNED_DROPS[key][2], `${key}: drops for 1 to 7 entrances`);
       n++;
     }
   }
@@ -253,10 +266,10 @@ test('a full line delivers twelve items a second, six a row, never closer than t
   lay(s, 1, 4, 'conv', S); lay(s, 1, 5, 'conv', S);
   row(s, 1, 25, 6, E);
   lay(s, 26, 6, 'bin');
-  const ev = feed(s, 1, 2, E, 14, 60 * TICK_HZ, [], true);
+  const ev = feed(s, 1, 2, E, C14, 60 * TICK_HZ, [], true);
   // Count the last 30 seconds only, once the line is full.
   const late = [];
-  feed(s, 1, 2, E, 14, 30 * TICK_HZ, late, true);
+  feed(s, 1, 2, E, C14, 30 * TICK_HZ, late, true);
   assert.ok(ev.length > 0);
   // (0.4.03: fed on both rows, so twice the 0.4.02 rate.)
   assert.equal(late.length, 2 * 30 * STEP * TICK_HZ / GAP, '6 a second on each row');
@@ -286,10 +299,10 @@ test('the result does not depend on the order the tiles were placed in or on whi
     for (const [k, x, y, d] of parts) assert.equal(applyCommand(s, 0, { c: 'place', k, x: X(x), y: Y(y), d: D(d), f: 1 }).ok, true, `${k} ${x},${y}`);
     const pick = [];
     for (let t = 0; t < 40 * TICK_HZ; t++) {
-      give(s, Y(5) * s.w + X(3), 11, D(E));
-      give(s, Y(2) * s.w + X(9), 22, D(S));
-      give(s, Y(8) * s.w + X(11), 33, D(N));
-      give(s, Y(7) * s.w + X(10), 44, D(S));
+      give(s, Y(5) * s.w + X(3), C11, D(E));
+      give(s, Y(2) * s.w + X(9), C22, D(S));
+      give(s, Y(8) * s.w + X(11), C33, D(N));
+      give(s, Y(7) * s.w + X(10), C44, D(S));
       stepBack(s, pick);
       checkGaps(s);
     }
@@ -308,7 +321,7 @@ test('the result does not depend on the order the tiles were placed in or on whi
   const a = build(false, false), b = build(true, false), c = build(false, true), d = build(true, true);
   assert.ok(a.paid > 100);
   assert.ok(a.bins > 10, 'the Intern took his share');
-  assert.ok(/22,/.test(a.out) && /33,/.test(a.out) && /44,/.test(a.out), 'every stream got on');
+  assert.ok(a.out.includes(`${C22},`) && a.out.includes(`${C33},`) && a.out.includes(`${C44},`), 'every stream got on');
   assert.deepEqual(b, a, 'placed in the other order');
   assert.deepEqual(c, a, 'flowing west instead of east');
   assert.deepEqual(d, a);
@@ -317,18 +330,18 @@ test('the result does not depend on the order the tiles were placed in or on whi
 test('a held-up line backs up to three items a row, six a tile, and starts again all together', () => {
   const s = blank();
   row(s, 3, 10, 5, E); // the last belt faces the empty tile at 11: nothing takes from it
-  feed(s, 3, 5, E, 11, 20 * TICK_HZ, [], true);
+  feed(s, 3, 5, E, C11, 20 * TICK_HZ, [], true);
   for (let x = 3; x <= 10; x++) {
-    for (const it of [at(s, x, 5).it, at(s, x, 5).it2]) assert.deepEqual(it, [11, END, 11, END - GAP, 11, END - 2 * GAP], `tile ${x}`);
+    for (const it of [at(s, x, 5).it, at(s, x, 5).it2]) assert.deepEqual(it, [C11, END, C11, END - GAP, C11, END - 2 * GAP], `tile ${x}`);
   }
   // Unblocked: the front item of each row goes into the bin (a bin takes both in the same tick),
   // and every other item moves on in the same tick.
   lay(s, 11, 5, 'bin');
   const ev = run(s, 1);
   assert.equal(ev.length, 2);
-  for (const it of [at(s, 10, 5).it, at(s, 10, 5).it2]) assert.deepEqual(it, [11, END - GAP + STEP, 11, END - 2 * GAP + STEP]);
+  for (const it of [at(s, 10, 5).it, at(s, 10, 5).it2]) assert.deepEqual(it, [C11, END - GAP + STEP, C11, END - 2 * GAP + STEP]);
   for (let x = 3; x <= 9; x++) {
-    for (const it of [at(s, x, 5).it, at(s, x, 5).it2]) assert.deepEqual(it, [11, END + STEP, 11, END - GAP + STEP, 11, END - 2 * GAP + STEP], `tile ${x}`);
+    for (const it of [at(s, x, 5).it, at(s, x, 5).it2]) assert.deepEqual(it, [C11, END + STEP, C11, END - GAP + STEP, C11, END - 2 * GAP + STEP], `tile ${x}`);
   }
 });
 
@@ -343,7 +356,7 @@ test('a corner is not a side-load: an item goes round it with no jump, and a lin
   assert.equal(beltShape(s, 5 * s.w + 5), 0, 'a straight belt');
   // A lone item: every tick it moves exactly one step, and leaving one tile at overshoot x it
   // arrives on the next at x, round the corner too.
-  at(s, 2, 5).it = [11, 0];
+  at(s, 2, 5).it = [C11, 0];
   let was = { i: 5 * s.w + 2, pos: 0 }, corner = false;
   for (let t = 0; t < 8 * TICK_HZ && codes(s).length; t++) {
     run(s, 1);
@@ -356,8 +369,8 @@ test('a corner is not a side-load: an item goes round it with no jump, and a lin
   }
   assert.ok(corner, 'it went round the corner');
   // A full line round the corner: six a second a row, never closer than the gap.
-  feed(s, 2, 5, E, 14, 10 * TICK_HZ, [], true);
-  const late = feed(s, 2, 5, E, 14, 20 * TICK_HZ, [], true);
+  feed(s, 2, 5, E, C14, 10 * TICK_HZ, [], true);
+  const late = feed(s, 2, 5, E, C14, 20 * TICK_HZ, [], true);
   assert.equal(late.length, 20 * 12);
   // Both turns: a corner fed from the left is -1.
   const t = blank();
@@ -386,25 +399,25 @@ test('side-loading lands in the middle of a belt; belts facing each other hand n
   lay(s, 11, 5, 'bin');
   lay(s, 6, 4, 'conv', S); // feeds the line from the north side: a T-junction, as (6, 5) is fed from behind too
   assert.equal(beltShape(s, 5 * s.w + 6), 0);
-  at(s, 6, 4).it = [22, END];
+  at(s, 6, 4).it = [C22, END];
   run(s, 1);
   assert.deepEqual(at(s, 6, 4).it, []);
-  assert.deepEqual(at(s, 6, 5).it, [22, SUB / 2]);
+  assert.deepEqual(at(s, 6, 5).it, [C22, SUB / 2]);
   // Not while an item is within the gap of the middle.
-  at(s, 6, 4).it = [22, END];
+  at(s, 6, 4).it = [C22, END];
   run(s, 1);
-  assert.deepEqual(at(s, 6, 4).it, [22, END], 'the first is still too close');
+  assert.deepEqual(at(s, 6, 4).it, [C22, END], 'the first is still too close');
   assert.equal(wants(s, 6 * 1 + 5 * s.w, 22, S), false);
   run(s, 4);
   assert.deepEqual(at(s, 6, 4).it, [], 'once it has moved the gap on, the next lands');
   // Head on: two belts facing each other.
   const t = blank();
   lay(t, 5, 5, 'conv', E); lay(t, 6, 5, 'conv', W);
-  at(t, 5, 5).it = [11, 100];
-  at(t, 6, 5).it = [12, 100];
+  at(t, 5, 5).it = [C11, 100];
+  at(t, 6, 5).it = [C12, 100];
   run(t, 60);
-  assert.deepEqual(at(t, 5, 5).it, [11, END]);
-  assert.deepEqual(at(t, 6, 5).it, [12, END]);
+  assert.deepEqual(at(t, 5, 5).it, [C11, END]);
+  assert.deepEqual(at(t, 6, 5).it, [C12, END]);
   assert.equal(wants(t, 5 * t.w + 6, 11, E), false, 'head on');
   assert.equal(wants(t, 5 * t.w + 6, 11, S), true, 'from the side');
 });
@@ -423,7 +436,7 @@ test('Splitter: one in, two or three out, shared evenly; a blocked way is skippe
   const tally = (ev, bins) => Object.fromEntries(Object.entries(bins).map(([k, i]) => [k, ev.filter((e) => e.i === i).length]));
   for (const outs of [['front', 'left'], ['left', 'right'], ['front', 'left', 'right']]) {
     const { s, bins } = setup(outs);
-    const ev = feed(s, 1, 7, E, 14, 30 * TICK_HZ, [], true);
+    const ev = feed(s, 1, 7, E, C14, 30 * TICK_HZ, [], true);
     const n = tally(ev, bins);
     const counts = Object.values(n);
     assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, `${outs}: ${JSON.stringify(n)}`);
@@ -432,8 +445,8 @@ test('Splitter: one in, two or three out, shared evenly; a blocked way is skippe
   // The right-hand way is a dead end: once it is full, the other two take everything.
   const { s, bins } = setup(['front', 'left']);
   col(s, 7, 8, 10, S); // no bin at the end
-  feed(s, 1, 7, E, 14, 10 * TICK_HZ);
-  const late = feed(s, 1, 7, E, 14, 20 * TICK_HZ);
+  feed(s, 1, 7, E, C14, 10 * TICK_HZ);
+  const late = feed(s, 1, 7, E, C14, 20 * TICK_HZ);
   const n = tally(late, bins);
   assert.equal(n.front + n.left, 20 * 12, 'all of it, at the full rate of both rows');
   assert.ok(Math.abs(n.front - n.left) <= 1);
@@ -449,24 +462,25 @@ test('Splitter: an output that is slow, not stopped, gets exactly what it can ta
   lay(s, 7, 7, 'split', E);
   row(s, 8, 10, 7, E); lay(s, 11, 7, 'bin');
   col(s, 7, 4, 6, N); lay(s, 7, 3, 'bin');
-  // The right-hand way is slow: its belt runs into a Rebrander, which takes a Store Brand unit
-  // only every rebrandTicks(1) (with two waiting), and puts the Name Brand result into a bin.
-  col(s, 7, 8, 10, S); lay(s, 7, 11, 'rebrand', S); lay(s, 7, 12, 'bin');
+  // The right-hand way is slow: its belt runs into a BOGO Machine (0.5; a Rebrander until then),
+  // which takes a Store Brand unit only once it has copied the last, every bogoTicks + 1 ticks, and
+  // puts both copies into a bin.
+  col(s, 7, 8, 10, S); lay(s, 7, 11, 'bogo', S); lay(s, 7, 12, 'bin');
   const front = 7 * s.w + 11, left = 3 * s.w + 7, right = 12 * s.w + 7;
   // Long enough for the slow way to back up all the way to the Splitter.
-  feed(s, 1, 7, E, 11, 30 * TICK_HZ);
+  feed(s, 1, 7, E, C11, 30 * TICK_HZ);
   let given = 0;
   const ev = [];
   const secs = 60;
   for (let t = 0; t < secs * TICK_HZ; t++) {
-    if (give(s, 7 * s.w + 1, 11, E, 0)) given++;
+    if (give(s, 7 * s.w + 1, C11, E, 0)) given++;
     stepBack(s, ev);
     checkGaps(s);
   }
   const n = (i) => ev.filter((e) => e.i === i).length;
-  const slow = n(right), fast = [n(front), n(left)];
-  // What the Rebrander can do in that time, give or take the one it is part way through.
-  const can = (secs * TICK_HZ) / rebrandTicks(s, 1);
+  const slow = n(right) / 2, fast = [n(front), n(left)];
+  // What the BOGO Machine can do in that time, give or take the one it is part way through.
+  const can = (secs * TICK_HZ) / (bogoTicks(s, C11) + 1);
   assert.ok(Math.abs(slow - can) <= 1, `the slow way took ${slow}, it can do ${can}`);
   assert.ok(Math.abs(fast[0] - fast[1]) <= 1, `the other two share evenly: ${fast}`);
   assert.ok(given >= secs * 6 - 1, `the line in runs at the full rate (${given})`);
@@ -483,15 +497,15 @@ test('Splitter: a backed-up output rejoins the rotation when it moves again; wit
   col(s, 7, 8, 10, S); // the right-hand way is a dead end for now
   const bins = { front: 7 * s.w + 11, left: 3 * s.w + 7, right: 11 * s.w + 7 };
   const tally = (ev) => Object.fromEntries(Object.entries(bins).map(([k, i]) => [k, ev.filter((e) => e.i === i).length]));
-  feed(s, 1, 7, E, 14, 20 * TICK_HZ, [], true);
+  feed(s, 1, 7, E, C14, 20 * TICK_HZ, [], true);
   assert.equal(at(s, 7, 10).it.length + at(s, 7, 10).it2.length, 12, 'the dead end is full');
-  let n = tally(feed(s, 1, 7, E, 14, 10 * TICK_HZ));
+  let n = tally(feed(s, 1, 7, E, C14, 10 * TICK_HZ));
   assert.equal(n.right, 0);
   assert.ok(Math.abs(n.front - n.left) <= 1 && n.front + n.left === 10 * 12, `two share it all: ${JSON.stringify(n)}`);
   // A bin at the end: the right-hand way moves again and is back in the even rotation.
   lay(s, 7, 11, 'bin');
-  feed(s, 1, 7, E, 14, 5 * TICK_HZ, [], true); // its backlog drains
-  n = tally(feed(s, 1, 7, E, 14, 30 * TICK_HZ, [], true));
+  feed(s, 1, 7, E, C14, 5 * TICK_HZ, [], true); // its backlog drains
+  n = tally(feed(s, 1, 7, E, C14, 30 * TICK_HZ, [], true));
   const counts = Object.values(n);
   assert.ok(Math.max(...counts) - Math.min(...counts) <= 1, `three share evenly again: ${JSON.stringify(n)}`);
   assert.equal(counts.reduce((a, b) => a + b, 0), 30 * 12, 'at the full rate of both rows');
@@ -502,7 +516,7 @@ test('Splitter: a backed-up output rejoins the rotation when it moves again; wit
   let given = 0, refused = 0;
   const ev = [];
   for (let t = 0; t < 30 * TICK_HZ; t++) {
-    for (const row of [-1, -2]) if (give(s, 7 * s.w + 1, 14, E, 0, row)) given++; else refused++;
+    for (const row of [-1, -2]) if (give(s, 7 * s.w + 1, C14, E, 0, row)) given++; else refused++;
     stepBack(s, ev);
     checkGaps(s);
   }
@@ -530,8 +544,8 @@ test('Overpass: two streams cross without mixing, in all four direction combinat
       assert.deepEqual(overpassDirs(s, cy * s.w + cx), [we, ns]);
       const ev = [];
       for (let t = 0; t < 30 * TICK_HZ; t++) {
-        give(s, cy * s.w + x0, 11, we);
-        give(s, y0 * s.w + cx, 14, ns);
+        give(s, cy * s.w + x0, C11, we);
+        give(s, y0 * s.w + cx, C14, ns);
         stepBack(s, ev);
         checkGaps(s);
       }
@@ -555,33 +569,33 @@ test('Unpaid Intern: takes from the belt behind, only when the tile in front wan
   lay(s, 4, 7, 'conv', S);
   lay(s, 5, 7, 'intern', E);
   lay(s, 6, 7, 'conv', E);
-  at(s, 4, 7).it = [11, 150, 12, 50];
+  at(s, 4, 7).it = [C11, 150, C12, 50];
   run(s, 1);
-  assert.equal(at(s, 5, 7).h, 11, 'the front-most item that the tile in front wants');
+  assert.equal(at(s, 5, 7).h, C11, 'the front-most item that the tile in front wants');
   assert.equal(at(s, 4, 7).it.length, 2);
-  for (let t = 1; t < hold; t++) { run(s, 1); assert.equal(at(s, 5, 7).h, 11, `still holding after ${t} ticks`); }
+  for (let t = 1; t < hold; t++) { run(s, 1); assert.equal(at(s, 5, 7).h, C11, `still holding after ${t} ticks`); }
   run(s, 1);
-  assert.deepEqual(at(s, 6, 7).it, [11, 0], 'handed over after internSecs, onto the row it came from (the left)');
+  assert.deepEqual(at(s, 6, 7).it, [C11, 0], 'handed over after internSecs, onto the row it came from (the left)');
   // The left row in front has no room behind until that item has moved the gap on: he waits for
   // it, though the right row is empty (0.4.03: an item keeps its row).
   assert.equal(at(s, 5, 7).h, 0);
   run(s, GAP / STEP - 1);
   assert.equal(at(s, 5, 7).h, 0);
   run(s, 1);
-  assert.equal(at(s, 5, 7).h, 12, 'then takes the next');
+  assert.equal(at(s, 5, 7).h, C12, 'then takes the next');
   // Holding an item off a right row: he waits for the right row in front, never using the left.
   const w = blank();
   lay(w, 4, 7, 'conv', S);
   lay(w, 5, 7, 'intern', E);
   lay(w, 6, 7, 'conv', E);
-  at(w, 6, 7).it2 = [11, STEP];
-  Object.assign(at(w, 5, 7), { h: 13, hr: 1 });
+  at(w, 6, 7).it2 = [C11, STEP];
+  Object.assign(at(w, 5, 7), { h: C13, hr: 1 });
   run(w, 1);
-  assert.equal(at(w, 5, 7).h, 13, 'no room behind on his row yet, the left row empty');
+  assert.equal(at(w, 5, 7).h, C13, 'no room behind on his row yet, the left row empty');
   run(w, (GAP - 2 * STEP) / STEP - 1);
-  assert.equal(at(w, 5, 7).h, 13);
+  assert.equal(at(w, 5, 7).h, C13);
   run(w, 1);
-  assert.deepEqual(at(w, 6, 7).it2, [11, GAP, 13, 0], 'onto his own row once it has room');
+  assert.deepEqual(at(w, 6, 7).it2, [C11, GAP, C13, 0], 'onto his own row once it has room');
   assert.deepEqual(at(w, 6, 7).it, []);
   // He takes nothing the tile in front would not take now: a full belt facing a dead end.
   const t = blank();
@@ -589,18 +603,18 @@ test('Unpaid Intern: takes from the belt behind, only when the tile in front wan
   lay(t, 5, 7, 'intern', E);
   lay(t, 6, 7, 'conv', E);
   // (0.4.03) Only the row the item would go back onto counts: the right row in front is empty.
-  at(t, 6, 7).it = [11, END, 11, END - GAP, 11, 40];
-  at(t, 4, 7).it = [12, 100];
+  at(t, 6, 7).it = [C11, END, C11, END - GAP, C11, 40];
+  at(t, 4, 7).it = [C12, 100];
   run(t, 30);
   assert.equal(at(t, 5, 7).h, 0, 'nothing taken');
-  assert.deepEqual(at(t, 4, 7).it, [12, END]);
+  assert.deepEqual(at(t, 4, 7).it, [C12, END]);
   // Into a bin, at one item per internSecs.
   const u = blank();
   col(u, 4, 1, 14, S);
   lay(u, 5, 7, 'intern', E);
   lay(u, 6, 7, 'bin');
-  feed(u, 4, 1, S, 13, 10 * TICK_HZ); // (until items reach him)
-  const ev = feed(u, 4, 1, S, 13, 12 * TICK_HZ);
+  feed(u, 4, 1, S, C13, 10 * TICK_HZ); // (until items reach him)
+  const ev = feed(u, 4, 1, S, C13, 12 * TICK_HZ);
   assert.ok(Math.abs(ev.length - (12 * TICK_HZ) / hold) <= 2, `${ev.length} in 12 s`);
   // He takes from belts himself, and nothing but another Intern gives to him (0.4.04).
   assert.equal(wants(u, 7 * u.w + 5, 11, E), false);
@@ -615,14 +629,14 @@ test('Unpaid Intern (0.4.04): hands to an Intern facing away from him, who holds
   lay(s, 8, 7, 'intern', W);
   lay(s, 7, 7, 'intern', W);
   lay(s, 6, 7, 'bin');
-  at(s, 10, 7).it = [11, 100];
+  at(s, 10, 7).it = [C11, 100];
   run(s, 1);
-  assert.equal(at(s, 9, 7).h, 11, 'the first takes off the belt');
+  assert.equal(at(s, 9, 7).h, C11, 'the first takes off the belt');
   run(s, hold);
-  assert.deepEqual([at(s, 9, 7).h, at(s, 8, 7).h], [0, 11], 'and after internSecs puts it in the next one\'s hand');
+  assert.deepEqual([at(s, 9, 7).h, at(s, 8, 7).h], [0, C11], 'and after internSecs puts it in the next one\'s hand');
   assert.equal(at(s, 8, 7).t, hold, 'who holds it for his own internSecs');
   run(s, hold);
-  assert.deepEqual([at(s, 8, 7).h, at(s, 7, 7).h], [0, 11]);
+  assert.deepEqual([at(s, 8, 7).h, at(s, 7, 7).h], [0, C11]);
   const ev = run(s, hold);
   assert.equal(at(s, 7, 7).h, 0);
   assert.equal(ev.filter((e) => e.e === 'binned').length, 1, 'into the bin at the end');
@@ -633,8 +647,8 @@ test('Unpaid Intern (0.4.04): hands to an Intern facing away from him, who holds
   lay(u, 8, 7, 'intern', W);
   lay(u, 7, 7, 'intern', W);
   lay(u, 6, 7, 'bin');
-  feed(u, 10, 1, S, 13, 10 * TICK_HZ);
-  const got = feed(u, 10, 1, S, 13, 12 * TICK_HZ).filter((e) => e.e === 'binned').length;
+  feed(u, 10, 1, S, C13, 10 * TICK_HZ);
+  const got = feed(u, 10, 1, S, C13, 12 * TICK_HZ).filter((e) => e.e === 'binned').length;
   assert.ok(Math.abs(got - (12 * TICK_HZ) / hold) <= 2, `${got} in 12 s`);
 });
 
@@ -645,7 +659,7 @@ test('Unpaid Intern (0.4.04): a chain takes only what its far end has room for, 
   lay(s, 5, 7, 'intern', E);
   lay(s, 6, 7, 'intern', E);
   const still = lay(s, 7, 7, 'still', S);
-  at(s, 4, 7).it = [11, 150, JUNK, 50];
+  at(s, 4, 7).it = [C11, 150, JUNK, 50];
   run(s, 1);
   assert.equal(at(s, 5, 7).h, JUNK, 'the item the far end takes, though another is further along');
   // A full far end: nothing taken at all, though both hands are empty.
@@ -694,9 +708,9 @@ test('Unpaid Intern (0.4.04): an item keeps its row down a chain; a ring of Inte
   lay(s, 5, 7, 'intern', E);
   lay(s, 6, 7, 'intern', E);
   lay(s, 7, 7, 'conv', E);
-  at(s, 4, 7).it2 = [11, 100];
+  at(s, 4, 7).it2 = [C11, 100];
   run(s, 1 + 2 * Math.round(BACK.internSecs * TICK_HZ));
-  assert.deepEqual(at(s, 7, 7).it2, [11, 0], 'off the right row, back onto the right row');
+  assert.deepEqual(at(s, 7, 7).it2, [C11, 0], 'off the right row, back onto the right row');
   assert.deepEqual(at(s, 7, 7).it, []);
   // Four Interns in a square, each facing the next.
   const r = blank();
@@ -704,10 +718,10 @@ test('Unpaid Intern (0.4.04): an item keeps its row down a chain; a ring of Inte
   lay(r, 6, 5, 'intern', S);
   lay(r, 6, 6, 'intern', W);
   lay(r, 5, 6, 'intern', N);
-  Object.assign(a, { h: 11, t: 1 });
+  Object.assign(a, { h: C11, t: 1 });
   run(r, 60);
-  assert.equal(codes(r).join(), '11', 'nothing lost or made');
-  assert.equal(a.h, 11, 'and it stays put: no end of the chain wants it');
+  assert.equal(codes(r).join(), String(C11), 'nothing lost or made');
+  assert.equal(a.h, C11, 'and it stays put: no end of the chain wants it');
 });
 
 test('Returns Drop: one junk every dropSecs; waits while nothing round it will take one; cannot be removed or turned', () => {
@@ -852,9 +866,9 @@ test('a part laid on a plain belt replaces it, for its price less what the belt 
   const o = blank();
   o.phase = 'build';
   col(o, 4, 2, 8, S);
-  at(o, 4, 5).it.push(11, 150, 21, 40);
+  at(o, 4, 5).it.push(C11, 150, C21, 40);
   assert.ok(applyCommand(o, 0, { c: 'place', k: 'over', x: 4, y: 5, f: 1 }).ok);
-  assert.deepEqual(at(o, 4, 5).b, [11, 150, 21, 40]);
+  assert.deepEqual(at(o, 4, 5).b, [C11, 150, C21, 40]);
   assert.deepEqual(at(o, 4, 5).a, []);
   // A machine over a belt: the belt goes, the machine works.
   const m = blank();
@@ -1055,9 +1069,10 @@ test('commands on The Back: price, sell-back, walls, occupied tiles, belt over b
   assert.ok(s.backVer > v0);
   assert.ok(s.phaseT > 0, 'the first thing placed starts the build timer, on either floor');
   assert.equal(s.grid[5 * s.w + 5], 0, 'the shop floor above is untouched');
-  // (From stage 3 a security building needs the tile below clear for its Dumbwaiter; a crate does not.)
-  assert.equal(canPlace(s, 'sprinkler', 5, 5, 0), 'back', 'no security building over a Back part');
-  assert.equal(canPlace(s, 'crate', 5, 5, 0), null, 'a crate does not care');
+  // (From stage 3 to 0.4.04 a security building needed the tile below clear for its Dumbwaiter;
+  // since 0.5 neither floor blocks the other.)
+  assert.equal(canPlace(s, 'sprinkler', 5, 5, 0), null, 'security goes over a Back part');
+  assert.equal(canPlace(s, 'crate', 5, 5, 0), null, 'and so does a crate');
   // (Anything but a plain belt is occupied: 0.4.01 lets a part replace a belt, below.)
   assert.ok(applyCommand(s, 0, { c: 'place', k: 'bin', x: 9, y: 9, f: 1 }).ok);
   assert.equal(applyCommand(s, 0, { c: 'place', k: 'split', x: 9, y: 9, f: 1 }).why, 'occupied');
@@ -1118,7 +1133,9 @@ function busy() {
   const drops = [];
   s.back.forEach((p, i) => { if (p) drops.push(i); });
   // From each drop, a belt two tiles on, then a splitter into two bins (in front and to its left).
-  for (const i of drops) {
+  // (Three of them: since 0.5 a store has half as many drops again, and the patterns of two of
+  // these would run into each other.)
+  for (const i of drops.slice(0, 3)) {
     const p = { d: dropWay(s, i) };
     const dx = [1, 0, -1, 0][p.d], dy = [0, 1, 0, -1][p.d];
     let x = i % s.w, y = (i / s.w) | 0;
@@ -1136,8 +1153,8 @@ function busy() {
   send('bin', 5, 14);
   s.players[0].cash = 1000;
   for (let t = 0; t < 200; t++) {
-    if (t % 7 === 0) give(s, 9 * s.w + 2, 23, E);
-    if (t % 5 === 0) give(s, 6 * s.w + 5, 12, S);
+    if (t % 7 === 0) give(s, 9 * s.w + 2, C23, E);
+    if (t % 5 === 0) give(s, 6 * s.w + 5, C12, S);
     step(s);
   }
   return s;
@@ -1232,7 +1249,7 @@ test('speed: the largest store with thousands of belt tiles full of items', () =
     lay(s, east ? s.w - 2 : 1, y + 1, 'conv', S);
     belts++;
   }
-  for (const p of s.back) if (p && p.k === 'conv') { p.it = [11, END, 11, END - GAP, 11, END - 2 * GAP]; p.it2 = [12, END, 12, END - GAP, 12, END - 2 * GAP]; }
+  for (const p of s.back) if (p && p.k === 'conv') { p.it = [C11, END, C11, END - GAP, C11, END - 2 * GAP]; p.it2 = [C12, END, C12, END - GAP, C12, END - 2 * GAP]; }
   const last = s.back.findLastIndex((p) => p && p.k === 'conv');
   lay(s, (last % s.w) + 1, (last / s.w) | 0, 'bin');
   stepBack(s); // (works out the order once)

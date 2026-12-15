@@ -8,7 +8,7 @@ import { fill, generated, pictures } from '../tools/readme.mjs';
 import { versionText } from '../src/version.js';
 import {
   createGame, addPlayer, applyCommand, step, queueTrainingWave, statsOf, tracksOf, levelIn, itemCode, addStock, takesSupply, usesIn, SHOPPERS, SUPERS, BUILD, SHOP_KINDS, TUNE, MAP_DESIGNS, SETTINGS, BOSS,
-  BACK, TICK_HZ, makeTicks, rebrandTicks, dropUpCost, reinforceCost, upgradeCost,
+  BACK, TICK_HZ, JUNK, makeTicks, bundleTicks, bogoTicks, singleSupply, dropUpCost, reinforceCost, upgradeCost,
 } from '../src/sim/index.js';
 import {
   SHOPPER_ORDER, WALL_ORDER, SECURITY_ORDER, BACK_ORDER, shopperFacts, shopperTraits, patienceAt, firstWave, countIn,
@@ -111,8 +111,8 @@ test('the supply tables match what each tier of stock really does, track by trac
     // (0.4.01: durability is no supply any more, so it has no table: reinforced for cash.)
     for (const t of ['dmg', 'spd', 'rng', 'dur']) {
       const rows = tierRows(k, t);
-      // (0.4.01: and the Wet Floor Sign, with no Dumbwaiter, takes none: it has upgradeRows instead.)
-      if (!tracksOf(k).includes(t) || !Object.hasOwn(SUPPLIES, t) || !BUILD[k].lift) { assert.deepEqual(rows, []); continue; }
+      // (0.4.01: and the Wet Floor Sign, with no hatches, takes none: it has upgradeRows instead.)
+      if (!tracksOf(k).includes(t) || !Object.hasOwn(SUPPLIES, t) || !BUILD[k].hatch) { assert.deepEqual(rows, []); continue; }
       tables++;
       assert.deepEqual(rows.map((r) => r.tier), [0, 1, 2, 3, 4], `${k} ${t}: as built, then every tier`);
       const s = createGame({ training: true });
@@ -121,10 +121,10 @@ test('the supply tables match what each tier of stock really does, track by trac
       assert.ok(applyCommand(s, 0, { c: 'place', k, x: 5, y: 5 }).ok);
       const b = s.grid[5 * s.w + 5];
       for (const row of rows) {
-        // One unit of that tier of the track's supply, sent up the building's Dumbwaiter.
+        // One unit of that tier of the track's supply, taken through the building's hatches.
         delete b.s;
         if (row.tier) {
-          const code = itemCode(SUPPLIES[t].type, row.tier);
+          const code = singleSupply(t, row.tier);
           assert.ok(takesSupply(b, code), `${k} takes ${t} tier ${row.tier}`);
           addStock(b, code);
         }
@@ -144,7 +144,7 @@ test('the supply tables match what each tier of stock really does, track by trac
     addPlayer(s, 'Dave');
     s.players[0].cash = 1e6;
     applyCommand(s, 0, { c: 'place', k: 'forklift', x: 3, y: 5 });
-    if (tier) addStock(s.grid[5 * s.w + 3], itemCode(SUPPLIES.dmg.type, tier));
+    if (tier) addStock(s.grid[5 * s.w + 3], singleSupply('dmg', tier));
     queueTrainingWave(s, [{ k: 'karen', n: 1, gap: 1, at: 0 }]);
     applyCommand(s, 0, { c: 'start' });
     let hit = 0;
@@ -159,10 +159,13 @@ test("The Back's numbers in the handbook are the rules' own (0.4)", () => {
   // A belt: its speed and how many items a tile holds (0.4.03: two rows, each as the one row was).
   const perRow = Math.floor(BACK.sub / BACK.gap);
   assert.ok(find('conv', 'Carries').startsWith(`${(BACK.step * TICK_HZ) / BACK.sub} tiles a second, in two rows of ${perRow}: ${2 * perRow} items`));
-  // A machine's time, the Rebrander's for each tier, and the Returns Drop's rate and prices.
+  // A machine's time, the Bundler's and the BOGO Machine's for each brand (0.5), and the Returns Drop's rate and prices.
   const t = makeTicks(plain) / TICK_HZ;
   for (const k of ['still', 'cannery', 'spooler', 'bender']) assert.ok(find(k, 'Makes').includes(`every ${t} s`), k);
-  for (const tier of [1, 2, 3]) assert.ok(find('rebrand', 'Raises').includes(`in ${rebrandTicks(plain, tier) / TICK_HZ} s`), `tier ${tier}`);
+  for (const tier of [1, 2, 3, 4]) {
+    assert.ok(find('bundle', 'Time').includes(`${bundleTicks(plain, singleSupply('dmg', tier), JUNK) / TICK_HZ} s`), `bundle tier ${tier}`);
+    assert.ok(find('bogo', 'Time').includes(`${bogoTicks(plain, singleSupply('dmg', tier)) / TICK_HZ} s`), `bogo tier ${tier}`);
+  }
   assert.ok(find('drop', 'Junk').startsWith(String(junkPerMinute(0))));
   for (let lv = 0; lv < BACK.dropUpMax; lv++) assert.ok(find('drop', 'MORE JUNK').includes(`$${dropUpCost(lv).toLocaleString('en-US')} (${junkPerMinute(lv + 1)} a minute)`), `level ${lv + 1}`);
   // The supplies: one each, made by the machine whose supply it is, taken by the buildings that take it.
@@ -170,12 +173,12 @@ test("The Back's numbers in the handbook are the rules' own (0.4)", () => {
   assert.deepEqual(sup.map((s) => s.name), Object.values(SUPPLIES).map((s) => s.name));
   for (const s of sup) {
     const maker = Object.keys(BUILD).find((k) => BUILD[k].name === s.maker);
-    assert.equal(BUILD[maker].supply, SUPPLIES[s.track].type, s.name);
+    assert.equal(BUILD[maker].supply, s.track, s.name);
     for (const name of s.takers) {
       const k = SECURITY_ORDER.find((c) => BUILD[c].name === name);
       // (A building takes Razor Wire once it has a wire direction: 0.4, stage 7.)
       const b = s.track === 'wire' ? { k, wd: 0 } : { k };
-      assert.ok(takesSupply(b, itemCode(SUPPLIES[s.track].type, 1)), `${name} takes ${s.name}`);
+      assert.ok(takesSupply(b, singleSupply(s.track, 1)), `${name} takes ${s.name}`);
     }
   }
   // Razor Wire works since 0.4's dads stage: its rule in words carries the rules' numbers.
@@ -197,7 +200,7 @@ test("The Back's numbers in the handbook are the rules' own (0.4)", () => {
   assert.deepEqual(tiers.map((r) => r.level), BACK.tierLevel.slice(1));
   assert.deepEqual(tiers.map((r) => r.wire), BACK.wireTurns.slice(1));
   assert.deepEqual(tiers.map((r) => r.bin), BACK.binPay.slice(1));
-  assert.deepEqual(unitFacts().map((u) => u.uses), SECURITY_ORDER.filter((k) => BUILD[k].lift).map((k) => BUILD[k].shots));
+  assert.deepEqual(unitFacts().map((u) => u.uses), SECURITY_ORDER.filter((k) => BUILD[k].hatch).map((k) => BUILD[k].shots));
   // (0.4.01) The Wet Floor Sign's cash upgrades: every price and level from the rules, and the
   // numbers in each row are the sign's own at that level.
   const up = BUILD.wetfloor.upgrade;

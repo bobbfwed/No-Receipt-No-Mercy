@@ -321,8 +321,9 @@ test('nothing can be built outdoors or in the walls round the car park, and chan
         assert.equal(applyCommand(s, 0, { c: 'place', k: 'crate', x, y }).ok, false);
       }
     }
-    // No Returns Drop under it or beside it (the drops are pinned in back.test.js).
-    for (let y = y0 - 2; y < y1; y++) for (let x = x0 - 2; x <= x1 + 1; x++) assert.equal(s.back[y * s.w + x], 0, `${size}: a Returns Drop at ${x},${y}`);
+    // No Returns Drop outdoors (the drops are pinned in back.test.js). Since 0.5 a drop may stand in
+    // the wall round it, as in any outer wall: the Strip Mall has no shelves or furniture to use.
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) assert.equal(s.back[y * s.w + x], 0, `${size}: a Returns Drop at ${x},${y}`);
   }
   const lobby = createGame({ lobby: true, map: { design: 'warehouse', size: 's' } });
   addPlayer(lobby, 'Dave');

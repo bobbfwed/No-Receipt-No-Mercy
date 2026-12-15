@@ -56,18 +56,27 @@ const ROW = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
 export const HOTKEYS = BUILD_KEYS.map((k, i) => ROW[i] || '');
 /**
  * The Back's build bar in groups (0.4): what moves things (belts, Splitter, Overpass, Intern, Bin),
- * what makes them (the machines and the Rebrander), and (0.4.04) what sorts a belt's two rows (the
- * parts with `sort`: after the machines, so the keys of the first two groups stay as they were).
- * Every part a player can buy is in one of them, in the order of BUILD.
+ * what makes them (the machines, and since 0.5 the Bundler and BOGO Machine, `machine`), and
+ * (0.4.04) what sorts a belt's two rows (the parts with `sort`: after the machines, so the keys of
+ * the first two groups stay as they were). Every part a player can buy is in one of them, in the
+ * order of BUILD.
  */
 export const BACK_GROUPS = [
-  { id: 'belts', label: 'BELTS', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && !BUILD[k].sort && k !== 'rebrand') },
-  { id: 'machines', label: 'MACHINES', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && (BUILD[k].supply || k === 'rebrand')) },
+  { id: 'belts', label: 'BELTS', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && !BUILD[k].supply && !BUILD[k].machine && !BUILD[k].sort) },
+  { id: 'machines', label: 'MACHINES', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && (BUILD[k].supply || BUILD[k].machine)) },
   { id: 'rows', label: 'ROWS', keys: Object.keys(BUILD).filter((k) => BUILD[k].back && !BUILD[k].fixed && BUILD[k].sort) },
 ];
 export const BACK_KEYS = BACK_GROUPS.flatMap((g) => g.keys);
-/** The parts a player can build in The Back (not the map's Returns Drops), keys 1 to 9, 0, - there. */
-export const BACK_HOTKEYS = BACK_KEYS.map((k, i) => ROW[i] || '');
+/**
+ * Parts with no key (0.5): the BOGO Machine, so that every key players knew stays where it was (the
+ * Bundler has the Rebrander's 0, the Side Shover the Side Splitter's -, the Shuffler keeps =).
+ */
+const NO_KEY = new Set(['bogo']);
+/** The parts a player can build in The Back (not the map's Returns Drops), keys 1 to 9, 0, -, = there, in bar order. */
+export const BACK_HOTKEYS = (() => {
+  let n = 0;
+  return BACK_KEYS.map((k) => (NO_KEY.has(k) ? '' : ROW[n++] || ''));
+})();
 /** A buildable kind's hotkey on its own floor, or ''. */
 export const hotkeyOf = (k) => (BUILD[k]?.back ? BACK_HOTKEYS[BACK_KEYS.indexOf(k)] : HOTKEYS[BUILD_KEYS.indexOf(k)]) || '';
 /** The kind laid in lines by dragging: The Back's belt. */

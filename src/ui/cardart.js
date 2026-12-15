@@ -50,7 +50,7 @@ export const CARD_ART = {
   // ---- Good for the players
   // (0.4: these cards show the parts of The Back they are about now.)
   lootbox: { building: 'bin', badge: 'boost' },
-  asseenontv: { building: 'rebrand', badge: 'boost' },
+  asseenontv: { building: 'bundle', badge: 'boost' },
   regifting: { symbol: 'gift' },
   offatruck: { building: 'drop', badge: 'boost' },
   mallcop: { building: 'forklift', badge: 'boost' },

@@ -8,7 +8,7 @@ import {
 } from '../src/content/lines.js';
 import { HostSession, ClientSession } from '../src/net/session.js';
 import { memoryPair } from '../src/net/transports.js';
-import { createGame, addPlayer, setPlayerOnline, applyCommand, TICK_HZ, bossTier, bossTitle } from '../src/sim/index.js';
+import { createGame, addPlayer, setPlayerOnline, applyCommand, TICK_HZ, bossTier, bossTitle, itemCode, supplyCode } from '../src/sim/index.js';
 
 /** A seeded random number generator, so every run of these tests sees the same numbers. */
 function seeded(seed = 1) {
@@ -975,7 +975,8 @@ test('The Back: its firsts are each said once a game, never in training', () => 
   const firsts = [
     [{ e: 'placed', x: 3, y: 3, k: 'conv', d: 0, by: 0, f: 1 }, LINES.firstBelt],
     [{ e: 'placed', x: 4, y: 3, k: 'still', d: 0, by: 0, f: 1 }, LINES.firstMachine],
-    [{ e: 'placed', x: 5, y: 3, k: 'rebrand', d: 0, by: 0, f: 1 }, LINES.firstRebrand],
+    // (0.5: the Bundler, in the Rebrander's place, with its line for now.)
+    [{ e: 'placed', x: 5, y: 3, k: 'bundle', d: 0, by: 0, f: 1 }, LINES.firstRebrand],
   ];
   const director = createDirector(() => 0);
   const state = backGame();
@@ -986,15 +987,15 @@ test('The Back: its firsts are each said once a game, never in training', () => 
     state.tick += 60 * TICK_HZ;
     assert.deepEqual(says(director.handle([e], state)), [], e.k + ': only the first');
   }
-  // The first supply to go up a Dumbwaiter names the building and the supply; the first Platinum
+  // The first supply to go up through a hatch names the building and the supply; the first Platinum
   // names what it is.
   assert.ok(applyCommand(state, 0, { c: 'place', k: 'sprinkler', x: 12, y: 5, d: 0 }).ok);
   state.tick += 60 * TICK_HZ;
-  const up = says(director.handle([{ e: 'stocked', i: 5 * state.w + 12, c: 21 }], state));
+  const up = says(director.handle([{ e: 'stocked', i: 5 * state.w + 12, c: itemCode(2, 1) }], state));
   assert.ok(holds(up, LINES.firstStocked, { p: 'Dave', k: 'Pepper Sprinkler', s: 'Rage Cola' }), up.join(' | '));
   state.tick += 60 * TICK_HZ;
-  assert.deepEqual(says(director.handle([{ e: 'made', i: 4, c: 13 }], state)), [], 'Premium is not Platinum');
-  const plat = says(director.handle([{ e: 'made', i: 4, c: 14 }], state));
+  assert.deepEqual(says(director.handle([{ e: 'made', i: 4, c: supplyCode(3, 3, 3) }], state)), [], 'Premium is not Platinum');
+  const plat = says(director.handle([{ e: 'made', i: 4, c: itemCode(1, 4) }], state));
   assert.ok(holds(plat, LINES.firstPlatinum, { p: 'Dave', s: 'Platinum Bottled Spite' }, { p: 'Steve', s: 'Platinum Bottled Spite' }), plat.join(' | '));
   // Not a word of it in training.
   const tr = createGame({ seed: 1, training: true });

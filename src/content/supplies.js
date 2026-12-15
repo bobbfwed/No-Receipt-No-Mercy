@@ -4,19 +4,31 @@
 // and the README tool read it too. The numbers all come from the rules.
 import {
   BUILD, BACK, TICK_HZ, SHOPPERS, STOCK_TRACKS, unitsIn, usesIn, stockLevel, stockCap, dropTicks, dropUpCost,
-  reinforceCost, upgradeCost, statsOf,
+  reinforceCost, upgradeCost, statsOf, SUPPLY_TRACKS, isSupply, brandOf,
 } from '../sim/index.js';
 
 /**
  * One entry per stock track (0.4.01: four; Duct Tape is gone): the supply's name, the word on its "OUT OF ..." warning, its colour
  * (the items', the gauges' and the pips'), and what it gives a building.
  */
+// (`n`: the supply's place in an item's number, SUPPLY_TRACKS in back.js, 0.5; until then `type`,
+// the old item number's tens.)
 export const SUPPLIES = {
-  dmg: { type: 1, name: 'Bottled Spite', word: 'SPITE', color: '#e0402f', gives: 'damage' },
-  spd: { type: 2, name: 'Rage Cola', word: 'COLA', color: '#3fae49', gives: 'speed' },
-  rng: { type: 3, name: 'Extension Cord', word: 'CORD', color: '#ff8c1a', gives: 'range' },
-  wire: { type: 5, name: 'Razor Wire', word: 'WIRE', color: '#a855f7', gives: 'dads' },
+  dmg: { n: 0, name: 'Bottled Spite', word: 'SPITE', color: '#e0402f', gives: 'damage' },
+  spd: { n: 1, name: 'Rage Cola', word: 'COLA', color: '#3fae49', gives: 'speed' },
+  rng: { n: 2, name: 'Extension Cord', word: 'CORD', color: '#ff8c1a', gives: 'range' },
+  wire: { n: 3, name: 'Razor Wire', word: 'WIRE', color: '#a855f7', gives: 'dads' },
 };
+
+/**
+ * What an item is called, for words on screen (0.5): "junk", one supply's name with its brand
+ * ("Name Brand Bottled Spite"), or for a bundle its supplies joined ("Store Brand Bottled Spite +
+ * Premium Rage Cola").
+ */
+export function itemName(code) {
+  if (!isSupply(code)) return 'junk';
+  return SUPPLY_TRACKS.filter((t) => brandOf(code, t)).map((t) => `${TIER_NAMES[brandOf(code, t)]} ${SUPPLIES[t].name}`).join(' + ');
+}
 
 /** The brand tiers' names, by tier (index 0: nothing in stock). */
 export const TIER_NAMES = ['', 'Store Brand', 'Name Brand', 'Premium', 'Platinum'];
@@ -29,14 +41,14 @@ export const outOfText = (track) => `OUT OF ${SUPPLIES[track] ? SUPPLIES[track].
 const tracksCache = new Map();
 /**
  * The tracks a building of kind k takes supplies for, in STOCK_TRACKS order: the tracks it has
- * (BUILD[k].up) that are supplies (not durability: reinforced for cash), and Razor Wire for every kind with Dumbwaiters (`lift`). Empty for anything else. The same
+ * (BUILD[k].up) that are supplies (not durability: reinforced for cash), and Razor Wire for every kind with hatches (`hatch`). Empty for anything else. The same
  * list every time for a kind (the renderer asks every frame).
  */
 export function stockTracks(k) {
   let out = tracksCache.get(k);
   if (!out) {
     const def = Object.hasOwn(BUILD, k) ? BUILD[k] : null;
-    out = def && def.lift ? STOCK_TRACKS.filter((t) => Object.hasOwn(SUPPLIES, t) && (t === 'wire' || (def.up && def.up[t]))) : [];
+    out = def && def.hatch ? STOCK_TRACKS.filter((t) => Object.hasOwn(SUPPLIES, t) && (t === 'wire' || (def.up && def.up[t]))) : [];
     tracksCache.set(k, out);
   }
   return out;

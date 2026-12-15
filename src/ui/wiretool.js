@@ -50,7 +50,7 @@ export function dragDir(rect, px, py, dead = DRAG_DEAD) {
 
 /**
  * The building that can carry wire on tile (x, y): { ai, b, rect } with its footprint in tiles, or
- * null (no building there, or one with no Dumbwaiter, such as a Crate Stack).
+ * null (no building there, or one with no hatches, such as a Crate Stack).
  */
 export function wireBuilding(s, x, y) {
   if (!s || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= s.w || y >= s.h) return null;

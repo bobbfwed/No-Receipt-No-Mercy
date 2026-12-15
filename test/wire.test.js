@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   createGame, addPlayer, applyCommand, canWire, canReinforce, step, queueTrainingWave, getDist, getDadDist, getDadPlanDist, getField,
-  wireTiles, wireLive, wireMap, carriesWire, dadRoute, reinforceCost, statsOf, rebuildDeal, addStock, itemCode, give, unitsIn,
+  wireTiles, wireLive, wireMap, carriesWire, dadRoute, reinforceCost, statsOf, rebuildDeal, addStock, itemCode, give, unitsIn, newPart, stepBack,
   BUILD, BACK, TUNE, TICK_HZ, ST, GHOST, SMASH, UNREACHABLE, CARDS,
 } from '../src/sim/index.js';
 import { stealStock } from '../src/sim/back.js';
@@ -81,8 +81,8 @@ test('the numbers: wire reaches 3 tiles; a unit turns 3, 6, 10, 15 dads; crates 
   for (let r = 0; r <= 8; r++) prices.push(reinforceCost({ k: 'crate', r }));
   assert.deepEqual(prices, [10, 16, 26, 41, 66, 105, 168, 268, 0]);
   assert.equal(reinforceCost({ k: 'conv' }), 0, 'nothing in The Back');
-  // Only buildings with Dumbwaiters carry wire.
-  for (const k of Object.keys(BUILD)) assert.equal(carriesWire(k), !!BUILD[k].lift && !BUILD[k].back, k);
+  // Only buildings with hatches carry wire (0.5; with Dumbwaiters until then).
+  for (const k of Object.keys(BUILD)) assert.equal(carriesWire(k), !!BUILD[k].hatch && !BUILD[k].back, k);
   assert.equal(carriesWire('crate'), false);
 });
 
@@ -317,20 +317,24 @@ test('the Car Park: a wire may not cut one bank of tills off from the other', ()
 
 // ---- going live and dead ------------------------------------------------------------------------
 
-test('a wire goes live when Razor Wire comes up its Dumbwaiter, and dead when the last is used, stolen, or the building goes', () => {
+test('a wire goes live when Razor Wire comes up through its hatch, and dead when the last is used, stolen, or the building goes', () => {
   const s = stage();
   assert.ok(place(s, 'sprinkler', 14, 5).ok);
   assert.ok(wire(s, 14, 5, 1).ok);
   const t = at(14, 7);
-  // Arriving through the Dumbwaiter (give, as a belt or an intern hands it over).
+  // Arriving through its hatch (0.5), off a belt under it.
   let v = s.gridVer;
-  assert.equal(s.back[at(14, 5)].k, 'lift');
-  assert.ok(give(s, at(14, 5), itemCode(5, 1), 0));
+  s.back[at(14, 5)] = Object.assign(newPart('conv', 0, 0), { it: [itemCode(5, 1), 100] });
+  s.backVer++;
+  stepBack(s, []);
+  assert.deepEqual(s.back[at(14, 5)].it, [], 'taken off the belt');
   assert.ok(s.gridVer > v, 'live: gridVer moved on');
   assert.equal(getDadDist(s)[t], UNREACHABLE);
   // A second unit of a live wire changes nothing on the map.
   v = s.gridVer;
-  assert.ok(give(s, at(14, 5), itemCode(5, 1), 0));
+  s.back[at(14, 5)].it.push(itemCode(5, 1), 100);
+  stepBack(s, []);
+  assert.equal(unitsIn(s.grid[at(14, 5)], 'wire', s), 2);
   assert.equal(s.gridVer, v);
   // Stolen: the last unit taken.
   const b = s.grid[at(14, 5)], ev = [];

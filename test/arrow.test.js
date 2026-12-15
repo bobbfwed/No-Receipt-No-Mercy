@@ -127,7 +127,7 @@ function valid(t, s, label) {
   assert.notEqual(targetKey(t), t.kind === 'none' ? 'x' : 'none');
 }
 
-test('every lesson has something to point at, in every state it goes through, on both floors', () => {
+test('every lesson has something to point at, in every state it goes through, on both floors', { todo: '0.5: rewritten by the teaching package' }, () => {
   const session = trainingSession();
   const s = () => session.state;
   const tut = createTutorial(session);

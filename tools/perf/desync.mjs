@@ -128,7 +128,8 @@ function makeLink(clock, rnd) {
 
 // ---- the scripted players ----------------------------------------------------------------------
 const SHOP = ['crate', 'crate', 'crate', 'sprinkler', 'sprinkler', 'forklift', 'wetfloor', 'samples', 'railgun', 'salesman'];
-const BACK = ['conv', 'conv', 'conv', 'conv', 'split', 'over', 'intern', 'still', 'cannery', 'spooler', 'bender', 'rebrand', 'bin', 'sidesplit', 'swap', 'shuffle'];
+// (0.5: the Bundler, the BOGO Machine and the Side Shover in place of the Rebrander and the Side Splitter.)
+const BACK = ['conv', 'conv', 'conv', 'conv', 'split', 'over', 'intern', 'still', 'cannery', 'spooler', 'bender', 'bundle', 'bogo', 'bin', 'shove', 'swap', 'shuffle'];
 
 function anchors(s, pred) { const out = []; for (let i = 0; i < s.grid.length; i++) { const b = s.grid[i]; if (b && b.part === undefined && pred(b)) out.push(i); } return out; }
 function backParts(s, pred) { const out = []; for (let i = 0; i < s.back.length; i++) { const p = s.back[i]; if (p && pred(p)) out.push(i); } return out; }
@@ -162,7 +163,7 @@ function think(s, pid, rnd, plan) {
       plan.pendingTrap = at;
     }
   }
-  if (plan.pendingTrap !== undefined && s.back[plan.pendingTrap] && s.back[plan.pendingTrap].k === 'lift') {
+  if (plan.pendingTrap !== undefined && s.grid[plan.pendingTrap] && BUILD[s.grid[plan.pendingTrap].k].hatch) {
     const at = plan.pendingTrap;
     delete plan.pendingTrap;
     for (const d of drops(s)) { const cmds = chain(s, d, 'wire', new Set(), at); if (cmds) { plan.push(...cmds); break; } }
@@ -176,7 +177,7 @@ function think(s, pid, rnd, plan) {
     const dads = s.shoppers.filter((m) => m.k === 'dad');
     // Mostly a building that holds Razor Wire (so the wire is live at once), else one near a dad.
     const armed = anchors(s, (b) => b.s && b.s.wire);
-    const lifts = anchors(s, (b) => BUILD[b.k].lift);
+    const lifts = anchors(s, (b) => BUILD[b.k].hatch);
     if (armed.length && rnd() < 0.7) return [{ c: 'wire', ...xy(pick(rnd, armed)), d: Math.floor(rnd() * 5) - 1 }];
     if (dads.length && lifts.length) {
       const dad = pick(rnd, dads);
@@ -187,7 +188,7 @@ function think(s, pid, rnd, plan) {
   if (r < 0.30) return [{ c: 'place', k: pick(rnd, SHOP), ...tile(), d: Math.floor(rnd() * 4) }];
   if (r < 0.36) { const a = anchors(s, () => true); return a.length ? [{ c: 'remove', ...xy(pick(rnd, a)) }] : []; }
   if (r < 0.40) { const a = anchors(s, (b) => BUILD[b.k].rot); return a.length ? [{ c: 'rotate', ...xy(pick(rnd, a)) }] : []; }
-  if (r < 0.45) { const a = anchors(s, (b) => BUILD[b.k].lift); return a.length ? [{ c: 'wire', ...xy(pick(rnd, a)), d: Math.floor(rnd() * 5) - 1 }] : []; }
+  if (r < 0.45) { const a = anchors(s, (b) => BUILD[b.k].hatch); return a.length ? [{ c: 'wire', ...xy(pick(rnd, a)), d: Math.floor(rnd() * 5) - 1 }] : []; }
   if (r < 0.48) {
     // (0.4.01) Reinforcing any building; a Wet Floor Sign's cash upgrades.
     if (rnd() < 0.4) { const w = anchors(s, (b) => b.k === 'wetfloor'); return w.length ? [{ c: 'upgrade', ...xy(pick(rnd, w)) }] : []; }
@@ -196,7 +197,7 @@ function think(s, pid, rnd, plan) {
   if (r < 0.51) return [{ c: 'rebuild', all: rnd() < 0.5 }];
   if (r < 0.62) {
     // Something in The Back next to what is there already (or anywhere).
-    const near = backParts(s, (p) => p.k !== 'lift');
+    const near = backParts(s, () => true);
     let at = tile();
     if (near.length && rnd() < 0.7) { const i = pick(rnd, near) + pick(rnd, [1, -1, s.w, -s.w]); if (i > 0 && i < s.back.length) at = xy(i); }
     // (0.4.01) A whole belt line dragged from there to somewhere near, crossing whatever is in the way.
@@ -207,7 +208,12 @@ function think(s, pid, rnd, plan) {
     return [{ c: 'place', k: pick(rnd, BACK), ...at, d: Math.floor(rnd() * 4), f: 1 }];
   }
   if (r < 0.635) { const a = backParts(s, (p) => !BUILD[p.k].fixed); return a.length ? [{ c: 'remove', ...xy(pick(rnd, a)), f: 1 }] : []; }
-  if (r < 0.71) { const a = backParts(s, (p) => BUILD[p.k].rot); return a.length ? [{ c: 'rotate', ...xy(pick(rnd, a)), f: 1 }] : []; }
+  if (r < 0.71) {
+    // (0.5) Now and then a Side Shover flipped instead of a part turned.
+    const sh = backParts(s, (p) => p.k === 'shove');
+    if (sh.length && rnd() < 0.2) return [{ c: 'side', f: 1, ...xy(pick(rnd, sh)) }];
+    const a = backParts(s, (p) => BUILD[p.k].rot); return a.length ? [{ c: 'rotate', ...xy(pick(rnd, a)), f: 1 }] : [];
+  }
   if (r < 0.74) { const d = drops(s); return d.length ? [{ c: 'dropUp', ...xy(pick(rnd, d)) }] : []; }
   if (r < 0.80) {
     // A whole supply line from a drop, laid over the next few moments.

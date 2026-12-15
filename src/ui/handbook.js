@@ -55,7 +55,7 @@ function supplyTables(k) {
   const def = BUILD[k];
   // What a unit of stock is used up by: a tower's shots, or the shoppers anything else acts on.
   const per = def.tower ? 'shots' : 'shoppers';
-  if (!def.lift) return []; // (no Dumbwaiter, no supplies: the Wet Floor Sign, 0.4.01)
+  if (!def.hatch) return []; // (no hatches, no supplies: the Wet Floor Sign, 0.4.01)
   return tracksOf(k).filter((track) => Object.hasOwn(SUPPLIES, track)).flatMap((track) => {
     const rows = tierRows(k, track);
     const head = h('h4', null, `${SUPPLIES[track].name}: ${trackName(k, track)}`);
@@ -147,21 +147,10 @@ function bossCard(ctx) {
     table('hb-waves', ['Sales event', ...b.waves.map((w) => String(w.n))], rows));
 }
 
-/**
- * The Dumbwaiter's hatch (nobody buys one, so the build bar has no icon for it): a steel door in a
- * hazard frame with a yellow up arrow, as The Back draws it.
- */
-const LIFT_ICON = `<svg viewBox="0 0 40 40" aria-hidden="true" focusable="false">
-  <rect x="2" y="2" width="36" height="36" rx="3" fill="#f2c21b" stroke="#111" stroke-width="2"/>
-  <path d="M3 11l8-8M3 21l18-18M3 31l28-28M7 37l30-30M17 37l20-20M27 37l10-10" stroke="#222" stroke-width="3"/>
-  <rect x="8" y="8" width="24" height="24" rx="2" fill="#8f979f" stroke="#111" stroke-width="2"/>
-  <path d="M20 9v22" stroke="#5b6168" stroke-width="1.5"/>
-  <path d="M20 11l7.5 8.5h-4.5v8h-6v-8h-4.5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-
 /** A building's or part's heading: its icon, name and price (or, for the ones nobody buys, none). */
 function buildingHead(k, where = '') {
   const def = BUILD[k];
-  return h('header', { class: 'hb-head' }, h('span', { class: 'hb-icon', html: k === 'lift' ? LIFT_ICON : buildingIcon(k) }),
+  return h('header', { class: 'hb-head' }, h('span', { class: 'hb-icon', html: buildingIcon(k) }),
     h('div', null, h('h3', null, def.name), where ? h('p', { class: 'hb-when' }, where) : null),
     def.fixed ? h('div', { class: 'hb-stats' }, stat('Price', 'not for sale'))
       : h('div', { class: 'hb-stats' }, stat('Price', money(def.cost)), stat('Sold back', money(Math.floor(def.cost * TUNE.sellBack)))));
@@ -191,8 +180,8 @@ function toolCard(k, name, key, how, rule) {
 /** One of The Back's parts: what it does, how to use it, and its numbers. */
 function backCard(k) {
   const def = BUILD[k];
-  const where = k === 'drop' ? 'The Back: put down by the store' : k === 'lift' ? 'The Back: under every security building but the Wet Floor Sign'
-    : def.supply ? `The Back: makes ${SUPPLIES[SUPPLY_TRACKS[def.supply]].name}` : 'The Back';
+  const where = k === 'drop' ? 'The Back: put down by the store'
+    : def.supply ? `The Back: makes ${SUPPLIES[def.supply].name}` : 'The Back';
   return h('article', { class: 'hb-card' }, buildingHead(k, where),
     h('p', null, worded(BACK_HOW[k].does)),
     h('p', null, h('b', null, 'How: '), worded(BACK_HOW[k].use)),
@@ -206,7 +195,7 @@ function backCard(k) {
 function suppliesCard() {
   const list = (names) => names.join(', ');
   const say = (s) => {
-    if (s.track === 'wire') return `From the ${s.maker}. The one thing that stops a dad. ${wireText()}. Taken by any security building with a wire direction (${list(s.takers)}); one without a direction takes none, and one with a direction and no wire blinks a red lamp on its Dumbwaiter until some comes.`;
+    if (s.track === 'wire') return `From the ${s.maker}. The one thing that stops a dad. ${wireText()}. Taken by any security building with a wire direction (${list(s.takers)}); one without a direction takes none, and one with a direction and no wire blinks a red lamp in The Back until some comes.`;
     if (s.track === 'dmg') return `From the ${s.maker}. More damage from a gun; on the others more of whatever they do (a slipperier sign, a longer free sample, a better pitch). Taken by ${list(s.takers)}.`;
     return `From the ${s.maker}. More ${s.gives}. Taken by ${list(s.takers)}.`;
   };
@@ -218,7 +207,7 @@ function suppliesCard() {
     h('h4', null, 'Brand tiers'),
     table('hb-levels', ['Tier', 'Spite, Cola, Cord count as', 'A unit of Razor Wire turns away', 'Clearance Bin pays', 'Made by'],
       tiers.map((t, i) => [t.name, `+${t.level} levels`, plural(t.wire, 'dad'), `$${t.bin.toFixed(2)}`,
-        t.secs ? `a Rebrander, ${fmt(t.secs)} s from ${tiers[i - 1].name}` : 'the machines'])),
+        t.secs ? `a Bundler, two ${tiers[i - 1].name} in ${fmt(t.secs)} s` : 'the machines'])),
     h('h4', null, 'How long a unit of Spite, Cola or Cord lasts (whatever the tier)'),
     table('hb-levels', ['Building', 'A unit lasts'], unitFacts().map((u) => [u.name, `${u.uses} ${u.per}`])));
 }
@@ -244,7 +233,7 @@ function securityCard(k) {
   if (def.reinforce) extra.push(['Reinforce', `${reinforceText(k)}.`]);
   // (0.4.01: the Wet Floor Sign takes no supplies, and is upgraded with cash instead.)
   if (def.upgrade) extra.push(['Upgrade', `${upgradeText(k)}.`]);
-  else if (!def.lift) extra.push(['Supplies', 'none: no Dumbwaiter under it']);
+  else if (!def.hatch) extra.push(['Supplies', 'none: it takes nothing from The Back']);
   // Who it works better or worse on (the shoppers' `weak` and `tough`), with the reasons under
   // Known offenders.
   for (const side of ['weak', 'tough']) {
@@ -313,7 +302,7 @@ export function handbook({ state = null, onClose }) {
     } else if (id === 'back') {
       // (0.4: The Back makes no money, so how money is made, on
       // this game's difficulty, is said here.)
-      note.textContent = `The Back is the floor under the shop: Tab, or the floor switch at the bottom right, takes you down. Nothing down here is in a shopper's way. Returns Drops put out junk; belts carry it to the machines, which make supplies; more belts carry those to the Dumbwaiters under your security, which send them up. Security works as built until it is stocked, and better while it is. The Back makes no money, bar a Clearance Bin's pennies. ${payText(ctx.difficulty)} Selling a part back returns ${pct(TUNE.sellBack)} of what was spent on it. The numbers here are for a game without cards.`;
+      note.textContent = `The Back is the floor under the shop: Tab, or the floor switch at the bottom right, takes you down. Nothing down here is in a shopper's way. Returns Drops put out junk; belts carry it to the machines, which make supplies; more belts carry those under your security, which takes what it can use as they pass. Security works as built until it is stocked, and better while it is. The Back makes no money, bar a Clearance Bin's pennies. ${payText(ctx.difficulty)} Selling a part back returns ${pct(TUNE.sellBack)} of what was spent on it. The numbers here are for a game without cards.`;
       body.replaceChildren(suppliesCard(), ...BACK_ORDER.map((k) => backCard(k)));
     } else {
       note.textContent = `Crate Stacks and security are the maze: shoppers walk round them, and only gym bros and dads go through (a dad walks through anything but a wall or live Razor Wire: see The Back's Supplies). Security hits harder only on supplies from The Back, sent up its Dumbwaiter (a new building starts empty; the Wet Floor Sign has no Dumbwaiter and is upgraded with cash instead, UPGRADE on its card): Bottled Spite (damage), Rage Cola (speed), Extension Cord (range), and Razor Wire for its wire. Each is used up as the building works, a unit at a time, and the better the brand (a Rebrander puts it up a tier), the more it does. Empty, it works as built. Cash buys toughness: Reinforce (U, or REINFORCE on its card) makes a crate or a security building take one more gym bro hit a sales event per level. "Hit" is patience taken per hit: compare it with the patience numbers under Known offenders. A Karen in earshot makes security fire at half speed. A gym bro's hits wear a building down; the count starts again every sales event. Press Rebuild (B) to put a wreck back for ${pct(TUNE.rebuildShare)} of what was paid for it, all or nothing: the money goes at once, the building as soon as nothing is in the way (its stock does not come back), and every new wreck needs another press.`;

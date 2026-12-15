@@ -2,6 +2,20 @@
 
 This file lists every version of No Receipt, No Mercy, newest first, with the date each one was finished. A version number such as 0.4.02 has two parts: the first two numbers (0.4) change when the game changes in a big way, and the last two (.02) go up with each update to the published site. Each release has a one-sentence summary in bold and a short list of what changed for the players.
 
+## Version 0.5
+
+The shop floor and The Back stop getting in each other's way: security takes its supplies straight off belts running under it, and supplies get better by being combined and copied.
+
+### 0.5.00 - 15 December 2026
+
+**Security takes supplies straight off a belt running under it, and the Bundler and BOGO Machine replace the Rebrander.**
+
+- Neither floor blocks the other: any security building can stand over anything in The Back, and belts run under the whole maze. The Dumbwaiter is gone.
+- A security building takes what it can use off a belt under any of its tiles as items pass; everything else rides on. Under an Overpass it reaches only the top lane. An Unpaid Intern also hands items up to security over him or right beside him.
+- Items can now hold several supplies at once. The Bundler takes one item from each row of a belt: two the same come out a brand better, two different come out as one item holding both. The BOGO Machine turns one item into two.
+- The Side Shover pushes both rows of a belt onto one row, the left or the right as you choose. The Side Splitter is gone.
+- Returns Drops now stand in shelves and walls, and every store has half as many again. Old saved games cannot be carried on.
+
 ## Version 0.4
 
 The factory moves to a second floor under the shop, called The Back, where belts and machines turn returned junk into supplies that make security stronger.

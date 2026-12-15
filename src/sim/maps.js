@@ -584,7 +584,7 @@ function shelves(w, h, mid, wall) {
  * The patches of the marked floor the shop had until 0.4, when the old factory's machines could
  * only be built on their own kind of floor. Nothing is painted or enforced on them any more; they
  * are worked out for two things only, so that every store stays exactly as it was: the Returns
- * Drops go on the Loading Bay patches ('u', see makeDrops), and the food court's and car park's
+ * Drops start from the Loading Bay patches ('u', see loadingBays and makeDrops), and the food court's and car park's
  * furniture keeps clear of every patch (reserve). "Marked floor" and "production lines" in this
  * file's comments mean these patches and the lines that used to run between them.
  * The floor is divided into sections ten tiles apart. Each section has four patches, four tiles
@@ -644,14 +644,142 @@ function factoryPatches(w, h, tiles, doors, design) {
 }
 
 /**
- * Where The Back's Returns Drops go (0.4): one under each Loading Bay patch of the old marked floor
- * (factoryPatches), on the patch's tile nearest its middle (patch tiles are always open floor,
- * never a wall). test/back.test.js pins every drop on every design and size. A drop has no facing
- * since 0.4.01 (it shares its junk out to all four sides), so none is chosen here.
+ * Where The Back's Returns Drops go (since 0.5). The owner asked for half as many again as before,
+ * and for them to stand in the store's obstacles (shelves, furniture, parked cars, inside walls) so
+ * they take no open floor on either level, using the outer walls only where there are not enough
+ * obstacles. So every drop is on a '#' tile with open floor ('.') beside it, N, E, S or W. The
+ * Back's rules already treat a drop as a part that only gives, to whichever of its four sides takes
+ * it, so a drop with walls round it simply has fewer sides to give to.
+ *
+ * How they are chosen, the same way every time:
+ *  1. Each drop of the old rule (loadingBays: one in each Loading Bay patch, until 0.5) moves to the
+ *     nearest suitable obstacle tile, counted in steps over open floor, so every part of the store
+ *     that had a drop close by still has one. Inside obstacles beat the outer wall when about as
+ *     near, tiles with more open sides beat tiles with fewer, and tiles beside a till or an entrance
+ *     come last.
+ *  2. The extra drops (to make it ceil(1.5 x) the old count) go one at a time on the suitable tile
+ *     farthest, in steps over open floor, from every drop chosen so far, so they spread the junk
+ *     through the store instead of bunching. The outer wall counts as a good deal nearer than it is,
+ *     so it gets a drop only where the store's obstacles leave a big stretch without one.
+ * Drops stay at least DROP_APART tiles apart (either way) where the store allows it, so no two
+ * share a tile beside them. Ties go to the lower tile index.
+ * test/drops.test.js checks the rules on every design, size and number of entrances, and
+ * test/back.test.js pins where every drop is.
  * Same arguments as factoryPatches.
  * @returns {Array<{i: number}>} tile index, by tile index
  */
 export function makeDrops(w, h, tiles, doors, design) {
+  const N = w * h;
+  const old = loadingBays(w, h, tiles, doors, design);
+  const want = Math.ceil(old.length * 1.5);
+  const lot = design === 'horseshoe' ? lotPlan(w, h) : null;
+  // Every suitable tile: an obstacle with plain floor beside it. For each: how many sides are plain
+  // floor, whether it is part of the outer wall (the map's edge, or the Strip Mall's wall round the
+  // car park it does not own), and whether it touches a till or an entrance.
+  const cands = [], sides = new Int8Array(N), outer = new Uint8Array(N), awkward = new Uint8Array(N);
+  for (let i = 0; i < N; i++) {
+    if (tiles[i] !== '#') continue;
+    const x = i % w, y = (i / w) | 0;
+    let n = 0, bad = 0;
+    for (const j of around(w, h, i)) {
+      if (tiles[j] === '.') n++;
+      else if (tiles[j] !== '#') bad = 1; // a till or an entrance, open or shut
+    }
+    if (!n) continue;
+    sides[i] = n;
+    awkward[i] = bad;
+    outer[i] = x === 0 || y === 0 || x === w - 1 || y === h - 1 || (lot && x >= lot.L && x <= lot.R && y >= lot.top) ? 1 : 0;
+    cands.push(i);
+  }
+  const chosen = [];
+  const taken = new Uint8Array(N);
+  const apart = (i, gap) => chosen.every((c) => Math.max(Math.abs((c % w) - (i % w)), Math.abs(((c / w) | 0) - ((i / w) | 0))) >= gap);
+  /** Picks the candidate with the lowest cost (a function giving Infinity for "never"), spaced if it can. */
+  const pick = (cost) => {
+    for (const gap of [DROP_APART, 1]) {
+      let best = -1, bestC = Infinity;
+      for (const i of cands) {
+        if (taken[i] || !apart(i, gap)) continue;
+        const c = cost(i);
+        if (c < bestC) { bestC = c; best = i; } // (cands is in tile order, so ties keep the lower index)
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
+  };
+  const take = (i) => { if (i >= 0) { taken[i] = 1; chosen.push(i); } };
+  // Costs are in quarter tiles: an outer wall tile counts a tile and a half further away, each side
+  // that is not plain floor a quarter of a tile, touching a till or an entrance a whole tile.
+  const extra = (i) => (outer[i] ? 6 : 0) + (4 - sides[i]) + (awkward[i] ? 4 : 0);
+  // 1. The old drops, each to its nearest obstacle.
+  for (const { i: o } of old) {
+    const dist = floorSteps(w, h, tiles, [o]);
+    take(pick((i) => 4 * reach(w, h, tiles, dist, i) + extra(i)));
+  }
+  // 2. The extra drops, each as far as it can be from the rest. (The outer wall counts sixteen tiles
+  // nearer than it is: the owner wants the obstacles used first, and the wall only where they run
+  // out, or leave a really big stretch of the store without a drop.)
+  while (chosen.length < want) {
+    const from = [];
+    for (const c of chosen) for (const j of around(w, h, c)) if (tiles[j] !== '#') from.push(j);
+    const dist = floorSteps(w, h, tiles, from);
+    const i = pick((t) => {
+      const d = reach(w, h, tiles, dist, t);
+      return d === Infinity ? Infinity : -(4 * d) + (outer[t] ? 64 : 0) + (4 - sides[t]) + (awkward[t] ? 4 : 0);
+    });
+    if (i < 0) break;
+    take(i);
+  }
+  return chosen.sort((a, b) => a - b).map((i) => ({ i }));
+}
+
+/** How far apart two Returns Drops are kept, at least, across or down (makeDrops). */
+const DROP_APART = 3;
+
+/** The tiles beside tile i (N, E, S, W) that are inside the map. */
+function around(w, h, i) {
+  const x = i % w, y = (i / w) | 0, out = [];
+  if (y > 0) out.push(i - w);
+  if (x < w - 1) out.push(i + 1);
+  if (y < h - 1) out.push(i + w);
+  if (x > 0) out.push(i - 1);
+  return out;
+}
+
+/**
+ * Steps from the nearest of `from` (open tiles) to every tile, moving N, E, S or W over anything
+ * that is not an obstacle (where belts can go in The Back). Infinity where it cannot get.
+ */
+function floorSteps(w, h, tiles, from) {
+  const dist = new Float64Array(w * h).fill(Infinity);
+  const q = [];
+  for (const s of from) if (dist[s] !== 0 && tiles[s] !== '#') { dist[s] = 0; q.push(s); }
+  for (let k = 0; k < q.length; k++) {
+    const t = q[k];
+    for (const n of around(w, h, t)) {
+      if (tiles[n] === '#' || dist[n] <= dist[t] + 1) continue;
+      dist[n] = dist[t] + 1;
+      q.push(n);
+    }
+  }
+  return dist;
+}
+
+/** Steps to obstacle tile i: one more than to the nearest plain floor beside it. */
+function reach(w, h, tiles, dist, i) {
+  let d = Infinity;
+  for (const j of around(w, h, i)) if (tiles[j] === '.' && dist[j] < d) d = dist[j];
+  return d + 1;
+}
+
+/**
+ * Where the Returns Drops stood from 0.4 until 0.5: one under each Loading Bay patch of the old
+ * marked floor (factoryPatches), on the patch's tile nearest its middle (always open floor). Kept
+ * as where makeDrops starts from, and so the tests can tell what moved.
+ * Same arguments as factoryPatches.
+ * @returns {Array<{i: number}>} tile index, by tile index
+ */
+export function loadingBays(w, h, tiles, doors, design) {
   const z = factoryPatches(w, h, tiles, doors, design);
   const seen = new Uint8Array(w * h);
   const out = [];

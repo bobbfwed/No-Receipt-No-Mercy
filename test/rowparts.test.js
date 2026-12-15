@@ -1,15 +1,16 @@
-// Tests for the parts that sort a belt's two rows (0.4.04, the owner's request): the Side
-// Splitter, the Side Swapper and the Shuffler.
+// Tests for the parts that sort a belt's two rows (0.4.04, the owner's request): the Side Swapper,
+// the Shuffler and (0.5, in the Side Splitter's place) the Side Shover.
 // Run with: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  createGame, addPlayer, applyCommand, BUILD, newPart, stepBack, give, wants, dropTicks,
+  createGame, addPlayer, applyCommand, BUILD, newPart, stepBack, give, wants, dropTicks, itemCode,
 } from '../src/sim/index.js';
 import { checksum } from '../src/net/session.js';
 
 const E = 0, S = 1, W = 2, N = 3;
-const SPITE = 11, COLA = 21;
+// (Store Brand Spite and Cola: 11 and 21 until 0.5.)
+const SPITE = itemCode(1, 1), COLA = itemCode(2, 1);
 
 /** A game on the bare map with only its outer wall, and Dave with money. */
 function blank() {
@@ -67,9 +68,10 @@ function line(k) {
 }
 
 test('the three parts: prices, names, the build bar group, and takes from behind only, a hand per row', () => {
-  assert.deepEqual(['sidesplit', 'swap', 'shuffle'].map((k) => [BUILD[k].name, BUILD[k].cost]),
-    [['Side Splitter', 15], ['Side Swapper', 10], ['Shuffler', 15]]);
-  for (const k of ['sidesplit', 'swap', 'shuffle']) {
+  assert.deepEqual(['shove', 'swap', 'shuffle'].map((k) => [BUILD[k].name, BUILD[k].cost]),
+    [['Side Shover', 10], ['Side Swapper', 10], ['Shuffler', 15]]);
+  assert.equal(BUILD.sidesplit, undefined, 'the Side Splitter went in 0.5');
+  for (const k of ['shove', 'swap', 'shuffle']) {
     assert.ok(BUILD[k].back && BUILD[k].rot && BUILD[k].sort, k);
     const s = blank();
     const p = lay(s, 6, 5, k, E);
@@ -135,48 +137,67 @@ test('Shuffler: one line comes out evenly on both rows; Spite on one row and Col
   assert.ok(ev.filter((e) => e.e === 'binned').length > 100, 'a line flows straight through');
 });
 
-test('Side Splitter: the left row out of its left side, the right out of its right; what a side will not take goes straight on, on its own row', () => {
-  const s = blank();
-  row(s, 2, 5, 5, E);
-  lay(s, 6, 5, 'sidesplit', E);
-  col(s, 6, 1, 4, N); // its left (north): a belt leading away
-  col(s, 6, 6, 9, S); // its right (south)
-  row(s, 7, 12, 5, E); // straight on: the overflow
-  feed(s, 2, 5, E, SPITE, COLA, 60);
-  assert.ok(all(s).length > 10);
-  const north = [], south = [], front = [];
-  for (let y = 1; y <= 4; y++) north.push(...codesOf(at(s, 6, y).it), ...codesOf(at(s, 6, y).it2));
-  for (let y = 6; y <= 9; y++) south.push(...codesOf(at(s, 6, y).it), ...codesOf(at(s, 6, y).it2));
-  for (let x = 7; x <= 12; x++) front.push(...codesOf(at(s, x, 5).it), ...codesOf(at(s, x, 5).it2));
-  assert.ok(north.length && north.every((c) => c === SPITE), `left: Spite only (${north})`);
-  assert.ok(south.length && south.every((c) => c === COLA), `right: Cola only (${south})`);
-  assert.equal(front.length, 0, 'nothing overflows while the sides take it');
-  // Each item keeps its row: onto a belt leading away from behind, the left row.
-  assert.equal(codesOf(at(s, 6, 4).it2).length, 0, 'the left side carries it on its left row');
-  assert.equal(codesOf(at(s, 6, 6).it).length, 0, 'the right side on its right row');
-  // The sides dead-end and fill: the rest goes straight on, Spite on the left row, Cola on the right.
-  feed(s, 2, 5, E, SPITE, COLA, 500);
-  assert.deepEqual(codesOf(at(s, 12, 5).it), [SPITE, SPITE, SPITE]);
-  assert.deepEqual(codesOf(at(s, 12, 5).it2), [COLA, COLA, COLA]);
-  // Nothing at a side at all: everything straight on.
-  const u = line('sidesplit');
-  feed(u.s, 2, 5, E, SPITE, COLA, 100);
-  assert.ok(codesOf(at(u.s, 8, 5).it).every((c) => c === SPITE) && codesOf(at(u.s, 8, 5).it).length > 0);
-  // Its left side full and straight on full: its left hand waits, the right row keeps going right.
-  const v = blank();
-  row(v, 2, 5, 5, E);
-  lay(v, 6, 5, 'sidesplit', E);
-  col(v, 6, 6, 9, S);
-  lay(v, 7, 5, 'still', S); // straight on: a machine, which takes no Spite
-  feed(v, 2, 5, E, SPITE, COLA, 100);
-  assert.equal(at(v, 6, 5).h, SPITE, 'the Spite waits');
-  const right = [];
-  for (let y = 6; y <= 9; y++) right.push(...codesOf(at(v, 6, y).it2));
-  assert.ok(right.includes(COLA), `the Cola still goes right (${right})`);
+test('Side Shover (0.5): both rows onto the row it is set to, and the side command flips it', () => {
+  const { s, p } = line('shove');
+  assert.equal(p.sd, 0, 'the left row as built');
+  feed(s, 2, 5, E, SPITE, COLA, 200);
+  // Both kinds went on, all on the left row; the line in front is full on that row.
+  const ahead = [];
+  for (let x = 7; x <= 12; x++) {
+    assert.deepEqual(codesOf(at(s, x, 5).it2), [], `nothing on the right row at ${x}`);
+    ahead.push(...codesOf(at(s, x, 5).it));
+  }
+  assert.ok(ahead.includes(SPITE) && ahead.includes(COLA), 'from both rows');
+  assert.equal(codesOf(at(s, 12, 5).it).length, 3);
+  // Flipped (by anyone in the store, free): from now on onto the right row.
+  const ev = [];
+  assert.deepEqual(applyCommand(s, 0, { c: 'side', f: 1, x: 6, y: 5 }, ev), { ok: true });
+  assert.deepEqual(ev, [{ e: 'sided', x: 6, y: 5, sd: 1, by: 0, f: 1 }]);
+  assert.equal(p.sd, 1);
+  for (let x = 7; x <= 12; x++) { at(s, x, 5).it = []; at(s, x, 5).it2 = []; }
+  feed(s, 2, 5, E, SPITE, COLA, 200);
+  for (let x = 7; x <= 12; x++) assert.deepEqual(codesOf(at(s, x, 5).it), [], `nothing on the left row at ${x}`);
+  assert.equal(codesOf(at(s, 12, 5).it2).length, 3, 'the right row filled');
+  // Its row ahead full: both hands wait, even with the other row free.
+  assert.ok(p.h && p.h2, 'both hands held');
+  assert.ok(!give(s, idx(s, 6, 5), SPITE, E, 0, 0), 'and it takes no more');
+  // Into anything but a belt: handed over as an item of row sd (a Splitter keeps that row).
+  const u = blank();
+  row(u, 2, 5, 5, E);
+  const q = lay(u, 6, 5, 'shove', E);
+  q.sd = 1;
+  lay(u, 7, 5, 'split', E);
+  row(u, 8, 10, 5, E);
+  feed(u, 2, 5, E, SPITE, COLA, 100);
+  assert.ok(codesOf(at(u, 9, 5).it2).length > 0 && codesOf(at(u, 9, 5).it).length === 0, 'the Splitter puts them back on the right row');
+  // Refused: no Side Shover there; once the game is over; paused; Head Office; a bad floor.
+  assert.equal(applyCommand(u, 0, { c: 'side', f: 1, x: 7, y: 5 }).why, 'empty');
+  assert.equal(applyCommand(u, 0, { c: 'side', f: 1, x: -1, y: 5 }).why, 'bounds');
+  assert.equal(applyCommand(u, 0, { c: 'side', f: 2, x: 6, y: 5 }).why, 'bad');
+  addPlayer(u, 'Steve');
+  u.players[1].side = 'office';
+  assert.equal(applyCommand(u, 1, { c: 'side', f: 1, x: 6, y: 5 }).why, 'office');
+  u.pause = { by: 0 };
+  assert.equal(applyCommand(u, 0, { c: 'side', f: 1, x: 6, y: 5 }).why, 'paused');
+  delete u.pause;
+  u.phase = 'lost';
+  assert.equal(applyCommand(u, 0, { c: 'side', f: 1, x: 6, y: 5 }).why, 'over');
+  // Placed with a side remembered (sd 1), or the left as built; anything else is refused.
+  const w = blank();
+  assert.ok(applyCommand(w, 0, { c: 'place', k: 'shove', x: 6, y: 5, d: E, f: 1, sd: 1 }).ok);
+  assert.equal(at(w, 6, 5).sd, 1);
+  assert.equal(applyCommand(w, 0, { c: 'place', k: 'shove', x: 8, y: 5, d: E, f: 1, sd: 2 }).why, 'bad');
+  assert.ok(applyCommand(w, 0, { c: 'place', k: 'shove', x: 8, y: 5, d: E, f: 1 }).ok);
+  assert.equal(at(w, 8, 5).sd, 0);
+  // The checksum sees its side.
+  const a = blank(), b = blank();
+  lay(a, 6, 5, 'shove', E);
+  lay(b, 6, 5, 'shove', E).sd = 1;
+  assert.notEqual(checksum(a), checksum(b));
 });
 
 test('the three parts: in a ring of belts nothing is lost or made; placed on a belt they keep its front items; a copy plays on alike', () => {
-  for (const k of ['sidesplit', 'swap', 'shuffle']) {
+  for (const k of ['shove', 'swap', 'shuffle']) {
     // A ring of belts round a 5 x 4 box with the part in its top side, full of both kinds.
     const s = blank();
     row(s, 4, 8, 4, E); col(s, 8, 5, 7, S); row(s, 4, 7, 7, W); col(s, 4, 5, 6, N);
@@ -204,8 +225,8 @@ test('the three parts: in a ring of belts nothing is lost or made; placed on a b
   assert.notEqual(checksum(a), checksum(b));
 });
 
-test('the three parts: a line of belts ends at them from behind and starts from where they put out', () => {
-  for (const [k, outs] of [['sidesplit', [E, S, N]], ['swap', [E]], ['shuffle', [E]]]) {
+test('the row parts, the Bundler and the BOGO Machine: a line of belts ends at them from behind and starts from where they put out', () => {
+  for (const [k, outs] of [['shove', [E]], ['swap', [E]], ['shuffle', [E]], ['bundle', [E]], ['bogo', [E]]]) {
     const s = blank();
     lay(s, 10, 5, k, E);
     assert.equal(applyCommand(s, 0, { c: 'line', f: 1, x: 5, y: 5, x2: 10, y2: 5, a: 0 }).ok, true, `${k}: a line into its back`);

@@ -144,13 +144,13 @@ const TEXT = {
   },
   asseenontv: {
     name: 'As Seen on TV',
-    rule: (c) => `Rebranders work ${off(c.rebrand, 'faster', 'slower')}.`,
+    rule: (c) => `Bundlers and BOGO Machines work ${off(c.fast, 'faster', 'slower')}.`,
     joke: 'Same junk, shinier label, faster than ever. Nobody needs it, everybody wants it. The exact opposite of you, on both counts.',
   },
   regifting: {
     name: 'Regifting Season',
-    rule: (c) => `Every Dumbwaiter holds ${fmt(c.units)} more units of each supply (${fmt(BACK.stockUnits + c.units)} instead of ${fmt(BACK.stockUnits)}).`,
-    joke: "The dumbwaiters hold more now. Somebody's re-gifting the stock your wife gave you to a man she actually likes.",
+    rule: (c) => `Every security building holds ${fmt(c.units)} more units of each supply (${fmt(BACK.stockUnits + c.units)} instead of ${fmt(BACK.stockUnits)}).`,
+    joke: "Security holds more stock now. Somebody's re-gifting the stuff your wife gave you to a man she actually likes.",
   },
   offatruck: {
     name: 'Fell Off the Back of a Truck',
@@ -255,7 +255,7 @@ const TEXT = {
   },
   artisanal: {
     name: 'Artisanal, Hand-Rubbed',
-    rule: (c) => `Machines and Rebranders in The Back take ${off(c.work, 'longer', 'less time')}, and every unit of supply lasts ${off(c.uses, 'longer', 'less long')}.`,
+    rule: (c) => `Machines, Bundlers and BOGO Machines in The Back take ${off(c.work, 'longer', 'less time')}, and every unit of supply lasts ${off(c.uses, 'longer', 'less long')}.`,
     joke: "Everything in The Back is hand-rubbed now. Slower, gentler, lasts longer. Ask your wives what that's like. They'll have to guess too.",
   },
   premature: {

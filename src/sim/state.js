@@ -27,12 +27,12 @@ import { newDrop } from './back.js';
  * @property {number} [r]   (0.4) Crate Stack only: its level of reinforcement (the `reinforce`
  *   command), each one more gym bro hit it takes in a sales event; absent for none. Kept through
  *   wrecking and rebuilding (rubble carries it)
- * @property {number} [wd]  (0.4) a building with Dumbwaiters only: the direction its Razor Wire
+ * @property {number} [wd]  (0.4) a building with hatches only (BUILD[k].hatch): the direction its Razor Wire
  *   runs, 0-3 as DIRS (the `wire` command; see wire.js); absent for none. Live while it holds wire
  *   stock, planned otherwise. Rubble remembers it, and a rebuild brings it back if it still may be
  * @property {number} [bz]  Free Sample table only: 1 if it hands out booze (the eightyproof card;
  *   decided when it is bought new, and kept through wrecking and rebuilding: rubble carries it too)
- * @property {Object<string, number[]>} [s] (0.4) a building with Dumbwaiters (BUILD[k].lift): its
+ * @property {Object<string, number[]>} [s] (0.4) a building with hatches (BUILD[k].hatch; `lift` until 0.5): its
  *   stock of supplies from The Back, by track ('dmg', 'spd', 'rng', 'wire'), each as runs
  *   [tier, uses, tier, uses, ...] in the order they arrived; absent with none. Lost when it is
  *   wrecked or removed (see back.js)
@@ -352,9 +352,11 @@ function blankBack(plan, design) {
  * for resuming (readSave in src/ui/save.js), so there is nothing to bring up to date. Still 6 since
  * 0.4.03, which gave belts and Overpasses a second row of items: a state without them is brought up
  * to date as it comes in (fillBack in back.js, called by the sessions and by the belt engine), so a
- * game saved by 0.4.01 or 0.4.02 carries on, its belts starting with an empty second row.
+ * game saved by 0.4.01 or 0.4.02 carries on, its belts starting with an empty second row. 7 since
+ * 0.5: items carry a brand for each supply (new numbers), the Dumbwaiters and Rebranders are gone,
+ * and the Returns Drops moved, so a 0.4 save is thrown out.
  */
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 /** Deterministic random number in [0, 1). The generator's state lives in the game state. */
 export function rand(state) {

@@ -33,7 +33,7 @@
 //   'holiday' topic), which fades over the game like any other joke. With no holiday, none of it.
 import {
   TICK_HZ, TUNE, BUILD, BACK, DIRS, SUPERS, MAP_SIZES, JUNK, SUPPLY_TRACKS, teamCash, officePlayer, isEndless, bossTier, bossTitle,
-  wireMap, itemType, itemTier, takesFrom,
+  wireMap, brandOf, itemTop, takesFrom,
 } from '../sim/index.js';
 import { SUPPLIES, TIER_NAMES, stockTracks } from './supplies.js';
 import { releaseNo, releaseSize, shareCount } from '../sim/index.js';
@@ -274,22 +274,15 @@ function ahead(state, i, d) {
 
 /**
  * Whether the part on tile j can ever take item `code` (0.4): the rules' own wants() says whether it
- * takes it now; this says whether it ever could, so a line that is only backed up (a full
- * Dumbwaiter, a busy machine) is not called jammed. A building takes a supply only on a track it
- * has, and Razor Wire only with a wire direction.
+ * takes it now; this says whether it ever could, so a line that is only backed up (a busy machine)
+ * is not called jammed. (0.5: a Bundler and a BOGO Machine take any supply, never junk.)
  */
 function canEverTake(state, j, code) {
   const q = state.back[j];
   if (!q) return false;
   switch (q.k) {
-    case 'conv': case 'over': case 'split': case 'intern': case 'bin': case 'sidesplit': case 'swap': case 'shuffle': return true;
-    case 'lift': {
-      const b = state.grid[q.a];
-      const track = SUPPLY_TRACKS[itemType(code)];
-      if (!b || code === JUNK || !track) return false;
-      return stockTracks(b.k).includes(track) && (track !== 'wire' || b.wd !== undefined);
-    }
-    case 'rebrand': return code !== JUNK && itemTier(code) < 4;
+    case 'conv': case 'over': case 'split': case 'intern': case 'bin': case 'shove': case 'swap': case 'shuffle': return true;
+    case 'bundle': case 'bogo': return code !== JUNK;
     case 'drop': return false;
     default: return !!BUILD[q.k]?.supply && code === JUNK;
   }
@@ -862,7 +855,8 @@ export function createDirector(random = Math.random) {
           if (state.players[e.by]) backAt.set(e.by, state.tick);
           const pid = state.players[e.by] ? e.by : undefined;
           if (e.k === 'conv') first(out, state, 'firstBelt', LINES.firstBelt, {}, { pid, mood: 'smug' });
-          else if (e.k === 'rebrand') first(out, state, 'firstRebrand', LINES.firstRebrand, {}, { pid, mood: 'smug' });
+          // (0.5: the Bundler took the Rebrander's place, and its first line for now.)
+          else if (e.k === 'bundle') first(out, state, 'firstRebrand', LINES.firstRebrand, {}, { pid, mood: 'smug' });
           else if (own(BUILD, e.k)?.supply) first(out, state, 'firstMachine', LINES.firstMachine, { k: thing(e.k) }, { pid, mood: 'smug' });
           break;
         }
@@ -897,13 +891,14 @@ export function createDirector(random = Math.random) {
       case 'stocked': {
         ups++;
         const b = Number.isInteger(e.i) ? state.grid[e.i] : null;
-        const sup = own(SUPPLIES, SUPPLY_TRACKS[itemType(e.c)]);
+        // (0.5: an item may hold several supplies; the first one in it names it.)
+        const sup = own(SUPPLIES, SUPPLY_TRACKS.find((t) => brandOf(e.c, t)) || '');
         if (b && sup) first(out, state, 'firstStocked', LINES.firstStocked, { k: thing(b.k), s: sup.name }, { pid: state.players[b.o] ? b.o : undefined, mood: 'smug' });
         break;
       }
       case 'made': {
-        if (itemTier(e.c) < 4) break;
-        const sup = own(SUPPLIES, SUPPLY_TRACKS[itemType(e.c)]);
+        if (itemTop(e.c) < 4) break;
+        const sup = own(SUPPLIES, SUPPLY_TRACKS.find((t) => brandOf(e.c, t) === 4) || '');
         const p = Number.isInteger(e.i) && state.back ? state.back[e.i] : null;
         if (sup) first(out, state, 'firstPlatinum', LINES.firstPlatinum, { s: `${TIER_NAMES[4]} ${sup.name}` }, { pid: p && state.players[p.o] ? p.o : undefined, mood: 'smug' });
         break;

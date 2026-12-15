@@ -510,14 +510,13 @@ export function createRenderer(canvas, session) {
     // Teenagers' slushie spills and wrecked buildings, on the floor under everything else.
     if (s.messes && s.messes.length) drawMesses(ctx, s.messes, alpha, messSprites, s.w);
     if (s.rubble && s.rubble.length) drawWreckage(s);
-    // Holding a security building, which needs a Dumbwaiter under every tile: The Back shows more
-    // strongly, and the tiles where a part below is in the way are marked in red.
-    const needsLift = !!(view.tool && BUILD[view.tool] && BUILD[view.tool].lift);
+    // Holding a security building (0.5: it takes off any belt under it), The Back shows more
+    // strongly, so the belts it could stand over can be seen. Nothing below is ever in its way.
+    const showBack = !!(view.tool && BUILD[view.tool] && BUILD[view.tool].hatch);
     if (s.back) {
       beginLayer(s);
       const n = backArt.draw(ctx, s, vis, F, base, beltSprites, now);
-      endLayer(needsLift ? 0.6 : 0.27, needsLift ? 0.15 : 0.45, n > 0, backArt.bounds);
-      if (needsLift && n > 0) markBlocked(s);
+      endLayer(showBack ? 0.6 : 0.27, showBack ? 0.15 : 0.45, n > 0, backArt.bounds);
     }
 
     drawBuildings(s, now);
@@ -719,31 +718,6 @@ export function createRenderer(canvas, session) {
   }
 
   /**
-   * The tiles of The Back where a part is in the way of a security building's Dumbwaiter, for a
-   * player holding one on the shop floor: a red wash and outline on each (on screen only).
-   */
-  function markBlocked(s) {
-    const back = s.back, w = s.w;
-    const { x0, y0, x1, y1 } = vis;
-    ctx.beginPath();
-    let any = false;
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0, i = y * w + x0; x < x1; x++, i++) {
-        const q = back[i];
-        if (!q || q.k === 'lift') continue;
-        ctx.rect(x * T + 2, y * T + 2, T - 4, T - 4);
-        any = true;
-      }
-    }
-    if (!any) return;
-    ctx.fillStyle = 'rgba(239,68,68,0.28)';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255,110,100,0.85)';
-    ctx.stroke();
-  }
-
-  /**
    * The supply pips over a security building (0.4): a dark strip straddling its top edge with a pip
    * for each supply it takes, in that supply's colour while it has some (its tier as the items show
    * it: no ring for Store Brand, then bronze, silver, gold), dark when it has none.
@@ -849,7 +823,7 @@ export function createRenderer(canvas, session) {
       if (age > WARN_MS || age < 0) { warnings.splice(n, 1); continue; }
       const b = s.grid[wn.i];
       // (Only what is fed from The Back runs out: not a Wet Floor Sign, from 0.4.01.)
-      if (!b || b.part !== undefined || !BUILD[b.k] || !BUILD[b.k].lift) { warnings.splice(n, 1); continue; }
+      if (!b || b.part !== undefined || !BUILD[b.k] || !BUILD[b.k].hatch) { warnings.splice(n, 1); continue; }
       const r = rectOf(b, wn.i, s.w);
       const pop = age < 160 ? 0.6 + 0.4 * (age / 160) : 1;
       ctx.globalAlpha = age > WARN_MS - 600 ? (WARN_MS - age) / 600 : 1;
@@ -948,7 +922,7 @@ export function createRenderer(canvas, session) {
         // corner, beside whatever its badge and pips say, so what was paid for always shows.
         if (b.r > 0 && b.k !== 'crate') drawPlate(b, r);
         // Its supplies: the row of pips, or zoomed out one status mark (marks.js).
-        if (supplies && BUILD[b.k].lift) {
+        if (supplies && BUILD[b.k].hatch) {
           if (marks) drawMark(ctx, stockMark(b), r.x + r.w / 2, r.y + 2, markR);
           else drawPips(b, r);
         } else if (supplies && BUILD[b.k].upgrade) drawUpgradePips(b, r);

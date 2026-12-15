@@ -10,7 +10,7 @@
 // The rules ask the helpers at the bottom of this file at the one place each number is worked out
 // (patienceFor, the speed line in stepShoppers, eventPay, escape, statsOf, the price check in
 // commands.js, where beginWave turns waveSpec() into the arrival queue, The Back's machines, bins
-// and Dumbwaiters in back.js), so each rule site stays one readable line. Every helper gives exactly 1 (or 0 for an amount added) in a game without the card,
+// and hatches in back.js), so each rule site stays one readable line. Every helper gives exactly 1 (or 0 for an amount added) in a game without the card,
 // so such a game plays tick for tick as it did before the cards existed.
 import { CARDS, DEALABLE, CARDS_APART, CARD_SKIP_KINDS, SHOPPERS, BUILD, TUNE, TICK_HZ } from './constants.js';
 import { rand } from './state.js';
@@ -378,13 +378,16 @@ export function priceMul(state, k) {
 /** What a Clearance Bin pays for a supply, times (lootbox). */
 export const cardBin = (state) => mul(state, 'lootbox', 'bin');
 
-/** How many times as fast a Rebrander works (asseenontv; artisanal slows it, see cardWork). */
-export const cardRebrand = (state) => mul(state, 'asseenontv', 'rebrand');
+/**
+ * How many times as fast a Bundler and a BOGO Machine work (asseenontv, 0.5; the Rebrander until
+ * then; artisanal slows them, see cardWork).
+ */
+export const cardFast = (state) => mul(state, 'asseenontv', 'fast');
 
-/** Units of each supply a Dumbwaiter holds on top of BACK.stockUnits (regifting). */
+/** Units of each supply every security building holds on top of BACK.stockUnits (regifting). */
 export const cardUnits = (state) => (hasCard(state, 'regifting') ? CARDS.regifting.units : 0);
 
-/** A machine's or Rebrander's time in The Back, times (artisanal). */
+/** A machine's, Bundler's or BOGO Machine's time in The Back, times (artisanal). */
 export const cardWork = (state) => mul(state, 'artisanal', 'work');
 
 /** The uses one unit of supply gives, times (artisanal; usesPer rounds the result up). */
@@ -393,9 +396,9 @@ export const cardUses = (state) => mul(state, 'artisanal', 'uses');
 /**
  * mallcop (0.4; until then it gave free upgrade levels): how many units of Store Brand of each
  * supply it takes, Razor Wire left out, a building of kind k comes with when it is bought new
- * (not rebuilt from rubble). 0 without the card, and for anything without Dumbwaiters.
+ * (not rebuilt from rubble). 0 without the card, and for any kind without hatches (`hatch`, 0.5).
  */
-export const cardStock = (state, k) => (BUILD[k] && BUILD[k].lift && hasCard(state, 'mallcop') ? CARDS.mallcop.units : 0);
+export const cardStock = (state, k) => (BUILD[k] && BUILD[k].hatch && hasCard(state, 'mallcop') ? CARDS.mallcop.units : 0);
 
 /**
  * offatruck (0.4; until then it gave the factory free upgrade levels): how many times as fast every

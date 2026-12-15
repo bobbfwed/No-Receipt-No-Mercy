@@ -82,19 +82,20 @@ export const BUILD = {
     reinforce: { cost: 10, grow: 1.6, max: 8 },
     desc: 'A cheap wall. A gym bro goes through it in one hit, unless you pay to reinforce it.',
   },
-  // (0.4) `lift`: a Dumbwaiter under every tile of it, through which The Back stocks it with
-  // supplies (back.js). `shots`: the uses one unit of Bottled Spite, Rage Cola or Extension Cord
+  // `hatch` (0.5; `lift` from 0.4, when it meant a Dumbwaiter under every tile): every tile of it is
+  // a hatch, through which The Back stocks it with supplies straight off a belt under it, or from an
+  // Unpaid Intern beside it (back.js); it can carry Razor Wire. `shots`: the uses one unit of Bottled Spite, Rage Cola or Extension Cord
   // gives this kind (a shot, or a shopper it acts on), so a slow gun and a fast one eat at about
   // the same rate. Crate Stacks have neither.
   sprinkler: {
-    name: 'Pepper Sprinkler', cost: 80, group: 'security', blocks: true, tower: true, lift: true, shots: 20,
+    name: 'Pepper Sprinkler', cost: 80, group: 'security', blocks: true, tower: true, hatch: true, shots: 20,
     range: 1.75, dmg: 6, cd: 0.5, aoe: true, targets: 4,
     up: { dmg: { mul: 1.25 }, spd: { mul: 1.1 }, rng: { add: 0.15 } },
     reinforce: { cost: 10, grow: 1.6, max: 8 },
     desc: 'Sprays up to four shoppers nearby. Short range.',
   },
   forklift: {
-    name: 'Forklift Turret', cost: 200, group: 'security', blocks: true, tower: true, lift: true, shots: 6,
+    name: 'Forklift Turret', cost: 200, group: 'security', blocks: true, tower: true, hatch: true, shots: 6,
     range: 6, dmg: 30, cd: 1.6, aoe: false,
     up: { dmg: { mul: 1.3 }, spd: { mul: 1.12 }, rng: { add: 0.3 } },
     reinforce: { cost: 25, grow: 1.6, max: 8 },
@@ -102,13 +103,13 @@ export const BUILD = {
   },
   // A 3 x 1 gun that fires down the line it faces, through everything, and hits every shopper on it.
   railgun: {
-    name: 'Barcode Laser', cost: 700, group: 'security', blocks: true, tower: true, rot: true, size: [3, 1], hits: 2, lift: true, shots: 2,
+    name: 'Barcode Laser', cost: 700, group: 'security', blocks: true, tower: true, rot: true, size: [3, 1], hits: 2, hatch: true, shots: 2,
     range: 10, dmg: 60, cd: 4.5, beam: true, width: 0.6,
     up: { dmg: { mul: 1.3 }, spd: { mul: 1.12 }, rng: { add: 1 } },
     reinforce: { cost: 88, grow: 1.6, max: 8 },
     desc: 'Fires a beam straight out of its front end, through walls and everything else, hitting every shopper in line. Slow to reload.',
   },
-  // (0.4.01, the owner: a sign should not need feeding from The Back.) No Dumbwaiter, no stock,
+  // (0.4.01, the owner: a sign should not need feeding from The Back.) No hatch, no stock,
   // no Razor Wire: it is upgraded with cash instead (the upgrade command). `upgrade`: level u + 1
   // costs round(cost * grow ** u), times the cards that change its price, up to `max`; level[u] is
   // the level every track in `up` works at (the scale of BACK.tierLevel: so a sign upgraded all the
@@ -121,7 +122,7 @@ export const BUILD = {
     desc: 'Slows shoppers who walk through. Dads ignore signs and sometimes slip.',
   },
   samples: {
-    name: 'Free Samples', cost: 120, group: 'security', blocks: true, range: 2.2, lift: true, shots: 8,
+    name: 'Free Samples', cost: 120, group: 'security', blocks: true, range: 2.2, hatch: true, shots: 8,
     up: { dmg: { mul: 1.2 }, rng: { add: 0.25 } },
     reinforce: { cost: 15, grow: 1.6, max: 8 },
     desc: 'Shoppers nearby stop for a sample. Dads do not.',
@@ -129,7 +130,7 @@ export const BUILD = {
   // A 2 x 2 stand where a man demonstrates knives and barbecues on a television. Each shopper
   // walking past may stop to watch, or hurry past to get away from him (see `pitch` on SHOPPERS).
   salesman: {
-    name: 'TV Salesman', cost: 450, group: 'security', blocks: true, size: [2, 2], hits: 2, range: 4.5, lift: true, shots: 8,
+    name: 'TV Salesman', cost: 450, group: 'security', blocks: true, size: [2, 2], hits: 2, range: 4.5, hatch: true, shots: 8,
     up: { dmg: { mul: 1.15, keep: 0.88, rush: 0.85 }, rng: { add: 0.5 } },
     reinforce: { cost: 56, grow: 1.6, max: 8 },
     desc: 'Demonstrates knives and barbecues on a television. Shoppers in reach may stop to watch, or hurry past.',
@@ -154,7 +155,7 @@ export const BUILD = {
   },
   intern: {
     name: 'Unpaid Intern', cost: 20, group: 'back', back: true, rot: true,
-    desc: 'Reaches into both rows of the belt behind him for whatever the tile in front has room for, and hands it over. Line several up and they pass it hand to hand.',
+    desc: 'Reaches into both rows of the belt behind him for whatever security above or beside him, or the tile in front, has room for, and hands it over. Line several up and they pass it hand to hand.',
   },
   bin: {
     name: 'Clearance Bin', cost: 20, group: 'back', back: true,
@@ -165,40 +166,44 @@ export const BUILD = {
     name: 'Returns Drop', cost: 0, group: 'back', back: true, fixed: true,
     desc: 'Where returned junk comes down from the shop. Fixed by the map; deals it out to all four sides in turn.',
   },
-  // The machines (0.4, stage 3): each turns junk into one supply, `supply` being its type (1 Bottled
-  // Spite, damage; 2 Rage Cola, speed; 3 Extension Cord, range; 5 Razor Wire, which stops dads).
-  // Type 4, Duct Tape, and its Tape Winder were taken out in 0.4.01; the number is not reused.
-  // See BACK.makeSecs.
+  // The machines (0.4, stage 3): each turns junk into one supply, `supply` being the track of the
+  // supply it makes (0.5; its type number until then): 'dmg' Bottled Spite, 'spd' Rage Cola, 'rng'
+  // Extension Cord, 'wire' Razor Wire, which stops dads. (Duct Tape and its Tape Winder were taken
+  // out in 0.4.01.) See BACK.makeSecs.
   still: {
-    name: 'Spite Still', cost: 40, group: 'back', back: true, rot: true, supply: 1,
+    name: 'Spite Still', cost: 40, group: 'back', back: true, rot: true, supply: 'dmg',
     desc: 'Boils returned junk down into Bottled Spite. Security that drinks it hits harder.',
   },
   cannery: {
-    name: 'Cola Cannery', cost: 40, group: 'back', back: true, rot: true, supply: 2,
+    name: 'Cola Cannery', cost: 40, group: 'back', back: true, rot: true, supply: 'spd',
     desc: 'Cans junk as Rage Cola. Security on it works faster.',
   },
   spooler: {
-    name: 'Cord Spooler', cost: 40, group: 'back', back: true, rot: true, supply: 3,
+    name: 'Cord Spooler', cost: 40, group: 'back', back: true, rot: true, supply: 'rng',
     desc: 'Winds junk into Extension Cord. Security plugged into it reaches further.',
   },
   bender: {
-    name: 'Barb Bender', cost: 40, group: 'back', back: true, rot: true, supply: 5,
+    name: 'Barb Bender', cost: 40, group: 'back', back: true, rot: true, supply: 'wire',
     desc: 'Twists junk into Razor Wire, for the dads.',
   },
-  rebrand: {
-    // $15 (was 50, 0.4 stage 7): a tier is worth two levels of every shot the supply goes into, and
-    // a Rebrander's time already limits how much of it there is; at $50 the scripted player who
-    // rebrands did no better than the one who does not, because the money was better spent on
-    // security.
-    name: 'Rebrander', cost: 15, group: 'back', back: true, rot: true,
-    desc: 'Slaps a better label on any supply: one tier up a pass, slower each tier.',
+  // (0.5, the owner's request) The Bundler replaces the Rebrander ($15, 2 to 16 seconds a pass by
+  // tier), at its price; the BOGO Machine is new, dearer than the Bundler. `machine`: they stand
+  // with the machines on the build bar (BACK_GROUPS in src/ui/input.js). Times: BACK.bundleSecs,
+  // BACK.bogoSecs.
+  bundle: {
+    name: 'Bundler', cost: 15, group: 'back', back: true, rot: true, machine: true,
+    desc: 'Takes an item from each row of the belt behind it and makes one of them. Two the same come out a brand better; two different come out as one item holding the best of both.',
+  },
+  bogo: {
+    name: 'BOGO Machine', cost: 40, group: 'back', back: true, rot: true, machine: true,
+    desc: 'Copies any supply from the belt behind it: one goes in, two come out, one on each row ahead. Slower the better the brand.',
   },
   // Sorting the two rows of a belt (0.4.04, the owner's request). `sort`: their own group on the
   // build bar, after the machines (BACK_GROUPS in src/ui/input.js), so the keys players already
-  // know stay where they are.
-  sidesplit: {
-    name: 'Side Splitter', cost: 15, group: 'back', back: true, rot: true, sort: true,
-    desc: 'Sends the left row of the belt behind it out to the left and the right row out to the right. Whatever a side will not take goes straight on.',
+  // know stay where they are. (The Side Splitter went in 0.5; the Side Shover took its place.)
+  shove: {
+    name: 'Side Shover', cost: 10, group: 'back', back: true, rot: true, sort: true,
+    desc: 'Pushes everything from both rows of the belt behind it onto one row ahead: the left, or the right if you flip it.',
   },
   shuffle: {
     name: 'Shuffler', cost: 15, group: 'back', back: true, rot: true, sort: true,
@@ -208,12 +213,8 @@ export const BUILD = {
     name: 'Side Swapper', cost: 10, group: 'back', back: true, rot: true, sort: true,
     desc: 'Puts the left row of the belt on the right and the right row on the left.',
   },
-  // Under every tile of a building with `lift`; it comes and goes with the building (back.js,
-  // syncLifts), so nobody buys, removes or turns one.
-  lift: {
-    name: 'Dumbwaiter', cost: 0, group: 'back', back: true, fixed: true,
-    desc: 'Sends supplies up to the security building above it. Takes from any side.',
-  },
+  // (The Dumbwaiter, `lift`, a fixed part under every tile of a security building, went in 0.5: the
+  // building takes straight off a belt under it through its hatches.)
 };
 
 /**
@@ -239,10 +240,13 @@ export const buildDef = (k) => (typeof k === 'string' && Object.hasOwn(BUILD, k)
  *   dropSecs   seconds between two pieces of junk from a Returns Drop at level 0
  *   dropMul    each cash level of a Returns Drop (`lv`, bought with the dropUp command) multiplies
  *              its time by this (a first guess, to tune by playing)
- *   binPay     what a Clearance Bin pays for a supply, by its tier (index 0 is junk: nothing)
+ *   binPay     what a Clearance Bin pays for a supply, by its tier (index 0 is junk: nothing); a
+ *              bundle (0.5) pays the sum over the supplies in it
  * Supplies (stage 3; first guesses, to tune by playing):
  *   makeSecs    seconds a machine takes to turn one junk into a supply (tier 1)
- *   rebrandSecs seconds a Rebrander takes, by the tier going in (index 0 unused): each pass slower
+ *   bundleSecs  (0.5) seconds a Bundler takes, by the higher top brand of its two items (index 0
+ *               unused): Store Brand as long as a machine, the rest the Rebrander's old times
+ *   bogoSecs    (0.5) seconds a BOGO Machine takes to copy an item, by its top brand
  *   stockUnits  the most units of one supply a building holds (per track)
  *   tierLevel   the level a tier counts as in its track (BUILD[k].up), by tier (index 0: no stock)
  *   wireTurns   dads one unit of Razor Wire turns away, by tier
@@ -262,7 +266,8 @@ export const BACK = {
   dropMul: 0.85,
   binPay: [0, 0.2, 0.5, 1, 2], // (0.4.01: doubled, the owner's request; it was 0.1, 0.25, 0.5, 1)
   makeSecs: 2,
-  rebrandSecs: [0, 4, 8, 16],
+  bundleSecs: [0, 2, 4, 8, 16],
+  bogoSecs: [0, 2, 4, 8, 16],
   stockUnits: 6,
   tierLevel: [0, 2, 4, 6, 8],
   wireTurns: [0, 3, 6, 10, 15],
@@ -813,8 +818,8 @@ export const CARDS = {
   // ---- Good for the players
   // (lootbox, asseenontv and regifting made one kind of goods sell for more until 0.4.)
   lootbox: { side: 'good', bin: 3 }, // what a Clearance Bin pays, times
-  asseenontv: { side: 'good', rebrand: 1.3 }, // Rebranders work that many times as fast
-  regifting: { side: 'good', units: 2 }, // units of each supply a Dumbwaiter holds, added
+  asseenontv: { side: 'good', fast: 1.3 }, // Bundlers and BOGO Machines work that many times as fast (0.5; Rebranders until then)
+  regifting: { side: 'good', units: 2 }, // units of each supply every security building holds, added
   offatruck: { side: 'good', drop: 1.2 }, // Returns Drops work that many times as fast (0.4; it gave the factory free upgrade levels)
   mallcop: { side: 'good', units: 2 }, // a security building bought new comes with that many units of Store Brand of every supply it takes but Razor Wire (0.4; it gave free upgrade levels)
   pulledout: { side: 'good', pops: 0.5 },
@@ -836,7 +841,7 @@ export const CARDS = {
   convention: { side: 'odd', shield: 1.5, speed: 0.8, hp: 0.75 }, // a Cosplayer's shield reach (tiles), walking speed (tiles a second), patience
   bulkbuy: { side: 'odd', crowd: 0.75, hp: 1.15 }, // (hp 1.25 before the playtest: it was a bad card)
   flashmob: { side: 'odd', crowd: 1.25, hp: 0.75 }, // (hp 0.8 before the playtest: it was a bad card)
-  artisanal: { side: 'odd', work: 1.25, uses: 1.25 }, // a machine's or Rebrander's time in The Back, and the uses in a unit of supply (rounded up), times (0.4; until then goods sold for 1.2 and the factory's machines took 1.25)
+  artisanal: { side: 'odd', work: 1.25, uses: 1.25 }, // a machine's, Bundler's or BOGO Machine's time in The Back, and the uses in a unit of supply (rounded up), times (0.4; until then goods sold for 1.2 and the factory's machines took 1.25)
   premature: { side: 'odd', rate: 1.25, range: 0.85 }, // security's rate of fire and range, times
   fathersday: { side: 'odd', who: 'dad', crowd: 2, hp: 0.72 }, // that kind's groups, times; and patience (0.65 before the playtest)
   payday: { side: 'odd', pay: 1.2, refund: 1.6 }, // the event pay and every refund, times (refund 1.4 before the playtest: it was a good card; pay was goods' prices until 0.4)

@@ -310,9 +310,10 @@ const actions = {
 const inviteCode = (q.get('join') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 
 function menu(error = '') {
-  // A save from before 0.4 cannot be carried on: say so once, and it is gone.
+  // A save from an older version of the rules (0.5: before the Back was rebuilt) cannot be carried
+  // on: say so once, and it is gone.
   const old = dropOldSave();
-  const note = old === null ? '' : `Your saved game${old ? ` (from version ${old})` : ''} was thrown out: the factory has moved downstairs since then, and old saves cannot follow it. Start a new one.`;
+  const note = old === null ? '' : `Your saved game${old ? ` (from version ${old})` : ''} was thrown out: The Back has been rebuilt since then, and old saves cannot follow it. Start a new one.`;
   showMenu(app, actions, { error, note, name: opts.name, code: inviteCode, map: urlMap(), settings: urlSettings(), save: readSave() });
 }
 

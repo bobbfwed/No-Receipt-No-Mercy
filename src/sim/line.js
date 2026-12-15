@@ -13,36 +13,39 @@ function nb(W, H, i, d) {
   return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x;
 }
 
+/** The parts with a facing that take items from behind only and put them out of their front (0.5: with the Bundler, BOGO Machine and Side Shover). */
+const FRONT_ONLY = new Set(['intern', 'swap', 'shuffle', 'shove', 'bundle', 'bogo']);
+
 /**
  * Whether a part is one a line may start or end beside (a part a belt cannot go on, but that takes
- * or gives items): a machine, a Rebrander, a Returns Drop, a Dumbwaiter, a Splitter, a Clearance Bin,
- * an Unpaid Intern, or (0.4.04) a Side Splitter, Side Swapper or Shuffler.
+ * or gives items): a machine, a Returns Drop, a Splitter, a Clearance Bin, an Unpaid Intern, a Side
+ * Swapper or Shuffler (0.4.04), or (0.5) a Bundler, BOGO Machine or Side Shover.
  */
 function isEndPart(p) {
-  return !!p && (p.k === 'drop' || p.k === 'lift' || p.k === 'split' || p.k === 'bin' || p.k === 'intern' || p.k === 'rebrand'
-    || p.k === 'sidesplit' || p.k === 'swap' || p.k === 'shuffle' || !!(BUILD[p.k] && BUILD[p.k].supply));
+  return !!p && (p.k === 'drop' || p.k === 'split' || p.k === 'bin' || FRONT_ONLY.has(p.k) || !!(BUILD[p.k] && BUILD[p.k].supply));
 }
 
 /**
- * The ways a line may leave a start part: the ways it puts items out (a machine's, Rebrander's or
- * Intern's front; a Splitter's three; a Returns Drop's four). A part that only takes (a Clearance
- * Bin, a Dumbwaiter) may be left any way: the line is the player's to judge.
+ * The ways a line may leave a start part: the ways it puts items out (the front of a machine, an
+ * Intern, a row part, a Bundler or a BOGO Machine; a Splitter's three; a Returns Drop's four). A part
+ * that only takes (a Clearance Bin) may be left any way: the line is the player's to judge.
  */
 function startWays(p) {
-  if (p.k === 'split' || p.k === 'sidesplit') return [p.d, (p.d + 1) & 3, (p.d + 3) & 3];
-  if (p.k === 'intern' || p.k === 'rebrand' || p.k === 'swap' || p.k === 'shuffle' || BUILD[p.k].supply) return [p.d];
+  if (p.k === 'split') return [p.d, (p.d + 1) & 3, (p.d + 3) & 3];
+  if (FRONT_ONLY.has(p.k) || BUILD[p.k].supply) return [p.d];
   return [0, 1, 2, 3];
 }
 
 /**
  * Whether a line may end going into an end part travelling in direction h: the ways it takes items
- * (back.js, wants): a machine or a Rebrander from anywhere but its front; a Splitter and an Unpaid
- * Intern from behind; a Clearance Bin and a Dumbwaiter from anywhere. A Returns Drop takes nothing,
- * so no line ends at one.
+ * (back.js, wants): a machine from anywhere but its front; a Splitter, an Unpaid Intern, a row part,
+ * a Bundler and a BOGO Machine from behind; a Clearance Bin from anywhere. A Returns Drop takes
+ * nothing, so no line ends at one. (Nothing on the shop floor matters: since 0.5 a line runs under
+ * any building, and a security building over it takes from it through its hatches.)
  */
 function endTakes(p, h) {
-  if (p.k === 'bin' || p.k === 'lift') return true;
-  if (p.k === 'split' || p.k === 'intern' || p.k === 'sidesplit' || p.k === 'swap' || p.k === 'shuffle') return h === p.d;
+  if (p.k === 'bin') return true;
+  if (p.k === 'split' || FRONT_ONLY.has(p.k)) return h === p.d;
   if (p.k === 'drop') return false;
   return h !== ((p.d + 2) & 3);
 }
@@ -102,7 +105,8 @@ export function planLine(state, pid, from, to, axis) {
   const open = (t) => t >= 0 && tiles[t] !== '#' && (!back[t] || back[t].k === 'conv' || back[t].k === 'over');
   const startPart = back[from] && back[from].k !== 'conv' && back[from].k !== 'over' ? back[from] : null;
   const endPart = back[to] && back[to].k !== 'conv' && back[to].k !== 'over' ? back[to] : null;
-  if (tiles[from] === '#' || (startPart && !isEndPart(startPart))) return no('blocked');
+  // (0.5) A Returns Drop stands in a wall or a shelf ('#'): a line may still start beside it.
+  if ((tiles[from] === '#' && !(startPart && startPart.k === 'drop')) || (startPart && !isEndPart(startPart))) return no('blocked');
   if (tiles[to] === '#' || (endPart && (!isEndPart(endPart) || endPart.k === 'drop'))) return no('blocked');
 
   // A search over (tile, heading it arrived with) states, ordered by (tiles on the route, turns,

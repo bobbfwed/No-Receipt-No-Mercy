@@ -1,13 +1,13 @@
 // One tick of the simulation. Deterministic: the same state always produces the same next state,
 // which lets every player's browser predict the game between updates from the host.
 import { DIRS, BUILD, SHOPPERS, BOSS, BABY, PUP, CARDS, shopperDef, defOf, perHead, ST, TUNE, TICK_HZ, DT } from './constants.js';
-import { rand, bump, resetWaveStats, earn, lose, shareCount, difficultyOf, expireAway, anchorOf, tilesOf, centreOf, isEndless, releaseOrder, releaseAllOrders, footprint } from './state.js';
+import { rand, bump, resetWaveStats, earn, lose, shareCount, difficultyOf, expireAway, anchorOf, tilesOf, centreOf, isEndless, releaseOrder, releaseAllOrders } from './state.js';
 import { getField, getFieldTo, getBackField, modeOf, routeOf, smashReady, walkable, dadDecide, NORMAL, DAD, SMASH, GHOST, FREE, UNREACHABLE } from './path.js';
 import { statsOf } from './upgrades.js';
 import { takeOfficeWave, refreshBudget } from './office.js';
 // (commands.js imports from this file too. That is safe: neither uses the other while loading.)
 import { stepRebuilds } from './commands.js';
-import { stepBack, useWork, syncLifts, stealStock } from './back.js';
+import { stepBack, useWork, stealStock } from './back.js';
 import { wireMap, useWire, wireChanged } from './wire.js';
 import { stepDeal, cardPatience, cardBoss, cardSpeed, cardCrowd, cardPops, cardRefund, cardPay, cardTargets, cardPee, cardSlip, cardFall, cardPep, cardShield, cardGrabChance, cardGrabHeal, cardFee,
   hasCard, cardKidRuns, kidBack, kidAlong, pupsOf, trailsFlasher, supportDog, stopsToPet, drinks, boozeChance, wideMess } from './cards.js';
@@ -1189,15 +1189,12 @@ function wreck(state, ti, s, ev, flatten = false) {
   if (b.u) r.u = b.u;
   if (b.wd !== undefined) { r.wd = b.wd; wireChanged(state); }
   state.rubble.push(r);
-  // (Its stock went with it. Its Dumbwaiters stay under the rubble, wanting nothing: syncLifts
-  // leaves them where they are, so nothing changes in The Back.)
-  // (The oldest falls off the end. If someone had paid to rebuild it, he gets his money back; its
-  // Dumbwaiters go, as nothing can be rebuilt from it now.)
+  // (Its stock went with it. Nothing changes in The Back: rubble takes nothing through hatches, and
+  // since 0.5 nothing is kept under it.)
+  // (The oldest falls off the end. If someone had paid to rebuild it, he gets his money back.)
   if (state.rubble.length > RUBBLE_MAX) {
     const old = state.rubble.shift();
     releaseOrder(state, old);
-    const was = footprint(state, old.k, old.i % state.w, (old.i / state.w) | 0, old.d | 0);
-    if (was) syncLifts(state, was);
   }
   return true;
 }
