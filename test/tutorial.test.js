@@ -5,14 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HostSession } from '../src/net/session.js';
 import { createDirector } from '../src/content/director.js';
-import { createTutorial, STEPS, PART_TWO, TRAINING_DROPS } from '../src/tutorial/lessons.js';
+import { createTutorial, STEPS, PART_TWO, TRAINING_DROPS, TRAINING_DROP_LEVEL } from '../src/tutorial/lessons.js';
 import { HOW, BACK_HOW } from '../src/content/help.js';
 import { arrowTarget } from '../src/tutorial/target.js';
 import { tierRows } from '../src/content/facts.js';
 import {
   createGame, applyCommand, step, queueTrainingWave, statsOf, BUILD, SHOP_KINDS, SHOPPERS, TUNE, TICK_HZ,
   addTrainingDrops, dropTicks, makeTicks, bundleTicks, bogoTicks, singleSupply, wireLive, dadRoute, itemTop, stockCap, unitsIn,
-  brandOf, itemMask, supplyCode,
+  brandOf, itemMask, supplyCode, BACK, dropUpCost,
 } from '../src/sim/index.js';
 
 function trainingSession(seed = 9) {
@@ -196,7 +196,7 @@ function checkLessons(s, waves, seen, label) {
   for (const i of doorCrates) assert.equal(s.grid[i].k, 'crate', `${label}: the crates are standing`);
   // Money: the first drop works faster.
   const drop = s.back[tileOf(s, TRAINING_DROPS[0][0], TRAINING_DROPS[0][1])];
-  assert.equal(drop.lv, 1, `${label}: MORE JUNK bought a level`);
+  assert.equal(drop.lv, TRAINING_DROP_LEVEL + 1, `${label}: MORE JUNK bought a level`);
 
   // Nobody but the three kinds came in, all shift long.
   const kinds = new Set(Object.values(seen).flatMap((x) => [...x.kinds]));
@@ -277,7 +277,16 @@ test('every number a lesson on The Back states is the rules\' own', async () => 
   const words = (t) => STEPS.find((st) => st.title === t).text.join(' ');
   const f1 = (v) => (Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1));
   // (The numbers go through facts.js's fmt; the text has them as printed.)
-  assert.ok(words(DOWN).includes(`every ${f1(dropTicks(0) / TICK_HZ)} seconds`), 'the drop\'s time');
+  // (0.5) The training's drops start with MORE JUNK bought (TRAINING_DROP_LEVEL, worked out from the
+  // rules); the lesson gives their time and a real store's.
+  assert.ok(words(DOWN).includes(`every ${f1(dropTicks(TRAINING_DROP_LEVEL) / TICK_HZ)} seconds`), 'the training drop\'s time');
+  if (TRAINING_DROP_LEVEL) {
+    assert.ok(words(DOWN).includes(`one every ${f1(dropTicks(0) / TICK_HZ)} seconds`), 'a real store\'s drop\'s time');
+    assert.ok(TRAINING_DROP_LEVEL < BACK.dropUpMax, 'MORE JUNK can still be bought in training');
+    const usd = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
+    assert.ok(words(MONEY).includes(`${usd(dropUpCost(0))} for the first level`) && words(MONEY).includes(`already has ${TRAINING_DROP_LEVEL}`), 'the money lesson says what a real store pays and what this drop has');
+    assert.ok(words(MONEY).includes(`next costs ${usd(dropUpCost(TRAINING_DROP_LEVEL))}`), 'and the next level\'s price here');
+  }
   assert.ok(words(STILL).includes(`every ${f1(makeTicks({}) / TICK_HZ)} seconds`), 'the Still\'s time');
   const spr = tierRows('sprinkler', 'dmg'), fork = tierRows('forklift', 'dmg');
   assert.ok(words(LIFT).includes(`from ${f1(spr[0].dmg)} to ${f1(spr[1].dmg)}`), 'a Sprinkler\'s hit with Store Brand Spite');
@@ -362,7 +371,7 @@ test('the wave lessons play out the same whatever the random seed, and each less
           assert.notDeepEqual(dadRoute(state, door, true), dadRoute(state, door, false), `seed ${seed}: the two dad routes differ`);
         }
         if (st.title === BENDER) assert.ok(wireLive(bAt(state, F)), `seed ${seed}: the wire is live`);
-        if (st.title === MONEY) assert.ok(dropTicks(1) < dropTicks(0), 'MORE JUNK makes it faster');
+        if (st.title === MONEY) assert.ok(dropTicks(TRAINING_DROP_LEVEL + 1) < dropTicks(TRAINING_DROP_LEVEL), 'MORE JUNK makes it faster');
       },
     });
     assert.deepEqual(waves[SPRINKLER], { stopped: 3, escaped: 0 }, `seed ${seed}: clippers`);

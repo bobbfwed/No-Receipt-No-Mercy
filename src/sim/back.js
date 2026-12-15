@@ -247,16 +247,22 @@ export const newDrop = () => ({ k: 'drop', t: dropTicks(0), lv: 0, r: 3 });
  * the maps place them, makeDrops in maps.js), and the lessons need a couple close to the security
  * they feed. A tile that is a wall or already holds a part is left alone; does nothing outside
  * training, so no real game can be given extra junk.
+ * (0.5) `lv`: the cash level (MORE JUNK) they start at, 0 to BACK.dropUpMax, so the training shift
+ * can keep its lessons from waiting on slow junk; they then work exactly as a drop bought up to that
+ * level, and can be bought further.
  * @returns {number} how many were put down
  */
-export function addTrainingDrops(state, list) {
+export function addTrainingDrops(state, list, lv = 0) {
   if (!state.training || !state.back) return 0;
+  const level = Math.max(0, Math.min(BACK.dropUpMax, lv | 0));
   let n = 0;
   for (const [x, y] of list) {
     if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= state.w || y >= state.h) continue;
     const i = y * state.w + x;
     if (state.tiles[i] === '#' || state.back[i]) continue;
-    state.back[i] = newDrop();
+    const p = newDrop();
+    if (level) { p.lv = level; p.t = dropTicks(level, state); }
+    state.back[i] = p;
     n++;
   }
   if (n) state.backVer = (state.backVer | 0) + 1;

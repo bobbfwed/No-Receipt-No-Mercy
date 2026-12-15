@@ -53,7 +53,7 @@
 // off a belt under it or from an Intern), mixed (those holding more than one supply), outs (stock
 // that ran out, as 'tile:track'), turned (dads Razor Wire turned away and charged for).
 import {
-  queueTrainingWave, setTrainingCash, addTrainingDrops, TUNE, BUILD, BACK, TICK_HZ, sizeOf, wireLive, unitsIn, stockCap,
+  queueTrainingWave, setTrainingCash, addTrainingDrops, TUNE, BUILD, BACK, SETTINGS, TICK_HZ, sizeOf, wireLive, unitsIn, stockCap,
   dropTicks, makeTicks, bundleTicks, bogoTicks, dropUpCost, reinforceCost, brandOf, singleSupply, usesPer, itemMask,
 } from '../sim/index.js';
 import { tierRows, fmt } from '../content/facts.js';
@@ -122,6 +122,18 @@ const DOOR_CRATES = [[2, 7], [2, 8], [1, 9]];
 const DROP = [10, 2];
 const WIRE_DROP = [6, 9];
 export const TRAINING_DROPS = [DROP, WIRE_DROP];
+// (0.5, after the balance raised BACK.dropSecs from 1.5 to 3.5) The training's drops start with some
+// MORE JUNK already bought: the lowest level at which junk comes at least every TRAINING_JUNK_SECS,
+// never the top level (the money lesson buys one more). At 2.5 seconds the longest wait after a
+// lesson's placements stays about as it was at 1.5 (the Splitter lesson's, while the Forklift fills
+// up first: 16 s, against 26 at level 0; measured with .claude/scratch/tutorial/waits.mjs). Faster
+// gains little: a Spite Still takes 2 seconds a unit.
+const TRAINING_JUNK_SECS = 2.5;
+export const TRAINING_DROP_LEVEL = (() => {
+  let lv = 0;
+  while (lv < BACK.dropUpMax - 1 && dropTicks(lv) > TRAINING_JUNK_SECS * TICK_HZ) lv++;
+  return lv;
+})();
 const JUNK_BELT = [10, 3];
 const STILL = [10, 4];
 // The line ends in a Clearance Bin under the Wet Floor Sign, so it never stops: whatever nothing
@@ -172,7 +184,9 @@ const BACK_SHARE = `${Math.round(TUNE.sellBack * 100)}%`;
 
 // ---- Numbers from the rules (never typed in: the tuning changes) ------------------------------
 const secs = (t) => fmt(t / TICK_HZ);
-const JUNK_SECS = secs(dropTicks(0, {}));
+/** How often junk comes down a training drop, and a real store's drop before any MORE JUNK. */
+const JUNK_SECS = secs(dropTicks(TRAINING_DROP_LEVEL, {}));
+const REAL_JUNK_SECS = secs(dropTicks(0, {}));
 const MAKE_SECS = secs(makeTicks({}));
 /** What one brand of a supply is called, Store Brand (1) to Platinum (4). */
 const BRAND = ['', 'Store Brand', 'Name Brand', 'Premium', 'Platinum'];
@@ -188,7 +202,9 @@ const hit = (k, tier) => fmt(tierRows(k, 'dmg')[tier].dmg);
 const FORK_SHOTS = usesPer('forklift', 'dmg', 1);
 const WIRE_TURNS = usesPer('forklift', 'wire', 1);
 const money = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
+/** MORE JUNK's first level in a real store, and the next level of the training's first drop. */
 const MORE_JUNK = money(dropUpCost(0));
+const MORE_JUNK_HERE = money(dropUpCost(TRAINING_DROP_LEVEL));
 const REINFORCE_FIRST = money(reinforceCost({ k: 'crate', r: 0 }));
 /** What the first level costs on the Forklift Turret (0.4.01: security is reinforced too). */
 const REINFORCE_FORK = BUILD.forklift.reinforce ? money(reinforceCost({ k: 'forklift', r: 0 })) : '';
@@ -541,11 +557,11 @@ export const STEPS = [
     wave: [{ k: 'clipper', n: 16, gap: 0.2, at: 0 }],
     text: [
       'Do this: click Samples (or press 6) and put Free Samples on the highlighted tile, then press OPEN THE DOORS for a bigger crowd.',
-      'Coupon Clippers within about 2 tiles of it stop for 2 seconds to eat, standing still in your sprinklers\' reach. Dads walk straight past.',
+      `Coupon Clippers within about 2 tiles of it stop for ${fmt(TUNE.sampleSecs)} seconds to eat, standing still in your sprinklers' reach. Dads walk straight past.`,
     ],
     touch: [
       'Do this: drag Samples from the bar onto the highlighted tile, then tap OPEN THE DOORS for a bigger crowd.',
-      'Coupon Clippers within about 2 tiles of it stop for 2 seconds to eat, standing still in your sprinklers\' reach. Dads walk straight past.',
+      `Coupon Clippers within about 2 tiles of it stop for ${fmt(TUNE.sampleSecs)} seconds to eat, standing still in your sprinklers' reach. Dads walk straight past.`,
     ],
     quip: "Free Samples on the highlighted tile, then open the doors. Cheese on a stick: it's how I'd trap all of you.",
     marks: (s) => wanted(s, [[...SAMPLES, 'samples', undefined, 'Free Samples']]),
@@ -585,12 +601,12 @@ export const STEPS = [
     wave: [{ k: 'clipper', n: LASER_CROWD, gap: 0.15, at: 0, sup: LASER_CROWD }],
     text: [
       `Do this: click Laser (or press 4), press R until the arrow on the preview points DOWN, and click the top one of the three highlighted tiles. Put a third Sprinkler (press 2) beside the Free Samples, then press OPEN THE DOORS for ${LASER_WORD} Extreme Couponers.`,
-      'Its beam goes straight out of the end its arrow points to, 10 tiles, through everything, and hits every shopper on that line at once. It is slow to reload, so it wants a queue: everyone turns down this column on the way to the gap. Once built it only turns end for end, so turn it before you place it.',
+      `Its beam goes straight out of the end its arrow points to, ${fmt(BUILD.railgun.range)} tiles, through everything, and hits every shopper on that line at once. It is slow to reload, so it wants a queue: everyone turns down this column on the way to the gap. Once built it only turns end for end, so turn it before you place it.`,
       'Extreme Couponers are SUPER Coupon Clippers. Later in a real game every kind of shopper has a super version: bigger, marked in gold, far more patient, and it takes a double refund.',
     ],
     touch: [
       `Do this: tap Laser in the bar, tap the rotate button at the end of the bar until its arrow points DOWN, then tap the top one of the three highlighted tiles. Drag a third Sprinkler beside the Free Samples, then tap OPEN THE DOORS for ${LASER_WORD} Extreme Couponers.`,
-      'Its beam goes straight out of the end its arrow points to, 10 tiles, through everything, and hits every shopper on that line at once. It is slow to reload, so it wants a queue: everyone turns down this column on the way to the gap. Once built it only turns end for end, so turn it before you place it.',
+      `Its beam goes straight out of the end its arrow points to, ${fmt(BUILD.railgun.range)} tiles, through everything, and hits every shopper on that line at once. It is slow to reload, so it wants a queue: everyone turns down this column on the way to the gap. Once built it only turns end for end, so turn it before you place it.`,
       'Extreme Couponers are SUPER Coupon Clippers. Later in a real game every kind of shopper has a super version: bigger, marked in gold, far more patient, and it takes a double refund.',
     ],
     quip: "Laser at the top of the column, arrow down, a Sprinkler by the samples, open the doors. Thirty Extreme Couponers in a queue, like your mum's on payday.",
@@ -608,12 +624,12 @@ export const STEPS = [
     text: [
       `Do this: click Forklift (or press 3), click the highlighted tile, then press OPEN THE DOORS for ${DAD_COUNT} dads.`,
       'A dad wants to get through the line and go home. He walks fast, in single file, never stops for samples, and walks straight through your Crate Stacks and security: only the store\'s walls stop him, and Razor Wire, which part 3 shows you. His patience drains by itself every second he is inside.',
-      'A Forklift Turret hits one shopper hard from 6 tiles away. This one covers the dads\' straight line across the store: it gets some of them, and the rest walk out with a refund and a smug review. The two at the back are Dads on a Mission, super dads.',
+      `A Forklift Turret hits one shopper hard from ${fmt(BUILD.forklift.range)} tiles away. This one covers the dads\' straight line across the store: it gets some of them, and the rest walk out with a refund and a smug review. The two at the back are Dads on a Mission, super dads.`,
     ],
     touch: [
       `Do this: drag Forklift from the bar onto the highlighted tile, then tap OPEN THE DOORS for ${DAD_COUNT} dads.`,
       'A dad wants to get through the line and go home. He walks fast, in single file, never stops for samples, and walks straight through your Crate Stacks and security: only the store\'s walls stop him, and Razor Wire, which part 3 shows you. His patience drains by itself every second he is inside.',
-      'A Forklift Turret hits one shopper hard from 6 tiles away. This one covers the dads\' straight line across the store: it gets some of them, and the rest walk out with a refund and a smug review. The two at the back are Dads on a Mission, super dads.',
+      `A Forklift Turret hits one shopper hard from ${fmt(BUILD.forklift.range)} tiles away. This one covers the dads\' straight line across the store: it gets some of them, and the rest walk out with a refund and a smug review. The two at the back are Dads on a Mission, super dads.`,
     ],
     quip: "Forklift on the highlighted tile, then open the doors. Six dads, each told his wife 'two minutes'.",
     mood: 'smug',
@@ -631,12 +647,12 @@ export const STEPS = [
     view: 1,
     text: [
       'Do this: press Tab (or CHECK IN THE BACK, bottom right of the floor) to go down to The Back, the floor under the shop.',
-      `It is the same grid as the shop: the walls go all the way down, and nothing on one floor gets in the way of the other. The yellow trapdoor is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side.`,
+      `It is the same grid as the shop: the walls go all the way down, and nothing on one floor gets in the way of the other. The yellow trapdoor is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side${TRAINING_DROP_LEVEL ? ` (the training's drops have had MORE JUNK, so you are not kept waiting: a real store's start at one every ${REAL_JUNK_SECS} seconds)` : ''}.`,
       'Your shop shows through faintly. Down here belts and machines turn junk into supplies, and your security takes them straight off a belt running under it (not the Wet Floor Sign: it takes nothing from down here, and is upgraded with cash). Tab takes you back up.',
     ],
     touch: [
       'Do this: tap CHECK IN THE BACK (bottom right of the floor) to go down to The Back, the floor under the shop.',
-      `It is the same grid as the shop: the walls go all the way down, and nothing on one floor gets in the way of the other. The yellow trapdoor is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side.`,
+      `It is the same grid as the shop: the walls go all the way down, and nothing on one floor gets in the way of the other. The yellow trapdoor is a Returns Drop: returned junk comes down it, a piece every ${JUNK_SECS} seconds, shared out in turn between every belt or machine touching it, on any side${TRAINING_DROP_LEVEL ? ` (the training's drops have had MORE JUNK, so you are not kept waiting: a real store's start at one every ${REAL_JUNK_SECS} seconds)` : ''}.`,
       'Your shop shows through faintly. Down here belts and machines turn junk into supplies, and your security takes them straight off a belt running under it (not the Wet Floor Sign: it takes nothing from down here, and is upgraded with cash). The same button takes you back up.',
     ],
     quip: 'Down to The Back, where the junk goes.',
@@ -1011,17 +1027,18 @@ export const STEPS = [
     text: [
       'Do this: press Tab, click the first Returns Drop (with nothing held), and press MORE JUNK on its card.',
       'Your money comes from beating sales events: each one pays its event pay (shared evenly when you play with friends), plus a speed bonus for clearing the floor fast once the last shopper is in (the EVENT PAY panel shows it draining). Boss bounties and the Clearance Bin\'s pennies come on top. Refunds come out of it.',
-      `It buys buildings on both floors, and MORE JUNK: a Returns Drop that puts out junk faster, for good (${MORE_JUNK} for the first level). More junk is more supplies.`,
+      `It buys buildings on both floors, and MORE JUNK: a Returns Drop that puts out junk faster, for good (${MORE_JUNK} for the first level in a real store${TRAINING_DROP_LEVEL ? `; this one already has ${TRAINING_DROP_LEVEL}, and the next costs ${MORE_JUNK_HERE}` : ''}). More junk is more supplies.`,
     ],
     touch: [
       'Do this: tap CHECK IN THE BACK, tap the first Returns Drop with nothing picked, and tap MORE JUNK on its card.',
       'Your money comes from beating sales events: each one pays its event pay (shared evenly when you play with friends), plus a speed bonus for clearing the floor fast once the last shopper is in (the EVENT PAY panel shows it draining). Boss bounties and the Clearance Bin\'s pennies come on top. Refunds come out of it.',
-      `It buys buildings on both floors, and MORE JUNK: a Returns Drop that puts out junk faster, for good (${MORE_JUNK} for the first level). More junk is more supplies.`,
+      `It buys buildings on both floors, and MORE JUNK: a Returns Drop that puts out junk faster, for good (${MORE_JUNK} for the first level in a real store${TRAINING_DROP_LEVEL ? `; this one already has ${TRAINING_DROP_LEVEL}, and the next costs ${MORE_JUNK_HERE}` : ''}). More junk is more supplies.`,
     ],
     quip: 'Down to the Returns Drop and buy MORE JUNK. Spending money on garbage: finally, something you have experience in.',
     mood: 'smug',
-    marks: (s) => ((dropAt(s) && dropAt(s).lv >= 1) ? [] : [{ x: DROP[0], y: DROP[1], f: 1, label: 'Returns Drop', act: 'more' }]),
-    done: (s) => !!s.back && s.back.some((p) => p && p.k === 'drop' && p.lv >= 1),
+    // (Done once it has one level more than the training's drops start with.)
+    marks: (s) => ((dropAt(s) && dropAt(s).lv > TRAINING_DROP_LEVEL) ? [] : [{ x: DROP[0], y: DROP[1], f: 1, label: 'Returns Drop', act: 'more' }]),
+    done: (s) => !!s.back && s.back.some((p) => p && p.k === 'drop' && p.lv > TRAINING_DROP_LEVEL),
     hint: (s, f) => floorHint(f, 1) || 'Click the Returns Drop with nothing held, then MORE JUNK on its card.',
     solve: () => [view(1), { c: 'dropUp', x: DROP[0], y: DROP[1] }],
   },
@@ -1031,13 +1048,13 @@ export const STEPS = [
     last: true,
     text: [
       'Do this: press Play a real game when you are ready, or stay and practise as long as you like.',
-      'A real game is 20 sales events with a short build break between them, in a bigger store with a Returns Drop or more per player. Cash is limited, each player has his own, refunds are split, and the shoppers get more patient every event.',
+      `A real game is ${SETTINGS.defaults.waves} sales events with a short build break between them, in a bigger store with a Returns Drop or more per player. Cash is limited, each player has his own, refunds are split, and the shoppers get more patient every event.`,
       'There are many more kinds of shopper than these three. The Employee Handbook lists them all, with every building, part, supply and brand: press ? at the top right, then 📖 Employee Handbook.',
       'Move the view with W, A, S and D, zoom with the mouse wheel, press F to see the whole floor and H to go back to your entrance. Q puts down whatever you are holding. P pauses; 1x to 5x set the speed.',
     ],
     touch: [
       'Do this: tap Play a real game when you are ready, or stay and practise as long as you like.',
-      'A real game is 20 sales events with a short build break between them, in a bigger store with a Returns Drop or more per player. Cash is limited, each player has his own, refunds are split, and the shoppers get more patient every event.',
+      `A real game is ${SETTINGS.defaults.waves} sales events with a short build break between them, in a bigger store with a Returns Drop or more per player. Cash is limited, each player has his own, refunds are split, and the shoppers get more patient every event.`,
       'There are many more kinds of shopper than these three. The Employee Handbook lists them all, with every building, part, supply and brand: tap ? at the top right (under ☰ on a phone), then 📖 Employee Handbook.',
       'Drag the floor with nothing picked to move the view, pinch to zoom, tap MAP to see the whole floor and HOME to go back to your entrance. The pause button and 1x to 5x are beside the clock (under ☰ on a phone).',
     ],
@@ -1077,7 +1094,7 @@ export function createTutorial(session, { onChange = () => {}, floor = null, set
   const floorNow = () => (floor ? (floor() ? 1 : 0) : looking);
   // (The training game has no map, so no Returns Drops: the lessons on The Back put down their own,
   // before anything is drawn.)
-  if (session.state) addTrainingDrops(session.state, TRAINING_DROPS);
+  if (session.state) addTrainingDrops(session.state, TRAINING_DROPS, TRAINING_DROP_LEVEL);
   /** The facts, with the floor as it is now. */
   const now = () => { facts.floor = floorNow(); return facts; };
 
