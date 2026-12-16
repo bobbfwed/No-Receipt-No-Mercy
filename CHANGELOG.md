@@ -6,6 +6,13 @@ This file lists every version of No Receipt, No Mercy, newest first, with the da
 
 The shop floor and The Back stop getting in each other's way: security takes its supplies straight off belts running under it, and supplies get better by being combined and copied.
 
+### 0.5.01 - 15 December 2026
+
+**The BOGO Machine copies Premium and Platinum supplies far more slowly, and costs less.**
+
+- A BOGO Machine now takes 16 seconds to copy a Premium item (was 8) and 48 seconds for a Platinum one (was 16). Store Brand (2 seconds) and Name Brand (4 seconds) are unchanged.
+- The BOGO Machine costs $70 (was $80).
+
 ### 0.5.00 - 15 December 2026
 
 **Security takes supplies straight off a belt running under it, and the Bundler and BOGO Machine replace the Rebrander.**

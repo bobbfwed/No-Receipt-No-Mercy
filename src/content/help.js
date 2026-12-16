@@ -122,7 +122,7 @@ export const BACK_HOW = {
     use: 'Put it straight on a belt (it replaces it) with something on each row behind it: a BOGO Machine straight behind it fills both rows with the same thing, so the pair puts a whole line up a brand. In at the back, out of the side with the arrow. Press R before placing to turn it.',
   },
   bogo: {
-    does: `Takes one supply at a time from the belt behind it and puts out two of it, one on each row of the belt ahead. Copying takes as long as the brand did to make: ${secs(BACK.bogoSecs[1])} for Store Brand up to ${secs(BACK.bogoSecs[4])} for Platinum. It never takes junk.`,
+    does: `Takes one supply at a time from the belt behind it and puts out two of it, one on each row of the belt ahead. The better the brand, the slower the copy: ${secs(BACK.bogoSecs[1])} for Store Brand, ${secs(BACK.bogoSecs[2])} for Name Brand, ${secs(BACK.bogoSecs[3])} for Premium and ${secs(BACK.bogoSecs[4])} for Platinum. It never takes junk.`,
     use: 'Put it straight on a belt (it replaces it), with a belt or a Bundler in front of it. Press R before placing to turn it.',
   },
 };

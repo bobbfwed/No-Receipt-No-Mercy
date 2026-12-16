@@ -3,7 +3,7 @@
 *The customer is always a prick.*
 
 <!-- gen:version -->
-**Play version 0.5.00 now: https://bobbfwed.github.io/No-Receipt-No-Mercy/** (nothing to install; works in a browser on a computer, a tablet or a phone).
+**Play version 0.5.01 now: https://bobbfwed.github.io/No-Receipt-No-Mercy/** (nothing to install; works in a browser on a computer, a tablet or a phone).
 <!-- /gen:version -->
 
 A co-op browser game for 1 to 7 players, set in the returns department of a discount warehouse. Shoppers pour in wanting refunds, and every one who reaches a till takes one out of your cash. On the shop floor you build a maze of crate stacks and security to make them give up on the way. Downstairs, in The Back, you run belts and machines that turn returned junk into supplies and send them up to your security, which is stronger while it is stocked and weaker the moment it runs dry. Dads walk straight through everything but walls and razor wire, gym bros smash your crates, and thieves steal your stock. You and your friends each have your own cash: every sales event you survive pays, more for clearing the floor quickly, and with friends the pay and the refunds are shared evenly. An HR chatbot called DEB insults you the whole time. Adults only.
@@ -104,7 +104,7 @@ Under the shop is **The Back** (Tab switches floors). Nothing down there gets in
 | **Cord Spooler** | 40 | Takes returned junk and winds it into Extension Cord, one every 2 seconds. Security plugged into Cord reaches further: Store Brand works like 2 levels of range. |
 | **Barb Bender** | 40 | Takes returned junk and twists it into Razor Wire, one every 2 seconds. It is the one thing that stops a dad: a security building given a wire direction keeps everyone off its own tiles and the 3 beyond it that way while it holds Razor Wire. Ordinary shoppers walk round it for free; each dad it turns away uses some up. |
 | **Bundler** | 40 | Takes one item from each row of the belt behind it and makes one item of them. Two the same come out a brand better: Store Brand to Name Brand in 2 seconds, Name Brand to Premium in 4 seconds, Premium to Platinum in 8 seconds. Two different come out as one item holding every supply of both, the better brand where both have it. It needs both rows, and never takes junk. |
-| **BOGO Machine** | 80 | Takes one supply at a time from the belt behind it and puts out two of it, one on each row of the belt ahead. Copying takes as long as the brand did to make: 2 seconds for Store Brand up to 16 seconds for Platinum. It never takes junk. |
+| **BOGO Machine** | 70 | Takes one supply at a time from the belt behind it and puts out two of it, one on each row of the belt ahead. The better the brand, the slower the copy: 2 seconds for Store Brand, 4 seconds for Name Brand, 16 seconds for Premium and 48 seconds for Platinum. It never takes junk. |
 
 | Supply | Made by | What it does upstairs |
 |---|---|---|
@@ -245,6 +245,7 @@ One line for each release, newest first. For more about each one, see the [chang
 ### Version 0.5
 The shop floor and The Back stop getting in each other's way: security takes its supplies straight off belts running under it, and supplies get better by being combined and copied.
 
+- **0.5.01** (15 December 2026): The BOGO Machine copies Premium and Platinum supplies far more slowly, and costs less.
 - **0.5.00** (15 December 2026): Security takes supplies straight off a belt running under it, and the Bundler and BOGO Machine replace the Rebrander.
 
 <details>

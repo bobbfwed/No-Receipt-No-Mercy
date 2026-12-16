@@ -85,7 +85,8 @@ test('the numbers are the work package\'s', () => {
   assert.equal(BACK.makeSecs, 2);
   // (0.5) The Bundler and the BOGO Machine, by brand; the Rebrander's times are gone with it.
   assert.deepEqual(BACK.bundleSecs, [0, 2, 4, 8, 16]);
-  assert.deepEqual(BACK.bogoSecs, [0, 2, 4, 8, 16]);
+  // (0.5.01: Premium and Platinum copies slowed from 8 and 16 seconds, the owner's request.)
+  assert.deepEqual(BACK.bogoSecs, [0, 2, 4, 16, 48]);
   assert.equal(BACK.rebrandSecs, undefined);
   assert.equal(BACK.stockUnits, 6);
   assert.deepEqual(BACK.tierLevel, [0, 2, 4, 6, 8]);
@@ -94,7 +95,7 @@ test('the numbers are the work package\'s', () => {
   assert.deepEqual(BACK.wireTurns, [0, 3, 6, 10, 15]);
   assert.deepEqual([BACK.dropUpCost, BACK.dropUpGrow, BACK.dropUpMax, BACK.dropMul], [150, 1.6, 5, 0.85]);
   for (const k of Object.keys(MACHINES)) assert.deepEqual([BUILD[k].cost, BUILD[k].back, BUILD[k].supply], [40, true, MACHINES[k]], k);
-  assert.deepEqual([BUILD.bundle.cost, BUILD.bogo.cost, BUILD.shove.cost], [40, 80, 10], 'Bundler, BOGO Machine, Side Shover (the Bundler $15 and the BOGO Machine $40 until 0.5\'s balance)');
+  assert.deepEqual([BUILD.bundle.cost, BUILD.bogo.cost, BUILD.shove.cost], [40, 70, 10], 'Bundler, BOGO Machine, Side Shover (the Bundler $15 and the BOGO Machine $40 until 0.5\'s balance, $80 in 0.5.00)');
   for (const k of ['rebrand', 'lift', 'sidesplit']) assert.equal(BUILD[k], undefined, `${k} went in 0.5`);
   // (The Wet Floor Sign lost its Dumbwaiter in 0.4.01: it is upgraded with cash. Since 0.5 the
   // others have hatches, `hatch`, instead of Dumbwaiters.)

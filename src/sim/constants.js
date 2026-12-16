@@ -195,6 +195,9 @@ export const BUILD = {
   // as hard as Store Brand); at $40 the scripted player who climbs the brands (tools/balance.mjs,
   // "keen") lasted to sales event 17 or 18 where the target is 12 to 13. At $80 he lasts to 13.
   // Between $80 and $100 the result moved less than the seeds do.
+  // 0.5.01: $70. Its copies of Premium and Platinum became two and three times slower
+  // (BACK.bogoSecs), which took the careful player from 12.3 to 11.6, below his target; at $70 he
+  // is back at 12.0 (12.3 over 24 seeds). $60 gave the same, so the smaller cut.
   // The Bundler's price (0.5's balance, second round): $40, not the Rebrander's $15. The scripted
   // player who puts his forklifts column by column from the entrance ("focus") lasted to event 15,
   // two above the careful target; every brand step and every bundle of Spite with Cola needs a
@@ -205,7 +208,7 @@ export const BUILD = {
     desc: 'Takes an item from each row of the belt behind it and makes one of them. Two the same come out a brand better; two different come out as one item holding the best of both.',
   },
   bogo: {
-    name: 'BOGO Machine', cost: 80, group: 'back', back: true, rot: true, machine: true,
+    name: 'BOGO Machine', cost: 70, group: 'back', back: true, rot: true, machine: true,
     desc: 'Copies any supply from the belt behind it: one goes in, two come out, one on each row ahead. Slower the better the brand.',
   },
   // Sorting the two rows of a belt (0.4.04, the owner's request). `sort`: their own group on the
@@ -283,7 +286,14 @@ export const BACK = {
   binPay: [0, 0.2, 0.5, 1, 2], // (0.4.01: doubled, the owner's request; it was 0.1, 0.25, 0.5, 1)
   makeSecs: 2,
   bundleSecs: [0, 2, 4, 8, 16],
-  bogoSecs: [0, 2, 4, 8, 16],
+  // bogoSecs: 2, 4, 8 and 16 seconds in 0.5.00, the Bundler's times. 0.5.01 (the owner: "slower
+  // for higher level items"): a ring of four BOGO Machines that feeds itself, filled once, used no
+  // junk and put out 26 Premium items a minute for ever, twice the careful scripted player's whole
+  // Back. At 16 seconds for Premium it puts out 14, about what that whole Back delivers, and at 48
+  // for Platinum 5. Store Brand and Name Brand stay as they were: the brand ladder starts there,
+  // and copying cheap items is not what made rings strong. (Platinum at 32, 48 or 64 made no
+  // difference to the scripted players, who rarely get there; 48 keeps each step above doubling.)
+  bogoSecs: [0, 2, 4, 16, 48],
   stockUnits: 6,
   tierLevel: [0, 2, 4, 6, 8],
   wireTurns: [0, 3, 6, 10, 15],

@@ -25,7 +25,8 @@
 //              theirs to the first. The size defaults to the one recommended for that many players
 //   --set=     try another number without editing constants.js, for quick trials while tuning:
 //              "--set=BACK.dropSecs=2;TUNE.payStep=40;SHOPPERS.dad.sup.from=6" (any of BACK, TUNE,
-//              BUILD, SHOPPERS, a path of keys, a JSON value; several separated by semicolons)
+//              BUILD, SHOPPERS, SETTINGS, a path of keys, a JSON value; several separated by
+//              semicolons; SETTINGS.difficulty.hard.pay=0.9 with --difficulty=hard tries a level)
 //   --jobs=N   games at once for --table (worker threads; default: one fewer than the processor's)
 //   --bots=    which bots (default: nothing, floor, honest, keen, focus, ring). A bot name followed by
 //              :{json} is that bot with some settings changed, to try a plan another way:
@@ -75,7 +76,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { availableParallelism } from 'node:os';
 import {
   createGame, addPlayer, applyCommand, step, canPlace, canWire, buildPrice, footprint, dadRoute, upgradeCost,
-  usesIn, TICK_HZ, MAP_SIZES, mapSize, recommendedSize, BUILD, BACK, TUNE, SHOPPERS, reinforceCost, itemTiers,
+  usesIn, TICK_HZ, MAP_SIZES, mapSize, recommendedSize, BUILD, BACK, TUNE, SHOPPERS, SETTINGS, reinforceCost, itemTiers,
 } from '../src/sim/index.js';
 import { Backroom, SUPPLIES } from './balance/back.mjs';
 
@@ -541,7 +542,7 @@ export function play(bot, seed, map, endless = false, difficulty = null, cards =
 /** Applies --set=BACK.dropSecs=2,TUNE.payStep=40 to the game's tables (in this process only). */
 export function applySets(text) {
   if (!text) return;
-  const tables = { BACK, TUNE, BUILD, SHOPPERS };
+  const tables = { BACK, TUNE, BUILD, SHOPPERS, SETTINGS };
   for (const one of text.split(';')) {
     const [path, value] = one.split('=');
     const keys = path.split('.');

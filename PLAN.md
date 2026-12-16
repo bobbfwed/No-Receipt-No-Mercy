@@ -4,16 +4,13 @@ This file lists only what is still open. Finished work was removed on 15 Decembe
 
 ## Waiting for the owner's answer
 
-The full text of questions 1 to 7, with what each would take to change, is in `.claude/reports/2026-12-15-v0.5-questions.md`. None of them blocked the work.
+1. **Hard: what should happen to it?** The owner asked on 15 December 2026 for Hard to be tuned, because on Hard the careful scripted player does no better than the careless one (7.8 against 8.0). It could not be done with Hard's own numbers. At every patience from x1.1 to x2.1 and every pay from x0.75 to x1.5 the two lose in the same sales event, because a Hard game ends at about event 8 and a higher brand costs two items of the brand below, so brands do not pay back that early. Hard is unchanged (patience x1.3, pay x0.85). The choices:
+   - Leave Hard as it is. It is about two sales events harder than Normal for every scripted player, and on Hard the right plan is security first, brands later.
+   - Make brands pay back sooner (for example a cheaper or quicker first brand step). This changes Normal as well, so it is a new round of balance.
+   - Teach the careful scripted player a different plan for Hard. This changes how Hard is measured, not the game; the best plan tried led by 0.7 of an event.
+2. **Ideas for more shoppers and bosses** were put to the owner on 17 November 2026 (`.claude/reports/2026-11-17-car-park.md`). Nothing is to be built until he approves or changes them.
 
-1. **Should a machine pointing straight into a Bundler upgrade on its own?** Done in the meantime: no. An item with no row (what a machine puts out of its front) goes to the Bundler's left hand only, so the Bundler waits for a second feed on the right row or a BOGO Machine straight behind it. Allowing the shortcut is a one-line change.
-2. **Is a Returns Drop that gives junk every 3.5 seconds what "50% more Returns locations" meant?** Done in the meantime: every store has half as many drops again, but each was slowed from one piece every 1.5 seconds to one every 3.5, because otherwise the careful scripted player reached sales event 19 of 20. The Outlet now gets 86 junk a minute in all (0.4 gave 120). The other ways to the same difficulty are weaker supplies, stock used up faster, or tougher shoppers.
-3. **Three players: the careful scripted player gets 2.5 events further than alone. Leave it?** Done in the meantime: nothing. Every number tried brought the careful player down but pushed the careless one further below a one-player game. If three-player games feel too easy, the cleanest lever is the crowd for the third player and up.
-4. **How strong may a ring of BOGO Machines get?** One ring of four, filled once, uses no junk and puts out 26 Premium Spite-and-Cola items a minute for ever, about twice the careful scripted player's whole factory. In the scripted games it does not win, because the brands it needs first cost too much early. Done in the meantime: nothing aimed at rings (the BOGO Machine costs $80 for other reasons). If rings take over, the levers are the BOGO Machine's price, then its time for Name Brand and Premium (`BACK.bogoSecs`).
-5. **On Hard the careful scripted player does no better than the careless one (7.8 against 8.0). Does Hard need its own numbers?** Done in the meantime: nothing; Hard has never been tuned separately.
-6. **A Bundler that already holds one item when a BOGO Machine starts feeding it pairs each copy with the one before, not with its twin. Leave it?** On a steady stream nothing differs; when the stream changes kind, one mismatched item comes out. Done in the meantime: nothing. A fix would be a special case: a Bundler waits for a matching pair from a BOGO Machine straight behind it.
-7. **Should the Mall Cop Academy card still stock new security buildings with free Store Brand supplies?** The owner said in 0.4.01 that "security buildings should not start with material inside". Nothing else stocks a new building; the card gives two units of Store Brand of every supply the building takes except Razor Wire, once per tile. Done in the meantime: nothing.
-8. **Ideas for more shoppers and bosses** were put to the owner on 17 November 2026 (`.claude/reports/2026-11-17-car-park.md`). Nothing is to be built until he approves or changes them.
+Answered on 15 December 2026 and left as built: a machine straight into a Bundler does not upgrade on its own; a Returns Drop gives junk every 3.5 seconds ("works for now"); a Bundler fed by a BOGO Machine pairs each copy with the one before; the Mall Cop Academy card keeps stocking new security buildings.
 
 ## Not yet checked by a person
 
@@ -51,10 +48,10 @@ The full text of questions 1 to 7, with what each would take to change, is in `.
 - After Q then Escape, a build bar button can stay outlined for a moment.
 
 **Balance outside the target** (numbers in the last section):
-- Three players are 2.5 events easier than one for the careful scripted player (question 3).
-- On Hard the careful player loses his lead (question 5).
-- The scripted player who puts his forklifts where the fence sends the dads (`focus`) lasts two events longer than the careful one (`keen`). It is the better way to play, and no price tells the two apart, so it was left.
-- The careful player is uneven: three of the eight seeds end at sales event 10.
+- Three players are 2.3 events easier than one for the careful scripted player. Left for now at the owner's word (15 December 2026). If it feels too easy in play, the lever is the crowd for the third player and up.
+- On Hard the careful player loses his lead (question 1 above). In 0.5.01 no Hard patience and pay between x1.1 and x2.1 patience and x0.75 and x1.5 pay gave him one: he and the careless player lose in the same sales event at every setting, because Hard games end at about event 8, before his brands pay back. On Normal his lead goes too at only x1.1 patience.
+- The scripted player who puts his forklifts where the fence sends the dads (`focus`) lasts one event longer than the careful one (`keen`). It is the better way to play, and no price tells the two apart, so it was left.
+- The careful player is uneven: one of the eight seeds ends at sales event 10, the rest at 11 to 14.
 - Not tried: Extension Cord in bundles, and a ring player tuned to its best.
 
 **Smoothness on a slow phone** (from the stutter investigation of 0.4; measured on a desktop slowed to stand in for a phone):
@@ -76,17 +73,17 @@ The full text of questions 1 to 7, with what each would take to change, is in `.
 
 **Other:**
 - A saved game is checked only by its version number (`STATE_VERSION`). A rule change that keeps the same shape could load an older save that then behaves oddly.
-- `.claude/scratch/` (untracked) holds the 0.5 workers' throwaway scripts, including the one that measured the BOGO ring on its own (`balance/ringrate.mjs`). It can be deleted, but then that measurement cannot be rerun as it was.
+- `.claude/scratch/` (untracked) holds the 0.5 workers' throwaway scripts and raw balance output. It can be deleted; the script that measures a BOGO ring on its own is kept as `tools/balance/ringrate.mjs`.
 
 ## Ideas for later (not started)
 
 - **Head Office, the parts not built:** one-off abilities bought from his budget (a "flash sale" that speeds one group up, a power cut that stops the belts for a few seconds), two organisers splitting the budget, and hiding his plan from the store's players (it is in the shared game state, though the interface does not show it to them).
-- **More shopper types and more kinds of boss** (today the boss is one man with four titles). Waiting for the owner, question 8 above.
+- **More shopper types and more kinds of boss** (today the boss is one man with four titles). Waiting for the owner, question 2 above.
 - **More store designs:** the three offered with the Car Park and not chosen (a mall atrium with two ways round, a garden centre of hedges, a stockroom of racking blocks), and tills on more than one wall on designs other than the Car Park.
 - **Role restrictions** as an optional hard mode (today anyone can build anything).
 - **Fewer gym bros in the middle of the game.** The owner lost his first Normal game to them (2026-11-16) and asked to keep this as a possible change only. Gym bros have been weakened since (two hits a visit from 0.2.12), so it may no longer be wanted.
 
-## Balance to compare against (0.5.00)
+## Balance to compare against (0.5.01)
 
 Command: `node tools/balance.mjs --table` (about 20 seconds). Normal, one player, Outlet Open Warehouse, the eight seeds 11, 5, 23, 7, 42, 3, 99, 1234; the number is the average sales event lost in, a win counting as 21. The full write-up, with everything tried, is `.claude/reports/2026-12-15-v0.5-balance.md`.
 
@@ -94,18 +91,23 @@ The scripted players: `nothing` builds nothing. `floor` builds Crate Stack walls
 
 | | nothing | floor | honest | keen | focus | ring |
 |---|---|---|---|---|---|---|
-| As pushed, eight seeds | 3.0 | 7.4 | 10.1 | 12.3 | 14.3 | 10.6 |
-| As pushed, 24 seeds (1 to 24) | | 7.4 | 10.5 | 12.1 | 13.7 | 11.3 |
+| 0.5.01, eight seeds | 3.0 | 7.4 | 10.1 | 12.0 | 13.0 | 11.1 |
+| 0.5.01, 24 seeds (1 to 24) | | 7.4 | 10.5 | 12.3 | 13.2 | 11.3 |
+| 0.5.00, eight seeds | 3.0 | 7.4 | 10.1 | 12.3 | 14.3 | 10.6 |
+| 0.5.00, 24 seeds | | 7.4 | 10.5 | 12.1 | 13.7 | 11.3 |
 | Target (0.3.04 was 9.4 / 12.4 / 12.1) | 3 | 7 to 8 | 9 to 10 | 12 to 13 | as keen | |
 
-Per seed, eight seeds (11, 5, 23, 7, 42, 3, 99, 1234): honest 10 11 10 10 10 11 9 10; keen 13 10 13 12 12 14 10 14; focus 15 10 15 16 16 16 10 16.
+Per seed, eight seeds (11, 5, 23, 7, 42, 3, 99, 1234): honest 10 11 10 10 10 11 9 10; keen 14 11 12 13 11 13 10 12; focus 14 12 14 15 11 14 10 14.
+
+A ring of four BOGO Machines on its own (`node tools/balance/ringrate.mjs`: filled once, no junk) puts out 84, 48, 14 and 5 items a minute of Store Brand, Name Brand, Premium and Platinum Spite-and-Cola (0.5.00: 84, 48, 26, 14). Each item is two units; keen's whole Back delivers about 24 units a minute.
 
 Other settings, not tuned separately:
-- Hard, one player: floor 6.3, honest 8.0, keen 7.8.
-- Two players, Superstore: honest 8.9, keen 11.1.
-- Three players, Megastore: honest 9.0, keen 14.8.
+- Hard, one player: floor 6.3, honest 8.0, keen 7.8 (as in 0.5.00; see "Balance outside the target").
+- Brutal, one player: floor 6.0, honest 7.0, keen 7.0 (as in 0.5.00).
+- Two players, Superstore: honest 8.9, keen 10.6 (0.5.00: 11.1).
+- Three players, Megastore: honest 9.0, keen 14.3 (0.5.00: 14.8).
 
-The numbers this rests on (all in `src/sim/constants.js`): Bundler $40, BOGO Machine $80, Side Shover $10; Bundler and BOGO Machine times 2, 4, 8 and 16 seconds by brand (`BACK.bundleSecs`, `BACK.bogoSecs`); a Returns Drop gives a piece of junk every 3.5 seconds (`BACK.dropSecs`), and every store has half as many drops again as in 0.4; event pay is round((160 + 34 x the event) x the difficulty x the cards) (`TUNE.payBase`, `TUNE.payStep`): $194 for the first, $500 for the tenth, $840 for the twentieth; dads from sales event 4 (`TUNE.dadFrom`, `TUNE.dadEarly`) with the dad line x3.5 from event 5 to 20, easing to x1.75 at 30 (`TUNE.dadCurve`); each player after the first adds half a solo game's crowd (`TUNE.crowdPerPlayer` 0.5) and the event pay is shared in the same proportion; Razor Wire runs 3 tiles (`BACK.wireReach`).
+The numbers this rests on (all in `src/sim/constants.js`): Bundler $40, BOGO Machine $70, Side Shover $10; Bundler times 2, 4, 8 and 16 seconds by brand (`BACK.bundleSecs`), BOGO Machine times 2, 4, 16 and 48 (`BACK.bogoSecs`); Hard x1.3 patience and x0.85 pay, Brutal x1.65 and x0.7 (`SETTINGS.difficulty`); a Returns Drop gives a piece of junk every 3.5 seconds (`BACK.dropSecs`), and every store has half as many drops again as in 0.4; event pay is round((160 + 34 x the event) x the difficulty x the cards) (`TUNE.payBase`, `TUNE.payStep`): $194 for the first, $500 for the tenth, $840 for the twentieth; dads from sales event 4 (`TUNE.dadFrom`, `TUNE.dadEarly`) with the dad line x3.5 from event 5 to 20, easing to x1.75 at 30 (`TUNE.dadCurve`); each player after the first adds half a solo game's crowd (`TUNE.crowdPerPlayer` 0.5) and the event pay is shared in the same proportion; Razor Wire runs 3 tiles (`BACK.wireReach`).
 
 # Gameplay Notes and Feedback
 
