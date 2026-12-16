@@ -316,7 +316,7 @@ The shop floor and The Back stop getting in each other's way: security takes its
 
 ## For developers
 - `node --test` runs the tests.
-- `PLAN.md` has the plan and the decisions taken so far.
+- `PLAN.md` lists what is still open. The earlier plans and decisions are in git (`git show v0.5.00:PLAN.md`), and what each release changed is in `CHANGELOG.md`.
 - `docs/architecture.md` explains how the code is organised and the testing tools.
 - `CLAUDE.md` has the project rules for AI assistants.
 

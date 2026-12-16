@@ -17,7 +17,7 @@ For adults only. The players are men aged 37 to 41 who grew up on South Park and
 The game itself should be belligerent: it gets annoyed at the players, insults them, makes sexually charged jokes, and makes jokes at their expense. Write the humor crude and confident, not watered down. All dialogue lives in `src/content/lines.js`.
 
 ## Current stage
-Building the first playable version. `PLAN.md` has the plan, the decisions made on the owner's behalf, and what is done. Read `docs/architecture.md` before changing code: it is the contract between the parts.
+Building the first playable version. `PLAN.md` lists only what is still open: questions waiting for the owner, things not yet checked by a person, known problems, ideas not started, and the balance results to compare against. When a piece of work is finished, take it out of `PLAN.md`; finished work is recorded in `CHANGELOG.md`, the reports and git (the plan as it stood up to 0.5.00, with every version's decisions, is `git show v0.5.00:PLAN.md`). Read `docs/architecture.md` before changing code: it is the contract between the parts.
 
 ## Stack and layout
 - Plain JavaScript ES modules. No build step, no packages, no framework. Canvas for the game, plain DOM and CSS for the interface. Node 24 for tests and tools only.
@@ -77,4 +77,4 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - Comments explain why, in plain words. Commit messages say what changed for a reader who has not seen the work.
 
 ## TO-DO
-- Nothing left over. (The "2x2 factory buildings" card idea from 0.3 was dropped with the old factory in 0.4.) Open points are listed in `PLAN.md` under each version, the newest in "Version 0.5".
+- Nothing left over. (The "2x2 factory buildings" card idea from 0.3 was dropped with the old factory in 0.4.) Open points are listed in `PLAN.md`.
