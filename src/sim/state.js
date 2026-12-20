@@ -1,6 +1,6 @@
 // Game state: creation, random numbers, players, money. The state is a plain JSON-safe object so
 // the host can send it to the other players as-is.
-import { TUNE, MAX_PLAYERS, PLAYER_COLORS, ROLES, SETTINGS, TICK_HZ, BUILD, HOLIDAYS } from './constants.js';
+import { TUNE, MAX_PLAYERS, PLAYER_COLORS, ROLES, SETTINGS, TICK_HZ, BUILD, HOLIDAYS, NEW_PLAYER_NAME } from './constants.js';
 import { makeMap, makeDrops, MAP_DESIGNS, MAP_SIZES } from './maps.js';
 // (cards.js imports rand from this file. That is safe: neither uses the other while loading.)
 import { dealCards, cleanHand } from './cards.js';
@@ -479,36 +479,56 @@ const cleanName = (name) => String(name || 'Player').trim().slice(0, 14) || 'Pla
 const cleanDev = (dev) => (typeof dev === 'string' ? dev.slice(0, 32) : '');
 
 /**
- * The place a player joining with this name and device takes, if the game has one for him: first
- * the place of the same device (0.5.02), connected or not, then a place of the same name whose
- * player is away (as before 0.5.02; it is how a resumed save, a browser whose storage was cleared
- * and a game from before device ids find their players). Null means he is new.
- * A device whose place is still counted as connected takes it over: the old connection is
- * usually a phone page that went to sleep without closing its link (see HostSession).
+ * The names a player has who never chose one (0.5.02): the menu's (NEW_PLAYER_NAME) and the one the
+ * game falls back to. Two different people may well both be called this, so a place is never given
+ * to another device by one of these names (findPlace).
  */
-export function findPlace(state, name, dev) {
+const DEFAULT_NAMES = new Set([NEW_PLAYER_NAME, 'Player']);
+
+/**
+ * The place a player joining with this name and device takes, if the game has one for him. Null
+ * means he is new.
+ *   1. The place of the same device (0.5.02), connected or not. A device whose place still counts
+ *      as connected takes it over: the old connection is usually a phone page that went to sleep
+ *      without closing its link (see HostSession).
+ *   2. A place of the same name whose player is away (as before 0.5.02; it is how a resumed save, a
+ *      browser whose storage was cleared and a game from before device ids find their players).
+ *   3. (0.5.02) A place of the same name still counted as connected but whose page has gone quiet:
+ *      `quiet`, the ids the host has not heard from for a few seconds (LINK.quietTakeMs in
+ *      session.js). It is the same player coming back from somewhere his device id is not kept
+ *      (another browser, a chat app's own browser, a private tab) before the host has removed his
+ *      old page; without it he would be seated as a new player, with a new player's money.
+ * By a default name (DEFAULT_NAMES), 2 and 3 never take a place that belongs to another device.
+ * @param {Set<number>} [quiet]
+ */
+export function findPlace(state, name, dev, quiet = null) {
   const key = cleanDev(dev);
   if (key) {
     const mine = state.players.find((p) => p.dev === key);
     if (mine) return mine;
   }
   const clean = cleanName(name);
-  return state.players.find((p) => !p.on && p.name === clean) || null;
+  const anyName = DEFAULT_NAMES.has(clean);
+  const fits = (p) => p.name === clean && (!anyName || !p.dev);
+  return state.players.find((p) => !p.on && fits(p))
+    || (quiet && quiet.size ? state.players.find((p) => p.on && quiet.has(p.id) && fits(p)) : null)
+    || null;
 }
 
 /**
  * Adds a player, or brings back one who has a place already (findPlace: the same device, or the
- * same name while that player is away). A new player gets his own money and his own entrance; one
- * coming back gets his place as it is (his money is his if he is back within his grace period,
- * see setPlayerOnline; after it he has none) and is not ready (he has to press Ready again in the
- * lobby). A returning device keeps the name it joins with now.
+ * same name while that player is away or gone quiet). A new player gets his own money and his own
+ * entrance; one coming back gets his place as it is (his money is his if he is back within his
+ * grace period, see setPlayerOnline; after it he has none) and is not ready (he has to press Ready
+ * again in the lobby). A returning device keeps the name it joins with now.
  * @param {string} [dev] the device's fingerprint (see Player.dev); left out, matched by name only
+ * @param {Set<number>} [quiet] see findPlace
  * @returns {number} the player's id, or -1 if the game is full
  */
-export function addPlayer(state, name, dev) {
+export function addPlayer(state, name, dev, quiet = null) {
   const clean = cleanName(name);
   const key = cleanDev(dev);
-  const back = findPlace(state, clean, key);
+  const back = findPlace(state, clean, key, quiet);
   if (back) {
     back.on = true;
     back.ready = false;

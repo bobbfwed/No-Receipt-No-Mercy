@@ -5,20 +5,22 @@
 // press did nothing. Run with: node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HostSession, ClientSession, LINK, afterClose } from '../src/net/session.js';
+import { HostSession, ClientSession, LINK, afterClose, handOverNow, slackAfter, versionWords } from '../src/net/session.js';
+import { versionText } from '../src/version.js';
 import { memoryPair } from '../src/net/transports.js';
 import { pickDevice, deviceKey, newDeviceId } from '../src/net/device.js';
 import { createDirector } from '../src/content/director.js';
 import { LINES, textOf } from '../src/content/lines.js';
-import { addPlayer, findPlace, applyCommand, createGame, TICK_HZ, TUNE } from '../src/sim/index.js';
+import { addPlayer, findPlace, applyCommand, createGame, TICK_HZ, TUNE, NEW_PLAYER_NAME } from '../src/sim/index.js';
 
 const TICK_MS = 1000 / TICK_HZ;
 
 /** A player's page joining the host over a fresh link. `dev`: its device id ('' for none). */
-function join(host, name, dev = '') {
+function join(host, name, dev = '', o = {}) {
   const [a, b] = memoryPair();
   host.accept(a);
-  const c = new ClientSession(b, name, dev);
+  const c = new ClientSession(b, name, dev, o);
+  c.hostEnd = a;
   c.heard = [];
   c.on('closed', (m) => c.heard.push(m.why));
   c.on('stale', (m) => c.heard.push(`stale:${m.why}`));
@@ -189,18 +191,30 @@ test('(4) a page that keeps running is never removed, however long it does nothi
   assert.deepEqual(steve.heard, [], 'and his link is never taken for dead');
 });
 
-test('(5) a host whose own page slept does not remove everyone when it wakes', () => {
+test('(5) a host whose own page slept does not remove everyone when it wakes, while the others ran on', () => {
   const host = midGame();
   const steve = join(host, 'Steve', 'phone-steve');
   const gaz = join(host, 'Gaz', 'phone-gaz');
   host.send({ c: 'start' });
   let now = run(host, [steve, gaz], 2);
-  // The host's phone is locked for two minutes: neither its page nor anyone's messages to it run.
-  now += 120000;
+  // The host's phone is locked: first its page is hidden (everyone is told), then it stops. For two
+  // minutes nothing reaches it: what the others send waits in the link. Their pages run on.
+  host.setAway(true);
+  const queued = [];
+  for (const c of [steve, gaz]) { c.hostEnd._was = c.hostEnd._receive; c.hostEnd._receive = (m) => queued.push([c.hostEnd, m]); }
+  for (let i = 0; i < 120 * TICK_HZ; i++) { now += TICK_MS; steve.update(now); gaz.update(now); }
+  assert.ok(queued.filter(([, m]) => m.t === 'ping').length >= 100, 'they pinged all along');
+  assert.deepEqual([steve.heard, gaz.heard], [[], []], 'and, the host being hidden, took no missing answer for a dead link');
+  // It wakes. The worst order: its own timer runs before it reads what was waiting.
+  now += TICK_MS;
   host.update(now);
   assert.deepEqual(host.state.players.map((p) => p.on), [true, true, true], 'nobody removed on waking');
+  for (const c of [steve, gaz]) c.hostEnd._receive = c.hostEnd._was;
+  for (const [end, m] of queued) end._receive(m);
+  host.setAway(false);
   now = run(host, [steve, gaz], 10, now);
   assert.deepEqual(host.state.players.map((p) => p.on), [true, true, true], 'and the players who answer stay');
+  assert.deepEqual([steve.heard, gaz.heard], [[], []]);
   // Its timers running once a second (a hidden page) is running time: a page that is really gone
   // is still found out.
   for (let i = 0; i < LINK.silentSecs + 2; i++) { now += 1000; host.update(now); gaz.update(now); }
@@ -310,14 +324,16 @@ test('(8) Ready after a takeover applies to the right place, and the old page ca
   assert.equal(host.state.players.length, 3);
 });
 
-test('(D) a Ready press the host never confirms makes the page say its link is not working within about 2 seconds', () => {
+test('(D) a Ready press the host never confirms makes the page say its link is not working (LINK.confirmLobbyMs), saying SENDING first', () => {
   const host = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' } });
   const steve = join(host, 'Steve', 'phone-steve');
   let now = run(host, [steve], 1);
   // Half a link: he still hears the host, but nothing he sends gets there.
   steve.conn.send = () => {};
   steve.send({ c: 'ready', on: true });
-  now = run(host, [steve], LINK.confirmLobbyMs / 1000 - 0.2, now);
+  now = run(host, [steve], LINK.sendingMs / 1000 + 0.1, now);
+  assert.ok(steve.pendingMs() > LINK.sendingMs, 'the Ready button says SENDING... from here');
+  now = run(host, [steve], (LINK.confirmLobbyMs - LINK.sendingMs) / 1000 - 0.3, now);
   assert.deepEqual(steve.heard, [], 'not yet');
   run(host, [steve], 0.4, now);
   assert.deepEqual(steve.heard, ['stale:confirm']);
@@ -351,7 +367,7 @@ test('a page that wakes asks the host at once; an answer that does not come is a
   steve.probe();
   now += 1;
   steve.update(now); // (the first update after a sleep: its long gap counts as at most LINK.runMaxMs)
-  for (let i = 0; i < 6 * TICK_HZ; i++) steve.update(now += TICK_MS);
+  for (let i = 0; i < (LINK.confirmMs / 1000 + 1) * TICK_HZ; i++) steve.update(now += TICK_MS);
   assert.deepEqual(steve.heard, ['stale:confirm']);
 });
 
@@ -410,12 +426,261 @@ test('going back to the lobby keeps each player\'s device', () => {
   assert.deepEqual(steve.heard, ['replaced']);
 });
 
-test('a page from before 0.5.02 (no pings) is never taken for silent', () => {
+
+// ---- After the review of 0.5.02 ------------------------------------------------------------------
+
+/** A host from before 0.5.02, as far as a joining page can tell: it welcomes (with `ver` only when
+ *  told to), never says it answers, and ignores pings and commands. Its replies wait for flush(). */
+function oldHost({ ver } = {}) {
+  const [a, b] = memoryPair();
+  const out = [];
+  a.onmessage = (m) => {
+    if (m.t !== 'hello') return;
+    const s = createGame({ seed: 3, lobby: true, map: { design: 'warehouse', size: 's' } });
+    addPlayer(s, 'Dave');
+    const me = addPlayer(s, m.name);
+    out.push({ t: 'welcome', me, n: 0, s, ...(ver ? { ver } : {}) });
+  };
+  return { end: b, hostEnd: a, flush: () => { while (out.length) a.send(out.shift()); } };
+}
+
+test('(review 1) a page joining a host from before 0.5.02 does not play, and never loops on a missing answer', () => {
+  const old = oldHost();
+  const c = new ClientSession(old.end, 'Steve', 'phone-steve');
+  const heard = [];
+  c.on('closed', (m) => heard.push(m));
+  c.on('stale', () => heard.push('stale'));
+  old.flush();
+  assert.equal(c.state, null, 'it does not take the old host\'s game');
+  assert.equal(c.ended, 'version');
+  assert.deepEqual(heard, [{ why: 'version', host: null, mine: versionText() }]);
+  assert.equal(afterClose('version'), 'final', 'the page shows both versions and a Refresh button; it does not join again');
+  assert.equal(versionWords(null, '0.5.02'), 'The host is on an older version and you are on 0.5.02. Everyone refresh the page, then join again.');
+  assert.equal(versionWords('0.5.01', '0.5.02'), 'The host is on 0.5.01 and you are on 0.5.02. Everyone refresh the page, then join again.');
+});
+
+test('(review 1a) until the host has shown it answers, a missing answer is not taken for a dead link', () => {
+  // (A host of the same version that does not say it answers: the belt and braces of 1a.)
+  const old = oldHost({ ver: versionText() });
+  const c = new ClientSession(old.end, 'Steve', 'phone-steve');
+  const heard = [];
+  c.on('stale', () => heard.push('stale'));
+  old.flush();
+  assert.ok(c.state, 'it plays');
+  let now = 0;
+  for (let i = 0; i < 30 * TICK_HZ; i++) { c.update(now += TICK_MS); if (i === 30) c.send({ c: 'ready', on: true }); }
+  assert.deepEqual(heard, [], 'no stale link, no reconnecting for ever');
+});
+
+test('(review 1b) a page from before 0.5.02, or of another version, is turned away and the host is told who must refresh', () => {
   const host = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' } });
+  const notices = [];
+  host.on('players', (m) => notices.push(m.text));
+  // A page of 0.5.01 sends this hello: no version, no device, no pings.
   const [a, b] = memoryPair();
   host.accept(a);
-  b.onmessage = () => {};
-  b.send({ t: 'hello', name: 'Old Kev' }); // what a page of 0.5.01 sends: no device, no ping
-  run(host, [], 3 * LINK.silentSecs);
-  assert.deepEqual(host.state.players.map((p) => p.on), [true, true]);
+  const got = [];
+  b.onmessage = (m) => got.push(m);
+  b.send({ t: 'hello', name: 'Old Kev' });
+  assert.deepEqual(got, [{ t: 'closed', why: 'version', ver: versionText() }], 'its page says the host hung up, the best a page that old can do');
+  assert.equal(host.state.players.length, 1, 'not seated');
+  assert.match(notices.at(-1), /^Old Kev needs to refresh the page: he is on an older version, this game is \d+\.\d+\.\d+\. Then he can join again\.$/);
+  // A newer page meets an older host (or the other way round): both are told.
+  const newer = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' }, version: '0.5.03' });
+  const nn = [];
+  newer.on('players', (m) => nn.push(m.text));
+  const steve = join(newer, 'Steve', 'phone-steve');
+  assert.equal(steve.ended, 'version');
+  assert.equal(steve.hostVersion, '0.5.03');
+  assert.equal(steve.state, null);
+  assert.match(nn.at(-1), new RegExp(`^Steve needs to refresh the page: he is on ${versionText().replace(/\./g, '\\.')}, this game is 0\\.5\\.03`));
+});
+
+test('(review 2) a stale link joins again quietly: no notices, no DEB, no copies for the others, Ready kept', () => {
+  const host = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' }, dev: 'd', director: createDirector() });
+  const steve = join(host, 'Steve', 'phone-steve');
+  const gaz = join(host, 'Gaz', 'phone-gaz');
+  let now = run(host, [steve, gaz], 1);
+  const toGaz = [];
+  const send = gaz.hostEnd.send.bind(gaz.hostEnd);
+  gaz.hostEnd.send = (m) => { toGaz.push(m.t === 'at' ? `at:${m.m.t}` : m.t); send(m); };
+  const said = [];
+  host.on('say', (m) => said.push(m.text));
+  host.on('players', (m) => said.push(m.text));
+  steve.send({ c: 'ready', on: true });
+  assert.equal(host.state.players[1].ready, true);
+  // What game.js does on 'stale': let the session go without closing its link, and join again.
+  steve.abandon();
+  const again = join(host, 'Steve', 'phone-steve', { again: true, slack: slackAfter(steve) });
+  again.carryOver(steve);
+  now = run(host, [gaz, again], 1, now);
+  assert.equal(again.me, 1);
+  assert.equal(host.state.players[1].ready, true, 'still ready, and nothing pressed twice');
+  assert.deepEqual(said, [], 'nobody is told he left or came back, and DEB says nothing');
+  assert.ok(!toGaz.includes('snap') && !toGaz.includes('players'), `Gaz gets no copy and no notice: ${[...new Set(toGaz)]}`);
+  assert.deepEqual(steve.heard, [], 'the old session hears nothing more');
+  assert.equal(host.conns.size, 2);
+});
+
+test('(review 2) a Ready press that never reached the host is sent again by the page that joins again', () => {
+  const host = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' } });
+  const steve = join(host, 'Steve', 'phone-steve');
+  let now = run(host, [steve], 1);
+  steve.conn.send = () => {}; // his link to the host has died one way
+  steve.send({ c: 'ready', on: true });
+  now = run(host, [steve], LINK.confirmLobbyMs / 1000 + 0.5, now);
+  assert.deepEqual(steve.heard, ['stale:confirm']);
+  assert.equal(host.state.players[1].ready, false);
+  steve.abandon();
+  const again = join(host, 'Steve', 'phone-steve', { again: true });
+  again.carryOver(steve);
+  assert.equal(host.state.players[1].ready, true, 'his press counts');
+  // (Not after a kick: that player pressed nothing since.)
+  host.kick(1);
+  const back = join(host, 'Steve', 'phone-steve', { again: true });
+  back.carryOver(again);
+  assert.equal(host.state.players[1].ready, false);
+});
+
+/** A link with `ms` of delay each way, driven by the test's clock (deliver(now) passes on what is due). */
+function slowLink(host, name, dev, ms) {
+  const [a, b] = memoryPair();
+  const q = [];
+  let clock = 0;
+  for (const end of [a, b]) {
+    const send = end.send.bind(end);
+    end.send = (m) => { const copy = JSON.parse(JSON.stringify(m)); q.push([clock + ms(), () => send(copy)]); };
+  }
+  host.accept(a);
+  const c = new ClientSession(b, name, dev);
+  c.heard = [];
+  c.on('stale', () => c.heard.push('stale'));
+  c.deliver = (now) => {
+    clock = now;
+    q.sort((x, y) => x[0] - y[0]);
+    while (q.length && q[0][0] <= now) q.shift()[1]();
+  };
+  return c;
+}
+
+test('(review 2) a 1.5 s round trip on a bad mobile link is not taken for a dead one, in the lobby or a game', () => {
+  const host = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' } });
+  host.state.refundLimit = 1e9;
+  // 750 ms each way, and now and then a second more one way (a stall).
+  let n = 0;
+  const steve = slowLink(host, 'Steve', 'phone-steve', () => 750 + ((n++ % 23) === 0 ? 1000 : 0));
+  let now = 0;
+  const tick = (secs, act) => { for (let i = 0; i < secs * TICK_HZ; i++) { now += TICK_MS; steve.deliver(now); host.update(now); steve.update(now); if (act) act(i); } };
+  tick(3);
+  assert.ok(steve.state, 'joined');
+  // He presses Ready and changes his mind over and over, in the lobby.
+  tick(20, (i) => { if (i % 45 === 0) steve.send({ c: 'ready', on: !(steve.state.players[steve.me].ready) }); });
+  assert.deepEqual(steve.heard, []);
+  host.send({ c: 'ready', on: true });
+  steve.send({ c: 'ready', on: true });
+  tick(4);
+  assert.notEqual(host.state.phase, 'lobby');
+  tick(60, (i) => { if (i % 20 === 0) steve.send({ c: 'role', role: steve.state.players[steve.me].role }); });
+  assert.deepEqual(steve.heard, [], 'not once in a minute and a half');
+});
+
+test('(review 2) a host busy enough to answer everyone 3 s late sets off no reconnection, and a reconnection cannot set off quicker ones', () => {
+  const host = midGame();
+  let late = 3000;
+  const pages = [0, 1, 2, 3].map((i) => slowLink(host, `P${i}`, `dev-${i}`, () => late));
+  let now = 0;
+  for (let i = 0; i < 40 * TICK_HZ; i++) { now += TICK_MS; for (const p of pages) { p.deliver(now); p.update(now); } host.update(now); if (i === 90) host.send({ c: 'start' }); }
+  assert.deepEqual(pages.map((p) => p.heard), [[], [], [], []]);
+  // Each time a page goes stale again soon after joining, it waits twice as long, up to slackMax.
+  const fake = (stale, ranMs, slack) => ({ stale, ranMs, slack });
+  assert.equal(slackAfter(fake(null, 1000, 1)), 1);
+  assert.equal(slackAfter(fake('confirm', 5000, 1)), 2);
+  assert.equal(slackAfter(fake('confirm', 5000, 2)), 4);
+  assert.equal(slackAfter(fake('confirm', 5000, 4)), LINK.slackMax);
+  assert.equal(slackAfter(fake('confirm', LINK.staleSoonMs + 1, 4)), 1, 'after a calm spell, back to normal');
+  const slow = new ClientSession(memoryPair()[1], 'X', 'x', { slack: 2 });
+  slow.state = host.state;
+  slow.send({ c: 'role', role: 'x' });
+  assert.equal([...slow._wait.values()][0].lim, LINK.confirmMs * 2);
+});
+
+test('(review 3) the same name from an unknown device takes a connected place gone quiet: not $800 from another browser', () => {
+  const host = midGame();
+  const steve = join(host, 'Steve', 'phone-steve');
+  host.send({ c: 'start' });
+  let now = run(host, [steve], 2);
+  host.state.wave = 5;
+  // (A moment after his phone locks, one ping missed at most, a joiner called Steve from an unknown
+  // device is still a new player: too soon to tell. Seen on a copy of this game.)
+  {
+    const twin = midGame();
+    const s2 = join(twin, 'Steve', 'phone-steve');
+    let t2 = run(twin, [s2], 2);
+    t2 = run(twin, [], (LINK.quietTakeMs - 2500) / 1000, t2);
+    assert.equal(join(twin, 'Steve', 'chat-app-browser').me, 2, 'too soon to tell');
+  }
+  // Two pings missed: he opens the link in his chat app's own browser, which does not know his device.
+  now = run(host, [], LINK.quietTakeMs / 1000 + 0.5, now);
+  const cash = host.state.players[1].cash;
+  const back = join(host, 'Steve', 'chat-app-browser-2');
+  assert.equal(back.me, 1, 'his own place');
+  assert.equal(host.state.players[1].cash, cash, 'his own money');
+  assert.deepEqual(steve.heard, ['replaced']);
+  assert.equal(host.state.players[1].dev, deviceKey('chat-app-browser-2'), 'it is his device now');
+});
+
+test('(review 3) by the default name, no place is ever given to another device; by a chosen name, as before', () => {
+  const host = midGame();
+  const a = join(host, NEW_PLAYER_NAME, 'phone-a');
+  let now = run(host, [a], 1);
+  now = run(host, [], 6, now); // a has gone quiet
+  const b = join(host, NEW_PLAYER_NAME, 'phone-b');
+  assert.equal(b.me, 2, 'a second New Guy, not the first one\'s place');
+  assert.deepEqual(a.heard, []);
+  a.conn.close(); // and away
+  const c = join(host, NEW_PLAYER_NAME, 'phone-c');
+  assert.equal(c.me, 3, 'nor an away New Guy\'s');
+  assert.equal(host.state.players[1].dev, deviceKey('phone-a'), 'whose device is left alone');
+  // A place by the default name with no device (an old save) is still found by name.
+  const s = createGame({ seed: 1 });
+  addPlayer(s, 'Dave');
+  const old = addPlayer(s, 'Player');
+  s.players[old].on = false;
+  assert.equal(findPlace(s, 'Player', 'k-new').id, old);
+  // A chosen name finds an away place of another device (a browser whose storage was cleared).
+  const steve = join(host, 'Steve', 'phone-s');
+  steve.conn.close();
+  assert.equal(join(host, 'Steve', 'phone-s2').me, steve.me);
+});
+
+test('(review 4) a page joining again waits a minute for a hidden host before taking the game over', () => {
+  assert.equal(handOverNow({ missing: 1, waitedMs: 1e6, hostAway: false }), false, 'one "no such room" is not enough');
+  assert.equal(handOverNow({ missing: 2, waitedMs: 4000, hostAway: false }), true, 'a host that was in front: about 4 s');
+  assert.equal(handOverNow({ missing: 10, waitedMs: 30000, hostAway: true }), false, 'a hidden host: not at 30 s');
+  assert.equal(handOverNow({ missing: 2, waitedMs: LINK.hiddenHostWaitMs, hostAway: true }), true, 'but at a minute');
+  assert.equal(LINK.hiddenHostWaitMs, 60000);
+});
+
+test('(review 5) the session knows its page slept, whether or not anything said so first', () => {
+  let t = 0;
+  const host = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' } });
+  const steve = join(host, 'Steve', 'phone-steve', { clock: () => t });
+  for (let i = 0; i < 30; i++) { t += TICK_MS; steve.update(t); }
+  assert.equal(steve.slept, false);
+  // The phone locks for 40 s; on waking, the first thing the page reads is that its link closed.
+  t += 40000;
+  const closes = [];
+  steve.on('closed', (m) => closes.push(m));
+  steve.conn._closed();
+  assert.deepEqual(closes, [{ why: 'lost', slept: true }]);
+  assert.equal(afterClose('lost', { slept: true }), 'rejoin');
+  // Or its timer runs first: it still knows for LINK.wokeMs.
+  const gaz = join(host, 'Gaz', 'phone-gaz', { clock: () => t });
+  gaz.update(t); t += 40000; gaz.update(t);
+  const step = (ms) => { for (let x = 0; x < ms; x += 100) { t += 100; gaz.update(t); } };
+  step(LINK.wokeMs - 1000);
+  assert.equal(gaz.slept, true);
+  step(2000);
+  assert.equal(gaz.slept, false, 'and after that, a closed link is the host going');
+  assert.equal(afterClose('lost', { slept: false }), 'handover');
 });

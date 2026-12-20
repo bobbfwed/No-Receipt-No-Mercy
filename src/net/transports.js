@@ -302,9 +302,13 @@ function wrapPeerConn(dc) {
  * Hosts a game friends can join from anywhere with the room code.
  * @param {string} code room code, e.g. from makeRoomCode()
  * @param {(conn: Object) => void} onConnection called for each friend who joins
+ * @param {Object} [o]
+ * @param {() => void} [o.onTaken] (0.5.02) the room was open, this page lost its place with the
+ *   matchmaking service (a phone that slept), and on getting it back found the code taken by
+ *   another browser (the others took the game over meanwhile). The room is closed first.
  * @returns {Promise<{close: () => void}>} resolves once the room is registered
  */
-export function hostOnline(code, onConnection) {
+export function hostOnline(code, onConnection, { onTaken = null } = {}) {
   const Peer = peerLibrary();
   return new Promise((resolve, reject) => {
     const peer = new Peer(peerId(code), PEER_OPTIONS);
@@ -313,6 +317,13 @@ export function hostOnline(code, onConnection) {
     peer.on('connection', (dc) => dc.on('open', () => onConnection(wrapPeerConn(dc))));
     peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
     peer.on('error', (err) => {
+      // (0.5.02) Back with the broker, the code is someone else's now. PeerJS would go on trying
+      // for ever; this room is over.
+      if (ready && err.type === 'unavailable-id' && !peer.destroyed) {
+        peer.destroy();
+        if (onTaken) onTaken();
+        return;
+      }
       if (ready) return; // players already connected keep working without the broker
       // (code 'taken', 0.5.02: main.js tells a room code still held from any other failure.)
       const e = new Error(err.type === 'unavailable-id' ? 'That room code is already in use.' : `Could not open a room (${err.type || err.message}).`);
