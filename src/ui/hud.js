@@ -316,7 +316,7 @@ function createSoundMenu(sound) {
     const box = h('input', { type: 'radio', name: 'set-fps', value: String(v), onchange: () => { if (box.checked) fl.set(v); } });
     return h('label', { class: 'set-fps-opt' }, box, fpsLabel(v));
   });
-  const syncFps = () => { for (const l of fpsBoxes) { const b = l.firstChild; const on = Number(b.value) === fl.get(); if (b.checked !== on) b.checked = on; } };
+  const syncFps = () => { for (const l of fpsBoxes) { const b = l.firstChild; const on = Number(b.value) === fl.get(); if (b.checked !== on) b.checked = on; setClass(l, 'on', on); } };
   syncFps();
   fl.on(syncFps);
   const fpsRow = h('div', {
