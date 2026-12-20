@@ -365,7 +365,10 @@ function play(seed) {
       clock.at(clock.now + 2, clientTimer(third.client));
       clock.at(clock.now + 9, thinker(third.client));
     } else if (third && clock.now > thirdUntil) {
-      third.client.conn.close();
+      // (0.5.02) Half the time the host sends him home instead: the kick command, which the other
+      // client replays, must leave both copies the same.
+      if (rnd() < 0.5 && third.client.me >= 0 && host.state.players[third.client.me]?.on) { host.kick(third.client.me); stats.kicks = (stats.kicks || 0) + 1; }
+      else third.client.conn.close();
       third.client._gone = true;
       third = null;
       nextThird = clock.now + 20000 + rnd() * 60000;
@@ -385,7 +388,7 @@ for (let g = 0; g < GAMES; g++) {
   const r = play(seed);
   all.push(r);
   console.log(`seed ${seed}: ${r.secs} s of play to event ${r.wave}, ${r.commands} commands (${r.refused} of the host's refused), `
-    + `${r.compared} full comparisons, ${r.mismatches} checksum mismatches, ${r.copies} copies, ${r.joins - 1} mid-game joins, `
+    + `${r.compared} full comparisons, ${r.mismatches} checksum mismatches, ${r.copies} copies, ${r.joins - 1} mid-game joins (${r.kicks || 0} sent home by the host), `
     + `wire: ${r.wireCmds} laid or turned, ${r.turned} dads charged, ${r.wireOut} ran out; at most ${r.lines} wire machines, ${r.armed} buildings holding wire, ${r.live} live; `
     + `${r.reports.length} DIFFERENCES  (${Math.round((Date.now() - t0) / 1000)} s)`);
   for (const rep of r.reports.slice(0, 3)) {
