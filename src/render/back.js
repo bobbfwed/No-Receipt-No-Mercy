@@ -21,9 +21,9 @@
 // lamp, a "not supplied" mark, and items rising out of The Back as they are taken up (the stocked event).
 import {
   BACK, TICK_HZ, beltShape as backShape, overpassDirs, feedsInto, takesFrom, brandAt, itemMask, itemTop, unitsIn,
-  stockCap, makeTicks, bundleTicks, bundleOf, wireLive, BUILD,
+  stockCap, makeTicks, bundleTicks, bundleOf, wireLive, BUILD, SUPPLY_TRACKS,
 } from '../sim/index.js';
-import { SUPPLIES, stockTracks } from '../content/supplies.js';
+import { SUPPLIES, SUPPLY_MARKS, stockTracks } from '../content/supplies.js';
 import { TILE, INK, C, rr, paint, box, circle, line, label, text, hazard, makeSprite } from './paint.js';
 import { drawBeltTile, SP } from './buildings.js';
 import { stockMark, useMarks, markRadius, drawMark, drawMarkLamp } from './marks.js';
@@ -191,31 +191,14 @@ const BUNDLE_RING = ['#4b5058', '#4b5058', '#c98a4b', '#e8ecf0', '#ffc928'];
 const SLICE_FROM = [0, 0, Math.PI / 2, -Math.PI * 5 / 6, -Math.PI];
 
 /**
- * (0.5) Each supply's glyph for a bundle's slice, white on its colour, about five world pixels across,
- * centred on (0, 0): a bottle for Spite, a bolt for Cola, a coil for Cord, a barbed cross for Wire.
+ * Each supply's mark on a bundle's slice, white on its colour, about five world pixels across:
+ * (0.5.02) the symbol of what the supply does for security (SUPPLY_MARKS in content/supplies.js: a
+ * hit, fast-forward, a two-way arrow, a fence), the same symbols as the machines' icons, the sheet
+ * and the handbook. (In 0.5 a bottle, a bolt, a coil and a barbed cross: what the supply was.) Made
+ * on first use (Path2D is the browser's), in SUPPLY_TRACKS order.
  */
-const GLYPH = [
-  (g) => {
-    g.beginPath();
-    g.moveTo(-0.9, -3); g.lineTo(0.9, -3); g.lineTo(0.9, -1.6); g.quadraticCurveTo(2.3, -1, 2.3, 0.6);
-    g.lineTo(2.3, 3); g.lineTo(-2.3, 3); g.lineTo(-2.3, 0.6); g.quadraticCurveTo(-2.3, -1, -0.9, -1.6);
-    g.closePath();
-  },
-  (g) => {
-    g.beginPath();
-    g.moveTo(1, -3.4); g.lineTo(-2, 0.6); g.lineTo(-0.1, 0.6); g.lineTo(-1, 3.4); g.lineTo(2, -0.6); g.lineTo(0.1, -0.6);
-    g.closePath();
-  },
-  (g) => {
-    g.beginPath(); g.arc(0, 0, 2.6, 0, TAU); g.arc(0, 0, 1.1, 0, TAU, true);
-  },
-  (g) => {
-    g.beginPath();
-    g.moveTo(-2.8, -1); g.lineTo(-1, -2.8); g.lineTo(0, -1.8); g.lineTo(1, -2.8); g.lineTo(2.8, -1); g.lineTo(1.8, 0);
-    g.lineTo(2.8, 1); g.lineTo(1, 2.8); g.lineTo(0, 1.8); g.lineTo(-1, 2.8); g.lineTo(-2.8, 1); g.lineTo(-1.8, 0);
-    g.closePath();
-  },
-];
+let glyphs = null;
+const glyph = (n) => (glyphs || (glyphs = SUPPLY_TRACKS.map((t) => new Path2D(SUPPLY_MARKS[t]))))[n];
 
 /**
  * (0.5) A bundle: one round token split into a slice for each supply in it, each in that supply's
@@ -248,10 +231,12 @@ function paintBundle(g, code, dot = false) {
     const a = from + (k + 0.5) * step, at = n === 2 ? 4.2 : 4.6;
     g.save();
     g.translate(Math.cos(a) * at, Math.sin(a) * at);
-    g.scale(n === 2 ? 0.95 : 0.8, n === 2 ? 0.95 : 0.8);
-    GLYPH[ns[k]](g);
-    g.fillStyle = '#ffffff'; g.fill('evenodd');
-    g.lineWidth = 0.8; g.strokeStyle = INK; g.stroke();
+    const m = n === 2 ? 0.56 : 0.47;
+    g.scale(m, m);
+    const p = glyph(ns[k]);
+    g.lineJoin = 'round';
+    g.lineWidth = 1.5 / m; g.strokeStyle = INK; g.stroke(p);
+    g.fillStyle = '#ffffff'; g.fill(p);
     g.restore();
   }
   // A glint of shrink-wrap over the top.

@@ -15,8 +15,9 @@ import { BUILD, TUNE, levelOf, spentOn, statsOf, tracksOf, carriesWire } from '.
 import { stockRows, dropInfo, trackName, trackNumbers, reinforceInfo, upgradeInfo, wireWhyText, partInfo, itemColors } from '../content/supplies.js';
 import { supplyRoute, SUPPLY_WORDS, SUPPLY_SHORT } from '../render/hatches.js';
 import { h, setText, setClass, money } from './dom.js';
-import { buildingIcon } from './icons.js';
-import { WIRE_CYCLE, wireArrow, wireName, wirePicker } from './wiretool.js';
+import { buildingIcon, supplyBadge } from './icons.js';
+import { firstLine } from '../content/facts.js';
+import { WIRE_CYCLE, wireArrow, wireName, wireLabel, wirePicker } from './wiretool.js';
 import { SIDE_KEY, BACK_SHEETS } from './input.js';
 import { prefs } from './prefs.js';
 
@@ -139,6 +140,8 @@ export function createTouchControls({ input, session, renderer, playSound = () =
   const sheetHead = h('div', { class: 'ts-head' });
   const sheetBtns = h('div', { class: 'ts-btns' });
   const sheetNote = h('p', { class: 'ts-note' });
+  // (0.5.02) What it is for, in one sentence (firstLine): shown on a phone's compact sheet too.
+  const sheetWhat = h('p', { class: 'ts-what' });
   // What it works at now (its stock from The Back counted): one entry per track, and the gym bro
   // hits it survives.
   const sheetNums = h('p', { class: 'ts-nums hidden' });
@@ -153,19 +156,66 @@ export function createTouchControls({ input, session, renderer, playSound = () =
   let wireHover = null; // the direction pointed at, or null
   let pickerKey = '', picker = null;
   const wireNote = h('small', { class: 'ts-wnote' });
+  // (0.5.02, the owner after a game on phones: "After choosing the direction for the wire, the window
+  // gets grayed out, and it's not obvious that the X needs to be clicked to move on.") A direction is
+  // tried only while it is pointed at: the mouse over it, a finger held on it, or the keyboard's focus
+  // on it. Choosing one (a click, a tap, or lifting a finger that was held on it) sends it and ends
+  // the trying at once, so the sheet is itself again; a finger slid off before it lifts chooses
+  // nothing. Until then a tap kept the button focused, and focus kept the sheet faded until something
+  // else was tapped; a finger held on a direction to see it, as the line under the picker said to,
+  // could lift without a click at all, leaving the old direction lit and the new one described.
+  // `chosen`: the direction just chosen, which pointing at again does not try until the pointer has
+  // left it (the mouse is still resting on it).
+  let chosen = null;
+  const endTry = () => { if (wireHover !== null) { wireHover = null; setClass(sheet, 'peek', false); noteWire(); } };
   const wireBtns = WIRE_CYCLE.map((d) => {
-    const b = h('button', { type: 'button', class: 'ts-wd', 'aria-pressed': 'false', 'aria-label': `Wire ${wireName(d)}` }, wireArrow(d));
-    // While a direction is pointed at, the rest of the sheet fades (.peek) so the floor under it,
-    // where the preview is drawn, can be seen: on a phone the sheet covers most of the floor.
-    const point = () => { wireHover = d; setClass(sheet, 'peek', true); noteWire(); };
-    const away = () => { if (wireHover === d) { wireHover = null; setClass(sheet, 'peek', false); noteWire(); } };
-    b.addEventListener('pointerenter', point);
-    b.addEventListener('pointerleave', away);
-    b.addEventListener('pointercancel', away);
-    b.addEventListener('focus', point);
-    b.addEventListener('blur', away);
-    // A refused direction is still sent: DEB says why, in her own words.
-    b.addEventListener('click', () => { if (wireAt) act({ c: 'wire', x: wireAt.x, y: wireAt.y, d }, 'rotate'); });
+    const b = h('button', { type: 'button', class: `ts-wd${d < 0 ? ' ts-wnone' : ''}`, 'aria-pressed': 'false', 'aria-label': d < 0 ? 'No wire' : `Wire ${wireName(d)}` },
+      // ("No wire" in words: the ✕ it had was taken for the sheet's close button.)
+      d < 0 ? wireLabel(d).map((w) => h('span', null, w)) : wireArrow(d));
+    // While a direction is tried, the rest of the sheet fades (.peek) so the floor under it, where
+    // the preview is drawn, can be seen: on a phone the sheet covers most of the floor.
+    const point = () => { if (chosen === d) return; wireHover = d; setClass(sheet, 'peek', true); noteWire(); };
+    const away = () => { if (chosen === d) chosen = null; if (wireHover === d) endTry(); };
+    const choose = () => {
+      chosen = d;
+      endTry();
+      // A refused direction is still sent: DEB says why, in her own words.
+      if (wireAt) act({ c: 'wire', x: wireAt.x, y: wireAt.y, d }, 'rotate');
+    };
+    let fingerAt = 0; // when a finger chose it, so the click that follows is not a second choice
+    let downBox = null; // where the button was when the finger went down on it
+    b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') point(); });
+    b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') away(); });
+    b.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      // (No scrolling, text selection or the browser's own menu while a finger rests on it.)
+      e.preventDefault();
+      chosen = null;
+      downBox = b.getBoundingClientRect();
+      point();
+    });
+    b.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'mouse') return;
+      // A finger keeps sending to the button it went down on wherever it moves: lifted over the
+      // button it chooses, lifted anywhere else it chooses nothing.
+      // (Where it is now, or was when pressed: should the layout ever move it under the finger.)
+      const inBox = (r) => !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      const over = inBox(b.getBoundingClientRect()) || inBox(downBox);
+      downBox = null;
+      fingerAt = performance.now();
+      if (over) choose(); else { chosen = null; endTry(); }
+      b.blur();
+    });
+    b.addEventListener('pointercancel', () => { chosen = null; endTry(); });
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    // Only the keyboard's focus tries a direction (a tap or a click focuses a button too, on some
+    // browsers after the finger has lifted, and must not start trying it again).
+    b.addEventListener('focus', () => { let kb = false; try { kb = b.matches(':focus-visible'); } catch { /* an old browser: no preview by focus */ } if (kb) point(); });
+    b.addEventListener('blur', () => { if (chosen === d) chosen = null; if (wireHover === d) endTry(); });
+    b.addEventListener('click', () => {
+      if (fingerAt && performance.now() - fingerAt < 1500) { fingerAt = 0; return; }
+      choose();
+    });
     return b;
   });
   const sheetWire = h('div', { class: 'ts-wire hidden' },
@@ -198,10 +248,13 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     const no = picker.filter((e) => e.why);
     let text;
     if (p && p.why) text = `${p.arrow} ${wireWhyText(p.why)}`;
-    else if (p) text = p.d < 0 ? 'No wire: dads walk straight through' : `Wire runs ${p.name}: the floor shows it, and the dads' way round`;
-    else if (no.length && no.length < 4) text = `Greyed (${no.map((e) => e.arrow).join(' ')}): ${wireWhyText(no[0].why)}`;
+    else if (p) {
+      text = p.d < 0 ? 'No wire: dads walk straight through' : `Wire runs ${p.name}: the floor shows it, and the dads' way round`;
+      // (0.5.02) A finger held on a direction: lifting it there chooses it.
+      if (isCoarse()) text += '. Lift to choose it, slide off to keep the old one.';
+    } else if (no.length && no.length < 4) text = `Greyed (${no.map((e) => e.arrow).join(' ')}): ${wireWhyText(no[0].why)}`;
     else if (no.length) text = wireWhyText(no[0].why);
-    else text = `The way its Razor Wire runs. ${isCoarse() ? 'Hold a finger on one' : 'Point at one'} to see it on the floor.`;
+    else text = `The way its Razor Wire runs. ${isCoarse() ? 'Hold a finger on one' : 'Point at one'} to see it on the floor, ${isCoarse() ? 'lift' : 'click'} to choose it.`;
     setText(wireNote, text);
   }
 
@@ -229,6 +282,15 @@ export function createTouchControls({ input, session, renderer, playSound = () =
       if (e.why) { btn.setAttribute('aria-disabled', 'true'); btn.title = `${e.name}: ${wireWhyText(e.why)}`; } else { btn.removeAttribute('aria-disabled'); btn.title = e.d < 0 ? 'No wire' : `Wire runs ${e.name}`; }
     });
     noteWire();
+  }
+
+  /**
+   * (0.5.02) The middle of a sheet's heading: its name and whatever goes beside it on top, and under
+   * them the line on what it is for (sheetWhat), beside the icon and the buttons, so that line costs
+   * the sheet no row of its own on a phone on its side.
+   */
+  function main(...top) {
+    return h('div', { class: 'ts-main' }, h('div', { class: 'ts-top' }, ...top.filter(Boolean)), sheetWhat);
   }
 
   function act(cmd, sound) {
@@ -260,6 +322,7 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     if (sig === sheetSig) return;
     sheetSig = sig;
     showPart(false);
+    setText(sheetWhat, firstLine(b.k));
     // (0.5) One line on how The Back supplies it (none for a building that takes no supplies).
     setText(sheetFeed, route ? SUPPLY_WORDS[route] : '');
     setClass(sheetFeed, 'hidden', !route);
@@ -267,7 +330,7 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     // (replaceChildren would write a null out as the word "null")
     sheetHead.replaceChildren(...[
       h('span', { class: 'ts-icon', html: buildingIcon(b.k) }),
-      h('b', null, def.name),
+      main(...[h('b', null, def.name),
       upg ? (upg.u > 0 ? h('span', { class: 'ts-lv', title: `Upgraded ${upg.u} of ${upg.max} levels` }, `upgraded ${upg.u}/${upg.max}`) : null)
         : lv > 1 ? h('span', { class: 'ts-lv' }, `level ${lv}`) : null,
       // (Not "level": that is the stock's on a security building.)
@@ -276,7 +339,7 @@ export function createTouchControls({ input, session, renderer, playSound = () =
       // On a phone (0.4): the stock in one line of dots, the rows themselves behind DETAILS.
       stockSummary(stock),
       // (0.5) And how it is supplied, in a word (the sentence is behind DETAILS).
-      route ? h('span', { class: `ts-feedchip${route === 'none' ? ' none' : ''}`, title: SUPPLY_WORDS[route] }, SUPPLY_SHORT[route]) : null,
+      route ? h('span', { class: `ts-feedchip${route === 'none' ? ' none' : ''}`, title: SUPPLY_WORDS[route] }, SUPPLY_SHORT[route]) : null]),
       detailsBtn(),
       h('button', { type: 'button', class: 'ts-x', 'aria-label': 'Close', onclick: () => input.select(null) }, '×'),
     ].filter(Boolean));
@@ -339,7 +402,7 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     if (!rows.length) return null;
     return h('span', { class: 'ts-sum', 'aria-label': rows.map((r) => `${r.name} ${r.units} of ${r.cap}`).join(', ') },
       ...rows.map((r) => h('span', { class: `ts-sumi${r.units ? '' : ' empty'}`, title: `${r.name}: ${r.units} of ${r.cap}${r.tierName ? `, ${r.tierName}` : ''}` },
-        h('i', { style: { background: r.color } }), String(r.units))));
+        h('i', { html: supplyBadge(r.track) }), String(r.units))));
   }
 
   /**
@@ -349,7 +412,7 @@ export function createTouchControls({ input, session, renderer, playSound = () =
   function renderStock(rows) {
     setClass(sheetStock, 'hidden', !rows.length);
     sheetStock.replaceChildren(...rows.map((r) => h('div', { class: `ts-srow${r.units ? '' : ' empty'}` },
-      h('span', { class: 'ts-sdot', style: { background: r.color } }),
+      h('span', { class: 'ts-sdot', html: supplyBadge(r.track) }),
       h('b', { class: 'ts-sname' }, r.name),
       h('small', { class: 'ts-stier' }, r.tierName || 'none'),
       h('span', { class: 'ts-gauge', 'aria-label': `${r.units} of ${r.cap}` },
@@ -397,10 +460,10 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     if (sig === sheetSig) return;
     sheetSig = sig;
     showPart(true, info.side !== undefined);
+    setText(sheetWhat, firstLine(p.k));
     sheetHead.replaceChildren(...[
       h('span', { class: 'ts-icon', html: buildingIcon(p.k) }),
-      h('b', null, def.name),
-      owner && s.players.length > 1 ? h('span', { class: 'ts-owner' }, `${owner.name}'s`) : null,
+      main(h('b', null, def.name), owner && s.players.length > 1 ? h('span', { class: 'ts-owner' }, `${owner.name}'s`) : null),
       h('button', { type: 'button', class: 'ts-x', 'aria-label': 'Close', onclick: () => input.select(null) }, '×'),
     ].filter(Boolean));
     sheetPart.replaceChildren(...info.rows.map((r) => h('div', { class: 'ts-prow' },
@@ -431,11 +494,11 @@ export function createTouchControls({ input, session, renderer, playSound = () =
     if (sig === sheetSig) return;
     sheetSig = sig;
     showPart(false);
+    setText(sheetWhat, firstLine('drop'));
     setClass(sheetFeed, 'hidden', true);
     sheetHead.replaceChildren(
       h('span', { class: 'ts-icon', html: buildingIcon('drop') }),
-      h('b', null, 'Returns Drop'),
-      h('span', { class: 'ts-lv' }, `level ${d.lv} of ${d.max}`),
+      main(h('b', null, 'Returns Drop'), h('span', { class: 'ts-lv' }, `level ${d.lv} of ${d.max}`)),
       h('button', { type: 'button', class: 'ts-x', 'aria-label': 'Close', onclick: () => input.select(null) }, '×'));
     setText(sheetNote, `${d.perMin} junk a minute comes down it.${d.next ? ` One more level: ${d.next} a minute.` : ' It is as fast as it goes.'}`);
     setClass(sheetNote, 'hidden', false);

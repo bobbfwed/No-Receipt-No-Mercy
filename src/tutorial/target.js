@@ -212,9 +212,10 @@ export function arrowTarget(st, s, marks, { tool = null, selected = null, touch 
 }
 
 /**
- * A mark in The Back (0.4), with the player looking at The Back. Its parts have no card: a wrong
- * one is taken out with a right-click (a finger: the Remove tool, then the part), or turned with R
- * with the mouse over it, nothing held (the lesson's hint says so).
+ * A mark in The Back (0.4), with the player looking at The Back. A wrong part is taken out with a
+ * right-click (a finger: the Remove tool, then the part), or turned with R with the mouse over it,
+ * nothing held (the lesson's hint says so). (Since 0.5.02 every part has a card whose Rotate turns it
+ * too, and a lesson says so; the arrow keeps to the ways the hints word it.)
  */
 function backTarget(s, marks, m, tool, touch) {
   const at = partAt(s, m.x, m.y);

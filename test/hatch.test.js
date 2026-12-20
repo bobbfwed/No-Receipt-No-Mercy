@@ -727,6 +727,132 @@ test('the fuzz keeps count: every tick, items appear and go only as the made, st
   assert.ok(events > 200, `${events} events`);
 });
 
+// ---- Turning a placed belt (0.5.02, the owner: "a player should be able to click [a belt] and rotate it
+// just like other buildings") -------------------------------------------------------------------------
+
+/** Turns the part on (x, y) in The Back a quarter turn with the rotate command, as the sheet's Rotate does. */
+const turnB = (s, x, y) => applyCommand(s, 0, { c: 'rotate', f: 1, x, y });
+
+test('the rotate command turns a placed belt a quarter turn clockwise, and its items stay on it, each on its own row', () => {
+  const s = blank();
+  const p = lay(s, 5, 5, 'conv', E);
+  p.it = [SPITE, 200, COLA, 100]; p.it2 = [CORD, 150];
+  const v = s.backVer;
+  for (const d of [S, W, N, E]) {
+    assert.deepEqual(turnB(s, 5, 5), { ok: true });
+    assert.equal(p.d, d, 'clockwise: east, south, west, north');
+    assert.deepEqual(p.it, [SPITE, 200, COLA, 100], 'the left row keeps its items, where they were');
+    assert.deepEqual(p.it2, [CORD, 150], 'and the right row its');
+  }
+  assert.equal(s.backVer, v + 4, 'each turn moves the layout on (the lane order is worked out again)');
+  // What has no facing, or is not there, does not turn: an Overpass, a Clearance Bin, a Returns Drop, nothing.
+  lay(s, 7, 5, 'over'); lay(s, 8, 5, 'bin'); lay(s, 9, 5, 'drop');
+  for (const x of [7, 8, 9, 10]) assert.deepEqual(turnB(s, x, 5), { ok: false, why: 'empty' }, `x ${x}`);
+  assert.equal(turnB(s, 99, 5).why, 'bounds');
+  // Everything else in The Back with a facing turns the same way.
+  let x = 1;
+  for (const k of Object.keys(BUILD).filter((k) => BUILD[k].back && BUILD[k].rot)) {
+    const q = lay(s, x, 9, k, E);
+    assert.ok(turnB(s, x, 9).ok, k);
+    assert.equal(q.d, S, k);
+    x++;
+  }
+  // Like any turn: not while paused, not for Head Office.
+  s.pause = { by: 0 };
+  assert.equal(turnB(s, 5, 5).why, 'paused');
+  delete s.pause;
+  s.players[0].side = 'office';
+  assert.equal(turnB(s, 5, 5).why, 'office');
+});
+
+test('a belt turned under its items carries them on the new way, each on its row', () => {
+  const s = blank();
+  // A line east along row 5 into a bin; its middle tile is turned south, onto a belt down into a second bin.
+  row(s, 3, 7, 5, E); lay(s, 8, 5, 'bin');
+  lay(s, 5, 6, 'conv', S); lay(s, 5, 7, 'bin');
+  const mid = at(s, 5, 5);
+  mid.it = [SPITE, 230]; mid.it2 = [COLA, 230];
+  const ev = [];
+  assert.ok(turnB(s, 5, 5).ok);
+  run(s, 30, ev);
+  const binned = ev.filter((e) => e.e === 'binned');
+  assert.deepEqual(binned.map((e) => e.i).sort(), [idx(s, 5, 7), idx(s, 5, 7)], 'both went down into the second bin');
+  // Turned south the left row is on the east side: it stays the left row all the way.
+  mid.it = [SPITE, 0];
+  run(s, 5);
+  assert.equal(at(s, 5, 6).it.length + mid.it.length, 2, 'the Spite rides the left row on');
+  assert.equal(at(s, 5, 6).it2.length + mid.it2.length, 0, 'and never the right');
+});
+
+test('the fuzz keeps count while belts are turned at random by the rotate command: nothing lost, made up or stuck', () => {
+  // (As the fuzz above: no machines or drops, so every item that comes or goes has an event.)
+  const kinds = FUZZ_KINDS.filter((k) => !BUILD[k].supply);
+  let turns = 0, events = 0;
+  for (let seed = 301; seed <= 330; seed++) {
+    const { s, r } = fuzzWorld(seed, kinds, false);
+    const since = new Map();
+    for (let t = 0; t < 600; t++) {
+      fuzzInputs(s, r, t, t < 400);
+      if (t < 400) fuzzInputs(s, r, 3, true);
+      // Every few ticks a random belt (or any part with a facing) is turned once or more, as a player
+      // pressing Rotate on its sheet would; most of the time one carrying items.
+      if (t % 4 === 1) {
+        const x = 1 + r(18), y = 1 + r(10), p = at(s, x, y);
+        if (p && BUILD[p.k].rot) {
+          const before = itemCount(s);
+          for (let n = 1 + r(3); n > 0; n--) { assert.ok(turnB(s, x, y).ok); turns++; }
+          assert.equal(itemCount(s), before, `seed ${seed}, tick ${t}: a turn changes no count`);
+        }
+      }
+      const before = itemCount(s), ev = [];
+      stepBack(s, ev);
+      let delta = 0;
+      for (const e of ev) {
+        if (e.e === 'stocked' || e.e === 'binned') delta--;
+        else if (e.e === 'made') delta += s.back[e.i].k === 'bogo' ? 1 : -1;
+      }
+      events += ev.length;
+      assert.equal(itemCount(s), before + delta, `seed ${seed}, tick ${t}: ${ev.map((e) => e.e).join(' ')}`);
+      // Nothing a turn left behind waits while it has room or a taker (a belt turned to face nothing
+      // keeps its items, rightly: that is not counted, as movable() only lists what could move).
+      const now = new Set(movable(s));
+      for (const k of [...since.keys()]) if (!now.has(k)) since.delete(k);
+      for (const k of now) {
+        const n = (since.get(k) || 0) + 1;
+        since.set(k, n);
+        assert.ok(n <= 12, `seed ${seed}, tick ${t}: ${k} has waited ${n} ticks with room or a taker after a turn`);
+      }
+      // Every belt row stays in order with its gap (two closer only across a ring's break, by a step at most).
+      for (const p of s.back) {
+        if (!p || p.k !== 'conv') continue;
+        for (const it of [p.it, p.it2]) for (let k = 3; k < it.length; k += 2) assert.ok(it[k - 2] - it[k] >= GAP - BACK.step, `seed ${seed}, tick ${t}: a row out of order`);
+      }
+    }
+  }
+  assert.ok(turns > 1000, `${turns} turns`);
+  assert.ok(events > 200, `${events} events`);
+});
+
+test('turning belts is the same on every copy: a host and a joined player turning belts mid-run agree', () => {
+  for (let seed = 401; seed <= 410; seed++) {
+    const { s, r } = fuzzWorld(seed);
+    for (let t = 0; t < 120; t++) { fuzzInputs(s, r, t); stepBack(s, []); }
+    const c = JSON.parse(JSON.stringify(s));
+    const rc = (n) => Math.floor(rand(c) * n);
+    for (let t = 120; t < 420; t++) {
+      fuzzInputs(s, r, t); fuzzInputs(c, rc, t);
+      if (t % 7 === 0) {
+        const x = 1 + r(18), y = 1 + r(10);
+        rc(18); rc(10);
+        turnB(s, x, y); turnB(c, x, y);
+      }
+      stepBack(s, []); stepBack(c, []);
+      assert.equal(checksum(c), checksum(s), `seed ${seed}: drifts at ${t}`);
+    }
+    assert.equal(JSON.stringify(c.back), JSON.stringify(s.back));
+  }
+});
+
 test('the fuzz copied through JSON at a random tick, with every new part in it, carries on identically', () => {
   for (let seed = 201; seed <= 225; seed++) {
     const { s, r } = fuzzWorld(seed);

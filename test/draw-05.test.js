@@ -145,9 +145,12 @@ test("a part's sheet: a Bundler's hands, what it makes and how long; a BOGO Mach
   put(s, 'sprinkler', 8, 7, 0, false);
   info = partInfo(s.back[at(s, 8, 8)], s, at(s, 8, 8));
   assert.deepEqual(info.rows.map((r) => r.text), ['nothing', 'Pepper Sprinkler']);
-  assert.equal(partInfo({ k: 'conv' }, s, 0), null);
+  // (0.5.02) Every part has a sheet, so every part can be turned in place: a belt's rows, for one.
+  assert.deepEqual(partInfo({ k: 'conv', it: [singleSupply('dmg', 1), 200], it2: [] }, s, 0).rows.map((r) => r.text), ['1 item, Store Brand Bottled Spite in front', 'empty']);
+  assert.equal(partInfo({ k: 'drop' }, s, 0), null, 'a Returns Drop has a sheet of its own');
   assert.equal(partInfo(null, s, 0), null);
-  assert.deepEqual([...BACK_SHEETS].sort(), ['bogo', 'bundle', 'drop', 'intern', 'shove']);
+  assert.deepEqual([...BACK_SHEETS].sort(), Object.keys(BUILD).filter((k) => BUILD[k].back).sort());
+  for (const k of BACK_SHEETS) if (k !== 'drop') assert.ok(partInfo({ k, d: 0 }, s, 0), `${k} has rows for its sheet`);
 });
 
 test("a bundle's name and swatch: every supply with its own brand", () => {
@@ -234,17 +237,20 @@ test('E flips the Side Shover under the mouse, or the one whose sheet is open; h
   assert.equal(r.sent.length, n);
 });
 
-test('a click in The Back opens a sheet for a working part, not for a belt', () => {
+// (0.5.02, the owner: a belt should be clicked and turned like other buildings) Every part opens a
+// sheet now, a belt and a machine included; empty floor closes it.
+test('a click in The Back opens a sheet for any part, a belt and a machine included', () => {
   const s = game();
   put(s, 'conv', 4, 4, 0); put(s, 'bundle', 5, 4, 0); put(s, 'bogo', 6, 6, 0); put(s, 'intern', 8, 8, 0); put(s, 'still', 10, 10, 0);
   const r = rig(s);
   r.input.setFloor(1);
   const click = (x, y) => { r.mouse.down(x, y); r.mouse.up(x, y); return r.input.selected; };
-  assert.equal(click(4, 4), null);
+  assert.deepEqual(click(4, 4), { x: 4, y: 4 }, 'a belt');
   assert.deepEqual(click(5, 4), { x: 5, y: 4 });
   assert.deepEqual(click(6, 6), { x: 6, y: 6 });
   assert.deepEqual(click(8, 8), { x: 8, y: 8 });
-  assert.equal(click(10, 10), null, 'a machine has no sheet');
+  assert.deepEqual(click(10, 10), { x: 10, y: 10 }, 'a machine');
+  assert.equal(click(12, 12), null, 'empty floor closes it');
 });
 
 test("the handbook's words for 0.5: the new parts' numbers from the rules, bundles, hatches, and nothing about Dumbwaiters", () => {

@@ -13,11 +13,29 @@ import {
  */
 // (`n`: the supply's place in an item's number, SUPPLY_TRACKS in back.js, 0.5; until then `type`,
 // the old item number's tens.)
+// (0.5.02) `does`: what a security building holding it does better, the end of the sentence "Security
+// holding it ...", for the first line players read about each machine (firstLine in facts.js).
 export const SUPPLIES = {
-  dmg: { n: 0, name: 'Bottled Spite', word: 'SPITE', color: '#e0402f', gives: 'damage' },
-  spd: { n: 1, name: 'Rage Cola', word: 'COLA', color: '#3fae49', gives: 'speed' },
-  rng: { n: 2, name: 'Extension Cord', word: 'CORD', color: '#ff8c1a', gives: 'range' },
-  wire: { n: 3, name: 'Razor Wire', word: 'WIRE', color: '#a855f7', gives: 'dads' },
+  dmg: { n: 0, name: 'Bottled Spite', word: 'SPITE', color: '#e0402f', gives: 'damage', does: 'hits harder' },
+  spd: { n: 1, name: 'Rage Cola', word: 'COLA', color: '#3fae49', gives: 'speed', does: 'fires faster' },
+  rng: { n: 2, name: 'Extension Cord', word: 'CORD', color: '#ff8c1a', gives: 'range', does: 'reaches further' },
+  wire: { n: 3, name: 'Razor Wire', word: 'WIRE', color: '#a855f7', gives: 'dads', does: 'turns dads away' },
+};
+
+/**
+ * (0.5.02, the owner: the machines' icons should say what they are for) One symbol for what each
+ * supply does to the security holding it, the same everywhere a supply is shown (the machines' icons,
+ * a building's stock on its sheet, the handbook, the slices of a bundle on a belt), so a player
+ * learns four symbols once: a hit for Bottled Spite (damage), fast-forward for Rage Cola (speed), a
+ * two-way arrow for Extension Cord (reach) and a fence for Razor Wire (it stops dads). Path data in
+ * a box from -5 to 5 round (0, 0) (the pieces of one may overlap: filled with the nonzero rule), filled white with a dark outline behind it (SVG in icons.js,
+ * Path2D on the canvas in render/back.js). By track.
+ */
+export const SUPPLY_MARKS = {
+  dmg: 'M0 -5.2L0.9 -2.1L3.7 -3.7L2.1 -0.9L5.2 0L2.1 0.9L3.7 3.7L0.9 2.1L0 5.2L-0.9 2.1L-3.7 3.7L-2.1 0.9L-5.2 0L-2.1 -0.9L-3.7 -3.7L-0.9 -2.1Z',
+  spd: 'M-5 -4.3L-0.4 0L-5 4.3ZM0.4 -4.3L5 0L0.4 4.3Z',
+  rng: 'M-5.2 0L-2 -3.4V-1.3H2V-3.4L5.2 0L2 3.4V1.3H-2V3.4Z',
+  wire: 'M-5 -3.3L-4.3 -4.9L-3.6 -3.3V4.7H-5ZM-2.13 -3.3L-1.43 -4.9L-0.73 -3.3V4.7H-2.13ZM0.73 -3.3L1.43 -4.9L2.13 -3.3V4.7H0.73ZM3.6 -3.3L4.3 -4.9L5 -3.3V4.7H3.6ZM-5.3 -2.1H5.3V-0.8H-5.3ZM-5.3 1.3H5.3V2.6H-5.3Z',
 };
 
 /**
@@ -214,7 +232,10 @@ const secsOf = (ticks) => `${Math.round((ticks / TICK_HZ) * 10) / 10} s`;
  * left or 1 right; absent for the others) }. A Bundler: each hand, what it is making and how long is
  * left, or what it will make next and how long that takes, and what waits at its front. A BOGO
  * Machine: what it is copying and how long is left, and the copies waiting. A Side Shover: its hands
- * and its side. An Unpaid Intern: what he holds and the security he hands up to. Null for anything else.
+ * and its side. An Unpaid Intern: what he holds and the security he hands up to. (0.5.02) A belt: each
+ * row's items; an Overpass: each lane's; a Splitter, Side Swapper or Shuffler: its hands; a machine:
+ * the junk waiting, what it is making and what waits at its front; a Clearance Bin: one line. Null for
+ * anything else (a Returns Drop has a sheet of its own: dropInfo).
  */
 export function partInfo(p, s, i) {
   if (!p) return null;
@@ -252,6 +273,25 @@ export function partInfo(p, s, i) {
       rows: [item('Holding', p.h, 'nothing'), line('Hands up to', up.length ? up.join(', ') : 'no security over him or beside him')],
       note: `He takes what security over him or beside him can use off the belt behind him and hands it up, taking turns between them; anything else that the tile in front of him wants, he puts there. ${BACK.internSecs} s an item.`,
     };
+  }
+  // (0.5.02) Every other part has a sheet too, so that it can be turned in place: what is on it.
+  // A row or lane of a belt: how many items, and the one at the front.
+  const lane = (label, it) => {
+    const n = it ? it.length >> 1 : 0;
+    return { label, code: n ? it[0] : 0, text: n ? `${plural(n, 'item')}, ${itemName(it[0])} in front` : 'empty' };
+  };
+  if (p.k === 'conv') return { rows: [lane('Left row', p.it), lane('Right row', p.it2)], note: 'Rotate turns it with everything on it: each item stays on its row.' };
+  if (p.k === 'over') return { rows: [lane('North-south, on top', [...(p.b || []), ...(p.b2 || [])]), lane('East-west, underneath', [...(p.a || []), ...(p.a2 || [])])], note: 'Each lane runs the way the belt feeding it runs.' };
+  if (p.k === 'split') return { rows: [item('Holding', p.h, 'nothing')], note: 'Deals to its front, left and right in turn, skipping a way that will not take it.' };
+  if (p.k === 'swap' || p.k === 'shuffle') return { rows: [item('Left hand', p.h), item('Right hand', p.h2)], note: '' };
+  if (p.k === 'bin') return { rows: [line('Takes', 'anything, from any side')], note: '' };
+  const def = Object.hasOwn(BUILD, p.k) ? BUILD[p.k] : null;
+  if (def && def.supply) {
+    const made = singleSupply(def.supply, 1);
+    const rows = [line('Junk waiting', String(p.n | 0))];
+    if (p.t > 0) rows.push({ label: 'Making', code: made, text: `${itemName(made)} · ${secsOf(p.t)} left` });
+    if (p.out) rows.push(item('Made, waiting to go out', p.out));
+    return { rows, note: '' };
   }
   return null;
 }
