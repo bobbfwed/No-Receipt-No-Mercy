@@ -72,6 +72,7 @@ Answered on 15 December 2026 and left as built: a machine straight into a Bundle
 - Nothing on screen shows that a gym bro is resting between hits or has used up his hits; players only see him walk round crates.
 - The training shift does not teach the cards.
 - On a phone the Head Office planner is cramped.
+- On a phone the sheets of the Clearance Bin and the Overpass put the close button on a row of its own, which leaves a blank gap above the text (seen in the 0.5.02 browser check).
 - On a phone, when a lesson shows a long hint, a sliver of the lesson panel's More button may show under it (seen in 0.3.03; the lessons have been rewritten since).
 
 **Other:**
