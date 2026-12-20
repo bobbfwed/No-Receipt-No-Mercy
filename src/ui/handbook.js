@@ -20,7 +20,7 @@ const bundleSample = supplyCode(1, 2, 1);
 import { worded } from '../content/touch.js';
 import { versionText } from '../version.js';
 import { h, money } from './dom.js';
-import { buildingIcon } from './icons.js';
+import { buildingIcon, supplyBadge } from './icons.js';
 import { shopperPortrait } from './portrait.js';
 import { HOLIDAY_INFO, outfitText } from '../content/holidays.js';
 import { cardsNote } from '../content/cards.js';
@@ -62,7 +62,8 @@ function supplyTables(k) {
   if (!def.hatch) return []; // (no hatches, no supplies: the Wet Floor Sign, 0.4.01)
   return tracksOf(k).filter((track) => Object.hasOwn(SUPPLIES, track)).flatMap((track) => {
     const rows = tierRows(k, track);
-    const head = h('h4', null, `${SUPPLIES[track].name}: ${trackName(k, track)}`);
+    // (0.5.02) With the supply's badge, the symbol of what it does, as on the sheet and the machine.
+    const head = h('h4', null, h('i', { class: 'hb-swatch hb-badge', html: supplyBadge(track) }), ` ${SUPPLIES[track].name}: ${trackName(k, track)}`);
     // "most" only means something for a tower that hits several at once; "perSec" repeats "cd".
     const keys = Object.keys(COLS).filter((c) => rows[0][c] !== undefined && !(c === 'most' && !(def.targets > 1)));
     return [head, table('hb-levels', ['Tier', 'A unit lasts', ...keys.map((c) => COLS[c][0])],
@@ -208,7 +209,7 @@ function suppliesCard() {
   return h('article', { class: 'hb-card hb-supplies' },
     h('header', { class: 'hb-head' }, h('div', null, h('h3', null, 'Supplies'), h('p', { class: 'hb-when' }, 'What The Back makes, and what it does upstairs'))),
     facts([
-      ...supplyFacts().map((s) => [[h('i', { class: 'hb-swatch', style: { background: s.color } }), ` ${s.name}`], say(s)]),
+      ...supplyFacts().map((s) => [[h('i', { class: 'hb-swatch hb-badge', html: supplyBadge(s.track) }), ` ${s.name}`], say(s)]),
       // (0.5) Items holding several supplies, from a Bundler.
       [[h('i', { class: 'hb-swatch', style: { background: itemColors(bundleSample) } }), ' Bundles'], bundleText()],
       [[h('i', { class: 'hb-swatch hb-hatch' }), ' Hatches'], hatchText()],

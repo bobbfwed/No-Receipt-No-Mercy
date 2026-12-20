@@ -19,7 +19,8 @@ const RULES = [
   [/press B \(or the Rebuild button in the build bar\)/g, 'tap the Rebuild button in the bar'],
   [/press R before placing to turn it\./g, 'use the rotate button at the end of the bar before placing to turn it.'],
   [/Press R before placing to turn it\./g, 'Use the rotate button at the end of the bar before placing to turn it.'],
-  [/(drag|lay) belt over it again in the new direction, or point at it and press R\./g, '$1 belt over it again in the new direction.'],
+  // (0.5.02) A placed belt or part turns from its card: no R key on a finger.
+  [/ \(or point at it and press R\)/g, ''],
   // Q puts down whatever is held (0.4.01); a finger has DROP at the end of the bar.
   [/ Right-click takes it off, and Q puts the tool down\./g, ' Tapping on round to off takes it off, or tap the building with nothing picked and use its card. ✋ DROP at the end of the bar puts the tool down.'],
   [/ Q puts the tool down\./g, ' ✋ DROP at the end of the bar puts the tool down.'],
@@ -35,8 +36,9 @@ const RULES = [
   [/Click or drag over buildings\. Right-clicking does the same without picking this tool\./g, 'Tap a building to remove it, or slide your finger onto it and lift. Tapping a building with nothing picked also offers Remove.'],
   // The Wire tool's card (0.4): a tap steps the wire round, and round to off.
   [/ Right-click takes it off\./g, ' Tapping on round to off takes it off, or tap the building with nothing picked and use its card.'],
-  // The training shift in The Back (0.4): the floor switch, and parts, which have no card on a
-  // finger, so they come out with the Remove tool and go down again the right way round.
+  // The training shift in The Back (0.4): the floor switch, and parts, which had no card on a
+  // finger until 0.5.02, so the hints have them come out with the Remove tool and go down again the
+  // right way round (the arrow points that way too).
   [/\b[Pp]ress Tab \(or ([A-Z ]+), bottom right of the floor\)/g, 'Tap $1 (bottom right of the floor)'],
   [/[Rr]ight-click the highlighted (\w+) to take it out/g, 'Tap Remove in the bar, then tap the highlighted $1, to take it out'],
   [/Point at it with nothing held and press R to turn it\./g, 'Tap Remove in the bar, tap it, and place it again the right way round.'],

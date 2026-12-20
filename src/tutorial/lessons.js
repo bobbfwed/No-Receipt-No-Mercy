@@ -667,11 +667,11 @@ export const STEPS = [
     view: 1,
     text: [
       `Do this: click Spite Still (or press ${KEY('still')}), press R until its arrow points DOWN, and click the highlighted tile. Then click Belt (or press ${KEY('conv')}), press on the tile under the Returns Drop, drag onto the Still and let go.`,
-      `A Spite Still boils a piece of junk down into a unit of Bottled Spite every ${MAKE_SECS} seconds. It takes junk at its back and sides and puts the Spite out of its front, the way its arrow points. A belt carries anything put on it, the way its arrow points. The drop hands junk to any belt touching it, on any side.`,
+      `A Spite Still boils a piece of junk down into a unit of Bottled Spite every ${MAKE_SECS} seconds. It takes junk at its back and sides and puts the Spite out of its front, the way its arrow points. A belt carries anything put on it, the way its arrow points. The drop hands junk to any belt touching it, on any side. A belt or part laid the wrong way turns in place, free, with everything on it: click it with nothing held and use ⟳ Rotate on its card, or point at it and press R.`,
     ],
     touch: [
       'Do this: tap Spite Still in the bar, tap the rotate button at the end of the bar until its arrow points DOWN, and tap the highlighted tile. Then tap Belt, press your finger on the tile under the Returns Drop, drag onto the Still and lift.',
-      `A Spite Still boils a piece of junk down into a unit of Bottled Spite every ${MAKE_SECS} seconds. It takes junk at its back and sides and puts the Spite out of its front, the way its arrow points. A belt carries anything put on it, the way its arrow points. The drop hands junk to any belt touching it, on any side.`,
+      `A Spite Still boils a piece of junk down into a unit of Bottled Spite every ${MAKE_SECS} seconds. It takes junk at its back and sides and puts the Spite out of its front, the way its arrow points. A belt carries anything put on it, the way its arrow points. The drop hands junk to any belt touching it, on any side. A belt or part laid the wrong way turns in place, free, with everything on it: tap it with nothing picked and tap ⟳ Rotate on its card.`,
     ],
     quip: 'A Spite Still, arrow down, then a belt from the drop into it. Garbage in, spite out. Like your marriage.',
     marks: (s) => (s.back ? [...wantedB(s, [[...STILL, 'still', S, 'Spite Still, arrow down'], [...JUNK_BELT, 'conv', S, 'Belt']]), ...fixMarks(s, [DROP_PART])] : []),

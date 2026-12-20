@@ -93,6 +93,23 @@ test('the Wire tool knows what can carry wire, and a click skips what the rules 
   assert.equal(wireWhyText('toString'), 'Not allowed');
 });
 
+// (0.5.02) The owner's screenshot showed ↑ lit while the line under the picker said the wire runs
+// east. The lit button is always the wire's own direction, and each button's arrow is its own
+// direction's: the line names the direction being tried (a finger held on →), which until 0.5.02 could
+// stay tried after the finger lifted with no choice made.
+test("the sheet's picker lights exactly the wire's direction, every direction, through the command", () => {
+  const s = game();
+  place(s, 'forklift', 12, 3);
+  const arrows = { [N]: '↑', [E]: '→', [S]: '↓', [W]: '←', [-1]: '✕' };
+  for (const d of [N, E, S, W, -1, E, N]) {
+    assert.equal(wire(s, 12, 3, d).ok, true, `wire ${d}`);
+    const pick = wirePicker(s, 0, 12, 3);
+    assert.deepEqual(pick.filter((e) => e.on).map((e) => e.d), [d], `only ${d} lit`);
+    for (const e of pick) assert.equal(e.arrow, arrows[e.d], `button for ${e.d} shows its own arrow`);
+    assert.equal(s.grid[at(s, 12, 3)].wd, d < 0 ? undefined : d);
+  }
+});
+
 test('the Reinforce drag: the first tile always, then one level a crate while the money lasts', () => {
   const s = game();
   for (let x = 3; x <= 8; x++) place(s, 'crate', x, 3);

@@ -1117,6 +1117,8 @@ body.dealing .pause-banner { z-index: 42; }
 .bbi-icon svg { display: block; width: 100%; height: 100%; }
 .bbi-cost { margin-left: auto; font: 900 0.9rem var(--font-heavy); color: var(--green); }
 .bb-info p { margin: 0.12rem 0 0; }
+/* (0.5.02) What it is for, in one sentence: the first thing read, and shown folded too. */
+.bb-info .bbi-first, .tip .tip-first { font-weight: 800; }
 .bbi-maze { padding: 0 0.35rem; border-radius: 0.6rem; background: #d9d2bd; color: #374151; font-weight: 700; font-size: 0.64rem; white-space: nowrap; }
 .tip-use { font-size: 0.8rem; }
 /* In training the lesson panel has the left edge to itself: the floor is drawn to the right of
@@ -2364,6 +2366,11 @@ html, body { overscroll-behavior: none; }
   font: 900 1.4rem/1 var(--font);
 }
 .ts-note { margin: 0.2rem 0 0; font-size: 0.8rem; font-weight: 700; color: var(--red-2); }
+/* (0.5.02) What it is for, in one sentence, under its name: on a phone's compact sheet too. */
+.ts-what { margin: 0.05rem 0 0; font-size: 0.8rem; font-weight: 800; line-height: 1.25; color: #1f2937; }
+/* The heading's middle: the name and what sits beside it, over that line. */
+.ts-main { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
+.ts-top { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.45rem; }
 .ts-btns { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
 .ts-btn {
   flex: 1 1 0;
@@ -2639,7 +2646,7 @@ html, body { overscroll-behavior: none; }
 }
 .bbi-fold::after { content: "▾"; }
 .bb-info.folded .bbi-fold::after { content: "▴"; }
-.bb-info.folded p:not(.bbi-touch) { display: none; }
+.bb-info.folded p:not(.bbi-touch):not(.bbi-first) { display: none; }
 /* The key hints at the end of the bar are capped at a button's height, so they cannot change
    the bar's height either. */
 .bb-hints { align-self: center; max-height: 4.85rem; }
@@ -2694,7 +2701,7 @@ html, body { overscroll-behavior: none; }
   }
   .bbi-fold::after { content: "▾"; }
   .bb-info.folded .bbi-fold::after { content: "▴"; }
-  .bb-info.folded p:not(.bbi-touch) { display: none; }
+  .bb-info.folded p:not(.bbi-touch):not(.bbi-first) { display: none; }
   /* How a finger places it (0.3.03), under the card's "How". */
   .bb-info .bbi-touch { margin-top: 0.15rem; font-style: italic; opacity: 0.9; }
 }
@@ -2908,6 +2915,8 @@ html, body { overscroll-behavior: none; }
 .hb-icon { flex: none; width: 3.2rem; height: 3.2rem; }
 .hb-icon svg { display: block; width: 100%; height: 100%; }
 .hb-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 0.15rem; border: 0.08rem solid rgba(0, 0, 0, 0.5); vertical-align: -0.05rem; }
+/* (0.5.02) A supply as its badge: the symbol of what it does, on its colour. */
+.hb-swatch.hb-badge { width: 1.1rem; height: 1.1rem; border: 0; border-radius: 50%; vertical-align: -0.25rem; }
 /* (0.5) A hatch on the Supplies card: dark with yellow corners, as the frames under security in The Back. */
 .hb-swatch.hb-hatch { background: linear-gradient(#ffe14a, #ffe14a) 0 0 / 40% 0.12rem no-repeat, linear-gradient(#ffe14a, #ffe14a) 0 0 / 0.12rem 40% no-repeat, linear-gradient(#ffe14a, #ffe14a) 100% 100% / 40% 0.12rem no-repeat, linear-gradient(#ffe14a, #ffe14a) 100% 100% / 0.12rem 40% no-repeat, #2b2f36; }
 .hb-stats { display: flex; gap: 0.35rem; }
@@ -3055,7 +3064,7 @@ html, body { overscroll-behavior: none; }
 /* The held tool's card, moved off a marked tile by pointer.js: to the top of the floor, or (no
    room there either) folded down to its heading. */
 .bb-info.tut-top { bottom: calc(100% + var(--tut-top, 0px)); }
-.bb-info.tut-fold p:not(.bbi-touch) { display: none; }
+.bb-info.tut-fold p:not(.bbi-touch):not(.bbi-first) { display: none; }
 /* (A folded card opens with a tap anywhere on it: buildbar.js.) */
 .bb-info.folded { cursor: pointer; }
 .ta-gesture { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -3224,7 +3233,8 @@ html, body { overscroll-behavior: none; }
 /* A security building's supplies in its sheet (0.4): one row per supply it takes. */
 .ts-stock { display: grid; grid-template-columns: auto auto auto auto 1fr; align-items: center; gap: 0.15rem 0.45rem; margin: 0.3rem 0 0.1rem; font-size: 0.78rem; }
 .ts-srow { display: contents; }
-.ts-sdot { width: 0.7rem; height: 0.7rem; border-radius: 50%; border: 0.12rem solid var(--line); }
+.ts-sdot { width: 1.05rem; height: 1.05rem; }
+.ts-sdot svg, .ts-sumi i svg, .hb-badge svg { display: block; width: 100%; height: 100%; }
 .ts-sname { white-space: nowrap; }
 .ts-stier { color: #57534e; font-weight: 700; white-space: nowrap; }
 .ts-gauge { display: inline-flex; gap: 0.12rem; }
@@ -3253,16 +3263,24 @@ html, body { overscroll-behavior: none; }
   box-shadow: 0 0.15rem 0 var(--line);
   cursor: pointer;
 }
-.ts-wd:hover, .ts-wd:focus-visible { background: #6b7280; outline: none; }
+/* (A phone keeps :hover on the last button tapped, 0.5.02: only a real pointer gets it.) */
+.ts-wd:focus-visible { background: #6b7280; outline: none; }
+@media (hover: hover) { .ts-wd:hover { background: #6b7280; } }
+/* (0.5.02) "No wire" in two short words, not a cross that was taken for the sheet's close button. */
+.ts-wd.ts-wnone { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 0 0.3rem; font: 900 0.58rem/1.05 var(--font-heavy); letter-spacing: 0.02em; }
 .ts-wd.on { background: #a855f7; box-shadow: 0 0.15rem 0 var(--line), inset 0 0 0 0.12rem #f3e8ff; }
 .ts-wd.no { background: repeating-linear-gradient(135deg, #d6d3c9 0 0.3rem, #c4c0b5 0.3rem 0.6rem); color: #78716c; text-decoration: line-through; }
 .ts-wd:active { transform: translateY(0.1rem); box-shadow: 0 0.05rem 0 var(--line); }
 .ts-wnote { flex: 1 1 12rem; font-size: 0.76rem; font-weight: 700; color: #44403c; }
 @media (pointer: coarse) { .ts-wd { min-width: 2.9rem; min-height: 2.75rem; } }
+/* A finger held on a direction to try it (0.5.02): nothing scrolls, selects or opens a menu meanwhile. */
+.ts-wd { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* A direction pointed at: everything but the picker fades, so the preview on the floor shows. */
 .touch-sheet.peek { background: rgba(250, 246, 235, 0.18); box-shadow: none; transition: background 0.12s; }
 .touch-sheet.peek > :not(.ts-wire) { opacity: 0.07; }
-.touch-sheet.peek .ts-wire { background: rgba(250, 246, 235, 0.94); border-radius: 0.5rem; padding: 0.2rem 0.4rem; }
+/* (0.5.02) Nothing moves while a direction is tried: the finger is on a button, and a button that slid
+   out from under it would not be chosen when it lifts. So the row is lit with a shadow, not padding. */
+.touch-sheet.peek .ts-wire { position: relative; background: rgba(250, 246, 235, 0.94); border-radius: 0.5rem; box-shadow: 0 0 0 0.3rem rgba(250, 246, 235, 0.94); }
 
 /* 0.5: how The Back supplies a security building (red when nothing does), and a working part's sheet
    in The Back: one row per thing it holds or makes, with a swatch of the item (a bundle's swatch is
@@ -3446,7 +3464,7 @@ html, body { overscroll-behavior: none; }
 /* ---- The building sheet on a phone: compact (touch.js) ---- */
 .ts-details, .ts-sum, .ts-feedchip { display: none; }
 .ts-sumi { display: inline-flex; align-items: center; gap: 0.12rem; font: 900 0.72rem var(--font-heavy); }
-.ts-sumi i { width: 0.65rem; height: 0.65rem; border-radius: 50%; border: 0.1rem solid var(--line); }
+.ts-sumi i { width: 1rem; height: 1rem; }
 .ts-sumi.empty { opacity: 0.45; }
 
 /* ---- The bottom of the floor on a small screen ----
@@ -3573,6 +3591,7 @@ html, body { overscroll-behavior: none; }
      picker shows only while a direction is being tried (it says what the floor is showing). */
   .touch-sheet.compact { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.6rem; max-width: 36rem; }
   .touch-sheet.compact > .ts-head, .touch-sheet.compact > .ts-note { flex: 1 1 100%; }
+  .ts-what { font-size: 0.74rem; }
   .touch-sheet.compact > .ts-wire { flex: 0 1 auto; }
   .touch-sheet.compact > .ts-btns { flex: 1 1 12rem; margin-top: 0.2rem; }
   /* (0.5) A part of The Back: its rows across the sheet, its explanation behind DETAILS (it has none:
@@ -3583,6 +3602,9 @@ html, body { overscroll-behavior: none; }
   .ts-part { font-size: 0.74rem; }
   .ts-sd { min-width: 5.4rem; font-size: 0.78rem; }
   .touch-sheet.compact:not(.peek) .ts-wnote { display: none; }
+  /* (0.5.02) Its line, shown while a direction is tried, floats just above the row instead of
+     taking a line of its own, which grew the sheet and moved the buttons up under the finger. */
+  .touch-sheet.compact.peek .ts-wnote { position: absolute; left: -0.3rem; right: -0.3rem; bottom: calc(100% + 0.3rem); padding: 0.25rem 0.45rem; border: 0.12rem solid var(--line); border-radius: 0.45rem; background: #faf6eb; color: var(--ink); }
   .ts-wire { margin: 0.2rem 0 0; gap: 0.2rem 0.4rem; }
   .ts-wlabel { font-size: 0.72rem; }
   .ts-wnote { font-size: 0.68rem; flex-basis: 9rem; }
@@ -3599,6 +3621,10 @@ html, body { overscroll-behavior: none; }
    keeps to one line; unfolded, it is all there. */
 @media (max-height: 420px) {
   .bb-info.folded .bbi-touch { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* (0.5.02) Folded, it says what the thing is for instead (.bbi-first, one line): on a floor this short
+     the card stays one line tall. Unfolded, both are there. */
+  .bb-info.folded .bbi-touch { display: none; }
+  .bb-info.folded .bbi-first { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (pointer: coarse) and (max-width: 1099px), (pointer: coarse) and (max-height: 559px) {
   .game { --fs-right: calc(0.5rem + 56px + env(safe-area-inset-right)); --pad-right: calc(0.5rem + 56px + env(safe-area-inset-right)); }

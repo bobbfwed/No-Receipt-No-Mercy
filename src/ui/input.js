@@ -92,8 +92,13 @@ export const PUT_DOWN_KEY = 'q';
  * supplies.js: E.)
  */
 export { SIDE_KEY };
-/** (0.5) The parts of The Back that open a sheet when clicked or tapped with nothing held. */
-export const BACK_SHEETS = new Set(['drop', 'bundle', 'bogo', 'shove', 'intern']);
+/**
+ * The parts of The Back that open a sheet when clicked or tapped with nothing held: (0.5) a Returns
+ * Drop, a Bundler, a BOGO Machine, a Side Shover and an Unpaid Intern; (0.5.02, the owner: "a player
+ * should be able to click [a belt] and rotate it just like other buildings") every part, so that each
+ * can be turned in place with the sheet's Rotate (and the bar's), as on the shop floor.
+ */
+export const BACK_SHEETS = new Set(Object.keys(BUILD).filter((k) => BUILD[k].back));
 /** The tools that belong to the shop floor only. */
 const SHOP_TOOLS = ['wire', 'reinforce'];
 
@@ -157,8 +162,8 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
   function anchorTile(t) {
     const s = session.state;
     if (!t || !s || !at(t)) return null;
-    // (In The Back only a Returns Drop had a sheet, 0.4; 0.5 adds the Bundler, the BOGO Machine, the
-    // Side Shover and the Unpaid Intern. Nothing else can be selected there.)
+    // (In The Back only a Returns Drop had a sheet, 0.4; 0.5 added the Bundler, the BOGO Machine, the
+    // Side Shover and the Unpaid Intern; 0.5.02 every part.)
     if (floor) return BACK_SHEETS.has(at(t).k) ? { x: t.x, y: t.y } : null;
     const i = anchorOf(s, t.y * s.w + t.x);
     return { x: i % s.w, y: (i / s.w) | 0 };

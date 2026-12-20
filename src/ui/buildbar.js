@@ -8,6 +8,7 @@ import { WIRE_KEY, REINFORCE_KEY } from './wiretool.js';
 import { longPress, touchedLast } from './touch.js';
 import { HOW, BACK_HOW, HOW_REMOVE, HOW_REBUILD, HOW_WIRE, HOW_REINFORCE } from '../content/help.js';
 import { worded, isTouch, PLACE_BY_TOUCH } from '../content/touch.js';
+import { firstLine } from '../content/facts.js';
 import { prefs as sharedPrefs, barPress } from './prefs.js';
 
 /** What the card's "Don't show these" button says it does (a notice, from game.js). */
@@ -48,6 +49,9 @@ const TOOLS = {
   rebuild: { name: 'Rebuild', key: 'B', price: 'half price', how: HOW_REBUILD, keys: 'key B', action: true, shop: true },
   remove: { name: 'Remove', key: 'X', price: `${Math.round(TUNE.sellBack * 100)}% back`, how: HOW_REMOVE, keys: 'key X or Delete' },
 };
+
+/** (0.5.02) The tools on the bar, in its order: each must have a first line (firstLine in facts.js). */
+export const BAR_TOOL_KEYS = Object.keys(TOOLS);
 
 /** What a building or part does and how to use it, for the tooltip and the card. */
 const howOf = (k) => HOW[k] || BACK_HOW[k];
@@ -90,6 +94,8 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
       const how = howOf(k);
       lines.push(h('div', { class: 'tip-head' }, h('b', null, def.name), h('span', { class: 'tip-cost' }, `${priceOf(k)}`)));
       if (priceNote(k)) lines.push(h('small', null, `${priceOf(k)}${priceNote(k)}`));
+      // (0.5.02) What it is for, in one sentence, first.
+      lines.push(h('p', { class: 'tip-first' }, firstLine(k)));
       lines.push(h('p', null, how ? worded(how.does) : def.desc));
       if (how) lines.push(h('p', { class: 'tip-use' }, h('b', null, 'How: '), worded(how.use)));
       const facts = [];
@@ -103,6 +109,7 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
     } else {
       const t = TOOLS[k];
       lines.push(h('div', { class: 'tip-head' }, h('b', null, t.name)));
+      lines.push(h('p', { class: 'tip-first' }, firstLine(k)));
       lines.push(h('p', null, worded(t.how.does)));
       lines.push(h('p', { class: 'tip-use' }, h('b', null, 'How: '), worded(t.how.use)));
       lines.push(h('small', null, t.keys));
@@ -212,6 +219,9 @@ export function createBuildBar(input, session, { prefs = sharedPrefs(), onCardsO
         def ? h('span', { class: 'bbi-cost' }, `${priceOf(k)}`) : null,
         prefs.get('cards') ? offBtn() : null,
         foldBtn()),
+      // (0.5.02, the owner: on a phone the card is folded, and folded it said nothing of what the
+      // thing does.) One sentence on what it is for, shown folded too.
+      h('p', { class: 'bbi-first' }, firstLine(k)),
       h('p', null, worded(how.does)),
       h('p', null, h('b', null, 'How: '), worded(how.use)));
     // (0.5) A Side Shover: the row it will go down set to.

@@ -13,6 +13,11 @@ const NAMES = ['east', 'south', 'west', 'north', 'none'];
 const ARROWS = ['→', '↓', '←', '↑', '✕'];
 export const wireName = (d) => NAMES[d >= 0 && d <= 3 ? d : 4];
 export const wireArrow = (d) => ARROWS[d >= 0 && d <= 3 ? d : 4];
+/**
+ * (0.5.02) What the sheet's picker button for a choice says: the direction's arrow, or for no wire the
+ * words NO WIRE (two lines), not the cross it had, which players took for the sheet's close button.
+ */
+export const wireLabel = (d) => (d >= 0 && d <= 3 ? [ARROWS[d]] : ['NO', 'WIRE']);
 /** The Wire and Reinforce tools' hotkeys (Z, as in raZor wire; U, as the old Upgrade tool had). */
 export const WIRE_KEY = 'z';
 export const REINFORCE_KEY = 'u';

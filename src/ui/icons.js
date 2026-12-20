@@ -1,8 +1,43 @@
 // Inline SVG drawings for the interface: building icons, DEB's face, ID-badge portraits.
 // All markup here is static or built from validated values (see safeColor), so it is safe as HTML.
 import { safeColor } from './dom.js';
+import { SUPPLIES, SUPPLY_MARKS } from '../content/supplies.js';
 
 const S = 'stroke="#111" stroke-width="2"';
+
+/**
+ * (0.5.02) A supply's symbol (SUPPLY_MARKS: what it does for the security holding it) on a round
+ * badge in the supply's colour, centred on (cx, cy) with radius r, as SVG to go inside another
+ * drawing's viewBox. `ring`: the badge's rim colour.
+ */
+function markAt(track, cx, cy, r, ring = '#111') {
+  const k = r / 7;
+  const edge = ring === '#111' ? '' : `<circle cx="${cx}" cy="${cy}" r="${(r * 1.17).toFixed(2)}" fill="#111"/>`;
+  return `${edge}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${SUPPLIES[track].color}" stroke="${ring}" stroke-width="${(r / 5).toFixed(2)}"/>`
+    + `<path d="${SUPPLY_MARKS[track]}" transform="translate(${cx} ${cy}) scale(${k.toFixed(3)})" fill="#fff" stroke="#111" stroke-width="${(1.5 / k).toFixed(2)}" stroke-linejoin="round" paint-order="stroke"/>`;
+}
+
+/**
+ * (0.5.02) One of the four supplies as a badge: its symbol, white, on a disc of its colour. The sheet's
+ * stock, the handbook and the machines' icons all use it, so a player learns four symbols once.
+ */
+export function supplyBadge(track) {
+  if (!Object.hasOwn(SUPPLY_MARKS, track)) return '';
+  return `<svg class="supply-badge" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${markAt(track, 10, 10, 8.6)}</svg>`;
+}
+
+/**
+ * A machine of The Back (0.4, stage 3): a coloured machine with a window showing what it makes and
+ * the yellow out arrow; (0.5.02) and in its corner the badge of what that supply does for security.
+ */
+function machine(track, color, inside) {
+  return `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
+    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="${color}" stroke="#111" stroke-width="1.6"/>
+    <g transform="translate(23.5 15.5) scale(0.84) translate(-20 -19)">
+    <circle cx="20" cy="19" r="9.5" fill="#fbfbf4" stroke="#111" stroke-width="1.8"/>${inside}</g>
+    <path d="M32 24l6.5 4.5-6.5 4.5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>
+    ${markAt(track, 12, 28, 9.2, '#fbfbf4')}`;
+}
 
 const BUILDING = {
   crate: `<rect x="5" y="5" width="30" height="30" fill="#c8915a" stroke="#6b3f17" stroke-width="2.5"/>
@@ -80,26 +115,11 @@ const BUILDING = {
     <path d="M9 30h22" stroke="#fff" stroke-width="2.5" stroke-dasharray="3 1.5"/>`,
   // The Back's machines (0.4, stage 3): a coloured machine with a window showing
   // what it makes, and the yellow out arrow.
-  still: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
-    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#d9372b" stroke="#111" stroke-width="1.6"/>
-    <circle cx="20" cy="19" r="9.5" fill="#fbfbf4" stroke="#111" stroke-width="1.8"/>
-    <path d="M18 12h4v3q3 1 3 4v6h-10v-6q0-3 3-4z" fill="#d9372b" stroke="#111" stroke-width="1.4"/><rect x="16.5" y="19" width="7" height="3" fill="#fbfbf4"/>
-    <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
-  cannery: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
-    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#3fae49" stroke="#111" stroke-width="1.6"/>
-    <circle cx="20" cy="19" r="9.5" fill="#fbfbf4" stroke="#111" stroke-width="1.8"/>
-    <rect x="16" y="12" width="8" height="14" rx="2" fill="#3fae49" stroke="#111" stroke-width="1.4"/><path d="M21 14l-3 5h2.5l-1.5 4 3.5-5.5h-2.5z" fill="#f2c21b"/>
-    <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
-  spooler: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
-    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#ff8c1a" stroke="#111" stroke-width="1.6"/>
-    <circle cx="20" cy="19" r="9.5" fill="#fbfbf4" stroke="#111" stroke-width="1.8"/>
-    <circle cx="20" cy="19" r="5.5" fill="none" stroke="#111" stroke-width="4.5"/><circle cx="20" cy="19" r="5.5" fill="none" stroke="#ff8c1a" stroke-width="2.6"/>
-    <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
-  bender: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
-    <rect x="6.5" y="6.5" width="27" height="27" rx="4" fill="#8b5cf6" stroke="#111" stroke-width="1.6"/>
-    <circle cx="20" cy="19" r="9.5" fill="#fbfbf4" stroke="#111" stroke-width="1.8"/>
-    <ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/>
-    <path d="M31 15l7 5-7 5z" fill="#ffe14a" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/>`,
+  // (0.5.02) Each with the badge of what its supply does for security (machine() above).
+  still: machine('dmg', '#d9372b', '<path d="M18 12h4v3q3 1 3 4v6h-10v-6q0-3 3-4z" fill="#d9372b" stroke="#111" stroke-width="1.4"/><rect x="16.5" y="19" width="7" height="3" fill="#fbfbf4"/>'),
+  cannery: machine('spd', '#3fae49', '<rect x="16" y="12" width="8" height="14" rx="2" fill="#3fae49" stroke="#111" stroke-width="1.4"/><path d="M21 14l-3 5h2.5l-1.5 4 3.5-5.5h-2.5z" fill="#f2c21b"/>'),
+  spooler: machine('rng', '#ff8c1a', '<circle cx="20" cy="19" r="5.5" fill="none" stroke="#111" stroke-width="4.5"/><circle cx="20" cy="19" r="5.5" fill="none" stroke="#ff8c1a" stroke-width="2.6"/>'),
+  bender: machine('wire', '#8b5cf6', '<ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#111" stroke-width="3"/><ellipse cx="18" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/><ellipse cx="22" cy="19" rx="4.5" ry="5" fill="none" stroke="#8f979f" stroke-width="1.4"/>'),
   // (0.5) The Bundler: two intakes (the left row's blue, the right row's pink) running into its
   // wrapping ring, a bundle of Spite and Cola in it, and one way out. Two in, one out.
   bundle: `<rect x="3" y="3" width="34" height="34" rx="5" fill="#4b5058" ${S}/>
