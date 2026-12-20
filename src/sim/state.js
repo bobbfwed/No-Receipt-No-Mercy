@@ -173,6 +173,10 @@ export function centreOf(state, ai, b = state.grid[ai]) {
  * @property {number} [gone] how long he has been away, while his grace period runs, in ticks at
  *                          normal speed (so it measures real time at any game speed; see
  *                           setPlayerOnline). Absent when he is here, or away with nothing pending.
+ * @property {string} [dev]  (0.5.02) the device he plays from: a short fingerprint the host makes of
+ *                           the random id his browser keeps (src/net/device.js), so a returning
+ *                           device finds its own place (findPlace). Absent for a player who joined
+ *                           without one (old saves, the scripted players, tests). No rule reads it.
  * @property {Object} w     statistics for this wave
  * @property {Object} all    statistics for the whole game
  */
@@ -469,15 +473,50 @@ export function doorOf(state, pid) {
   return state.doors[Math.min(Math.max(0, pid), state.open - 1)] || state.doors[0];
 }
 
+/** A player's name as the game keeps it: trimmed, at most 14 characters, never empty. */
+const cleanName = (name) => String(name || 'Player').trim().slice(0, 14) || 'Player';
+/** A device fingerprint as the game keeps it: a short string, or '' for none. */
+const cleanDev = (dev) => (typeof dev === 'string' ? dev.slice(0, 32) : '');
+
 /**
- * Adds a player, or brings back a player of the same name who dropped out.
- * A new player gets his own money and his own entrance.
+ * The place a player joining with this name and device takes, if the game has one for him: first
+ * the place of the same device (0.5.02), connected or not, then a place of the same name whose
+ * player is away (as before 0.5.02; it is how a resumed save, a browser whose storage was cleared
+ * and a game from before device ids find their players). Null means he is new.
+ * A device whose place is still counted as connected takes it over: the old connection is
+ * usually a phone page that went to sleep without closing its link (see HostSession).
+ */
+export function findPlace(state, name, dev) {
+  const key = cleanDev(dev);
+  if (key) {
+    const mine = state.players.find((p) => p.dev === key);
+    if (mine) return mine;
+  }
+  const clean = cleanName(name);
+  return state.players.find((p) => !p.on && p.name === clean) || null;
+}
+
+/**
+ * Adds a player, or brings back one who has a place already (findPlace: the same device, or the
+ * same name while that player is away). A new player gets his own money and his own entrance; one
+ * coming back gets his place as it is (his money is his if he is back within his grace period,
+ * see setPlayerOnline; after it he has none) and is not ready (he has to press Ready again in the
+ * lobby). A returning device keeps the name it joins with now.
+ * @param {string} [dev] the device's fingerprint (see Player.dev); left out, matched by name only
  * @returns {number} the player's id, or -1 if the game is full
  */
-export function addPlayer(state, name) {
-  const clean = String(name || 'Player').trim().slice(0, 14) || 'Player';
-  const back = state.players.find((p) => !p.on && p.name === clean);
-  if (back) { back.on = true; delete back.gone; return back.id; }
+export function addPlayer(state, name, dev) {
+  const clean = cleanName(name);
+  const key = cleanDev(dev);
+  const back = findPlace(state, clean, key);
+  if (back) {
+    back.on = true;
+    back.ready = false;
+    delete back.gone;
+    back.name = clean;
+    if (key) back.dev = key;
+    return back.id;
+  }
   if (state.players.length >= MAX_PLAYERS) return -1;
   const id = state.players.length;
   state.players.push({
@@ -486,6 +525,7 @@ export function addPlayer(state, name) {
     cash: state.startCash + (id > 0 ? TUNE.joinCash * state.wave : 0),
     w: blankStats(), // this wave
     all: blankStats(), // whole game
+    ...(key ? { dev: key } : {}),
   });
   state.refundLimit = TUNE.refundLimit + TUNE.refundPerPlayer * (state.players.length - 1);
   openDoors(state);

@@ -150,6 +150,8 @@ export const TOPICS = {
   side: { must: true },
   joined: { must: true, friend: 'joined' },
   quit: { must: true, friend: 'quit' },
+  // (0.5.02) The host sent a player home. (No friend's bank: his own lines are about walking out.)
+  kicked: { must: true },
   cramped: { must: true },
   won: { must: true, friend: 'winning' },
   lost: { must: true, friend: 'losing' },
@@ -1113,6 +1115,10 @@ export function createDirector(random = Math.random) {
       case 'quit':
         // He has just gone, but this one line is still about him: everyone left gets to hear it.
         say(out, state, 'quit', LINES.quit, {}, { pid: e.by, leaving: true });
+        break;
+      case 'kicked':
+        // (0.5.02) {p} the player sent home, {q} the host who did it.
+        say(out, state, 'kicked', LINES.kicked, { q: nameOf(state, e.by) }, { pid: e.id, leaving: true, mood: 'smug' });
         break;
       default:
     }

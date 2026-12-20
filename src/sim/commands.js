@@ -1,7 +1,7 @@
 // Player commands: the only way anything outside the simulation may change the game state.
 // The host validates every command here, so a confused or cheating client cannot break the game.
 import { BUILD, BACK, TUNE, TICK_HZ, ST, ROLES, SPEEDS, buildDef } from './constants.js';
-import { inBounds, idxOf, bump, setMap, setSettings, footprint, anchorOf, tilesOf, releaseOrder } from './state.js';
+import { inBounds, idxOf, bump, setMap, setSettings, setPlayerOnline, footprint, anchorOf, tilesOf, releaseOrder } from './state.js';
 import { shopPlanCheck, dadPlanCheck, modeOf, DAD } from './path.js';
 import { beginWave } from './step.js';
 import { spentOn, rebuildDeal, reinforceCost, upgradeCost } from './upgrades.js';
@@ -24,6 +24,24 @@ const STORE_ONLY = new Set(['place', 'remove', 'rotate', 'give', 'rebuild', 'end
  * ever while paused.)
  */
 const WHILE_PAUSED = new Set(['pause', 'speed', 'role', 'skipCards', 'nextCard']);
+
+/**
+ * The 'kick' command (0.5.02, the owner: "a way for the host to kick players"): only the host may
+ * send it, in any phase (the lobby, the deal, paused or not), about another player who is
+ * connected. He is marked away exactly as if he had left (setPlayerOnline), so in a game his money
+ * waits for him for the grace period like anyone's who drops out; he is not banned and may come
+ * back with the link. The host's session closes his connection (HostSession._apply). Event
+ * `kicked {by, id}`.
+ */
+function kick(state, pid, cmd, ev) {
+  if (pid !== (state.host | 0)) return { ok: false, why: 'host' };
+  const who = Number.isInteger(cmd.id) ? state.players[cmd.id] : null;
+  if (!who || who.id === pid || !who.on) return { ok: false, why: 'bad' };
+  who.ready = false;
+  setPlayerOnline(state, who.id, false);
+  ev.push({ e: 'kicked', by: pid, id: who.id });
+  return { ok: true };
+}
 
 /** The phases a game may be paused in: the deal, a build pause and a sales event. */
 const PAUSE_PHASES = new Set(['cards', 'build', 'wave']);
@@ -362,6 +380,8 @@ export function stepRebuilds(state, ev) {
  *                               cardsOn false takes the game's cards away, true deals a hand
  *   { c: 'ready', on }          lobby only: say you are ready (or not). The game starts when
  *                               every connected player is
+ *   { c: 'kick', id }           (0.5.02) host only (state.host), any phase: send player `id` home, as
+ *                               if he had left (see kick). The host's session closes his link
  *   { c: 'skipCards', on }      the deal only (phase 'cards'): ask to see the rest of the cards at
  *                               once (or not; without on: yes). When every connected store player
  *                               has asked, the rest are revealed and the build phase begins
@@ -726,6 +746,8 @@ export function applyCommand(state, pid, cmd, ev = []) {
   const player = Number.isInteger(pid) ? state.players[pid] : null;
   if (!player || !cmd || typeof cmd !== 'object') return { ok: false, why: 'bad' };
   if (cmd.c === 'pause') return setPause(state, pid, cmd, ev);
+  // (0.5.02: the same in every phase, so it is answered before any phase's own rules.)
+  if (cmd.c === 'kick') return kick(state, pid, cmd, ev);
   if (state.pause && !WHILE_PAUSED.has(cmd.c)) return { ok: false, why: 'paused' };
   if (player.side === 'office' && STORE_ONLY.has(cmd.c)) return { ok: false, why: 'office' };
   if (state.phase === 'lobby') {

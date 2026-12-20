@@ -436,6 +436,15 @@ export const LINES = {
     u("{p} has walked out. Probably for the best. He had that look. The 'I need to lie down in a car' look."),
     r('{p} has left the game. I have mailed his belongings to his mother. A stapler and half a corn dog. She said she was not surprised.'),
   ],
+  // (0.5.02) The host sent {p} home; {q} the host. He may come back with the link.
+  kicked: [
+    '{q} just fired {p}. No exit interview. No severance. Just a boot print where his dignity was.',
+    "{p} has been escorted off the premises by {q}. Security didn't even have to be asked twice.",
+    "{q} kicked {p} out. {p}, you can rejoin with the link. Nobody's saying you should.",
+    '{p} is gone. {q} pulled the trigger. I held the door, and I held it with enthusiasm.',
+    u("{q} has terminated {p}'s employment. HR approves. HR was going to do it at lunch anyway."),
+    r("{q} kicked {p} out of the store. First time {p}'s been kicked out of somewhere he wasn't trying to get laid."),
+  ],
   // {p} anyone
   won: [
     'Every sales event survived. Corporate is thrilled. Your bonus is a pizza party. You are bringing the pizza.',
