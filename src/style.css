@@ -3442,6 +3442,11 @@ html, body { overscroll-behavior: none; }
 .set-row input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--orange); cursor: pointer; flex: none; }
 .set-row label { cursor: pointer; }
 @media (pointer: coarse) { .set-row { min-height: 40px; } .set-row input { width: 1.4rem; height: 1.4rem; } }
+/* The frame limit (0.5.02): three choices on one row, the same orange marks as the switches. */
+.set-fps { flex-wrap: wrap; column-gap: 0.7rem; }
+.set-fps-name { flex: 1 0 100%; }
+.set-fps-opt { display: inline-flex; align-items: center; gap: 0.3rem; cursor: pointer; }
+@media (pointer: coarse) { .set-fps-opt { min-height: 40px; padding-right: 0.4rem; } }
 
 /* ---- The building sheet on a phone: compact (touch.js) ---- */
 .ts-details, .ts-sum, .ts-feedchip { display: none; }

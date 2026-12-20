@@ -24,6 +24,7 @@
 import {
   TILE, INK, C, rr, paint, box, text, hazard, hash2, FONT_FAMILY,
 } from './paint.js';
+import { pixelRatio } from './dpr.js';
 
 const T = TILE;
 
@@ -338,7 +339,7 @@ export function createFloorCache(paintChunk = drawChunk, budget = null) {
     const kx = c.width / (tw * T), ky = c.height / (th * T);
     g.setTransform(kx, 0, 0, ky, -cx * CHUNK * T * kx, -cy * CHUNK * T * ky);
     // On-screen size of a tile in CSS pixels, so painted lettering can be sized for the eye.
-    const zoom = (res * T) / (globalThis.devicePixelRatio || 1);
+    const zoom = (res * T) / pixelRatio();
     paintChunk(g, info, cx * CHUNK, cy * CHUNK, cx * CHUNK + tw, cy * CHUNK + th, zoom);
     const entry = { c, used: frame };
     chunks.set(keyOf(level, cx, cy), entry);

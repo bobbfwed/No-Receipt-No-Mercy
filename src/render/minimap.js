@@ -13,6 +13,7 @@
 //                                 (then renderer.centerOn(x + 0.5, y + 0.5))
 import { BUILD, sizeOf } from '../sim/index.js';
 import { INK } from './paint.js';
+import { pixelRatio } from './dpr.js';
 
 const COL = {
   wall: [45, 52, 60], floor: [141, 144, 147], till: [217, 55, 43], shut: [70, 76, 84], open: [236, 240, 244],
@@ -55,7 +56,7 @@ export function createMinimap(canvas, session, renderer) {
     const rect = canvas.getBoundingClientRect();
     cssW = Math.max(1, rect.width || canvas.clientWidth || 200);
     cssH = Math.max(1, rect.height || canvas.clientHeight || 110);
-    const dpr = globalThis.devicePixelRatio || 1;
+    const dpr = pixelRatio();
     const W = Math.max(1, Math.round(cssW * dpr)), H = Math.max(1, Math.round(cssH * dpr));
     if (canvas.width !== W) canvas.width = W;
     if (canvas.height !== H) canvas.height = H;

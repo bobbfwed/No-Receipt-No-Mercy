@@ -29,6 +29,8 @@ import { createPointer } from './pointer.js';
 import { BUILD, statsOf, sizeOf } from '../sim/index.js';
 import { CARDS_HIDDEN } from './buildbar.js';
 import { hostAwayLine, hostBackLine, HOST_AWAY_NOTICE } from '../content/lines.js';
+import { frameLimit, frameStep, stillScreen, STILL_FPS } from './frames.js';
+import { setMaxPixelRatio, maxRatioFor } from '../render/dpr.js';
 
 /**
  * A phone-sized screen (the same limits as the narrow layout in style.css). Read from a media query
@@ -67,6 +69,8 @@ export function startGame(session, {
   roomCode = null, roomKind = null, prepare = null, ff = 0, autostart = false, mount,
   tutorial = false, tutorialStep = 0, onExit = () => {}, sound = null, onHostLost = null, onLobby = null, look = null,
 }) {
+  // (0.5.02, the battery: a touch screen's canvases have at most 2 device pixels per CSS pixel.)
+  setMaxPixelRatio(maxRatioFor(isTouch()));
   const canvas = h('canvas', { class: 'world', 'aria-label': 'The warehouse floor. Use the mouse to build.' });
   const stage = h('main', { class: 'stage' }, canvas);
   const renderer = createRenderer(canvas, session);
@@ -352,8 +356,6 @@ export function startGame(session, {
   let dealFilled = Infinity, wasHand = false;
   let endEl = null; // the end screen, while it is up
   function frame(now) {
-    if (dead) return;
-    requestAnimationFrame(frame);
     const s = session.state;
     if (!s) return;
     // (First, before this frame changes anything on the page: reading the boxes is then free.)
@@ -479,7 +481,33 @@ export function startGame(session, {
     if (pointer) pointer.update(now);
     if (training) keepOffMarks(view.marks, now);
   }
-  requestAnimationFrame(frame);
+
+  // ---- How often (0.5.02, the battery; src/ui/frames.js) ----------------------------------------------
+  // The player's frame limit (30 on a touch screen unless he chose otherwise), and STILL_FPS in the
+  // lobby, a paused game and a finished one while nobody touches anything. Between frames the page
+  // sleeps on a timer until shortly before the next is due, instead of being woken for every frame
+  // the screen offers (up to 120 a second) only to skip it. A touch, click, key or wheel on a still
+  // screen wakes it at once.
+  const limit = frameLimit();
+  const WAKE_EARLY_MS = 12;
+  let dueAt = 0, sleeper = 0, lastInput = -1e9, still = false;
+  function loop(now) {
+    if (dead) return;
+    still = stillScreen(session.state, now - lastInput, !!training);
+    const st = frameStep(now, dueAt, still ? STILL_FPS : limit.get());
+    dueAt = st.next;
+    if (st.draw) frame(now);
+    const wait = dueAt - now - WAKE_EARLY_MS;
+    if (wait > 8) sleeper = setTimeout(() => { sleeper = 0; if (!dead) requestAnimationFrame(loop); }, wait);
+    else requestAnimationFrame(loop);
+  }
+  const INPUTS = ['pointerdown', 'pointermove', 'wheel', 'keydown'];
+  const onInput = () => {
+    lastInput = performance.now();
+    if (still && sleeper) { clearTimeout(sleeper); sleeper = 0; dueAt = 0; requestAnimationFrame(loop); }
+  };
+  for (const type of INPUTS) addEventListener(type, onInput, { capture: true, passive: true });
+  requestAnimationFrame(loop);
 
   // ---- The bottom of the floor (0.4) ---------------------------------------------------------------
   // The held tool's card and a tapped building's sheet stand over the bottom of the floor. What
@@ -673,6 +701,8 @@ export function startGame(session, {
     chat.destroy();
     removeEventListener('beforeunload', onBeforeUnload);
     document.removeEventListener('gesturestart', noPageZoom);
+    for (const type of INPUTS) removeEventListener(type, onInput, { capture: true });
+    clearTimeout(sleeper);
   }
   /** The player meant to leave (a button did it): do not ask. */
   const allowLeave = () => { leaving = true; };
