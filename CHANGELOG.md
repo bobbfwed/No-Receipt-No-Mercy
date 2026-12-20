@@ -8,9 +8,13 @@ The shop floor and The Back stop getting in each other's way: security takes its
 
 ### 0.5.02 - 20 December 2026
 
-**Fixes from the first four-player game on phones.**
+**A player who drops out and comes back gets his own place and money back, and phones use less battery.**
 
-- DEB no longer tells a player who is not married that he has a wife.
+- A returning player takes his old place and money back. He no longer appears twice or gets a new player's cash. A phone that goes silent for 30 seconds is removed and rejoins by itself when it wakes.
+- The host can kick a player from the lobby or from the ON SHIFT list (two taps). A press that does not reach the host shows SENDING... and then NOT CONNECTED, and the game reconnects by itself. Players on a different version from the host are told to refresh.
+- On phones every building says in one sentence what it is for, and the Spite Still, Cola Cannery, Cord Spooler and Barb Bender show a symbol for what their supply does. Choosing a wire direction closes the picker at once.
+- Every part of The Back can be tapped to see what it is, turn it or remove it, so a belt can be turned after it is laid.
+- Phones draw the game 30 times a second at a lower resolution, and sound rests when nothing can be heard. "Frames a second" in the sound and settings menu changes it. DEB no longer tells a player who is not married that he has a wife.
 
 ### 0.5.01 - 15 December 2026
 

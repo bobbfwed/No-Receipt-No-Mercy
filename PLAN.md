@@ -9,19 +9,20 @@ This file lists only what is still open. Finished work was removed on 15 Decembe
    - Make brands pay back sooner (for example a cheaper or quicker first brand step). This changes Normal as well, so it is a new round of balance.
    - Teach the careful scripted player a different plan for Hard. This changes how Hard is measured, not the game; the best plan tried led by 0.7 of an event.
 2. **Ideas for more shoppers and bosses** were put to the owner on 17 November 2026 (`.claude/reports/2026-11-17-car-park.md`). Nothing is to be built until he approves or changes them.
+3. **Battery: which further savings, if any?** 0.5.02 took the savings that do not change the look (30 frames a second on phones, a lower drawing resolution, still screens at 10 frames, sound that rests). These would save more but change the look or feel, so they wait for the owner: the store music off by default on phones, or only during sales events (the biggest: with music on, the phone's sound hardware never rests); still screens at 2 or 3 frames a second (about 75% less drawing there; the route dashes would step); the build phase at 15 frames (half the drawing in every build pause; belts less smooth); a drawing resolution of 1.5 instead of 2 (softer text); the small map redrawn twice a second instead of eight times.
 
 Answered on 15 December 2026 and left as built: a machine straight into a Bundler does not upgrade on its own; a Returns Drop gives junk every 3.5 seconds ("works for now"); a Bundler fed by a BOGO Machine pairs each copy with the one before; the Mall Cop Academy card keeps stocking new security buildings.
 
 ## Not yet checked by a person
 
-**Play.** Nobody has played 0.5: security taking supplies off a belt under it, the Unpaid Intern handing up, the Bundler, the BOGO Machine, the Side Shover, the new Returns Drops in shelves and walls, the 23-lesson training shift, and the new prices and junk rate. The 0.5 browser check played only the first three sales events.
+**Play.** The owner and three friends played 0.5.01 on phones on 19 December 2026, some on one wifi and some not; what they reported became 0.5.02. No player has yet reported on the balance of 0.5 (prices, the junk rate, BOGO rings, Hard) or on the 23-lesson training shift.
 - Head Office (one player sending the shoppers in): there is no record of people playing it.
 - "Back to the lobby" after a multiplayer game: there is no record of people using it.
 - Endless games past sales event 30, where every event adds 5.5% patience and 2% more shoppers. The owner's aim was "very challenging" at 40 and "nearly impossible" at 50; the levers are `TUNE.surgeHp` and `TUNE.surgeCrowd`.
 - Store designs other than the Open Warehouse: the scripted players are built for it, so the difficulty of the Showroom, Supermarket Aisles, Food Court, Car Park (two banks of tills), Back Passage and Strip Mall (a walk about 20% longer, so possibly easier) is not measured.
 - Razor Wire runs 3 tiles beyond its building (`BACK.wireReach`), a number meant to be tuned by playing.
 - Cards the scripted players cannot judge: Eyes Up Here, Dad; Emotional Support Animal; anything about the Barcode Laser; the cards about babies, puppies, gym bros' hits, pee and bosses. Two to watch: Double Dipping (one shopper in five takes double refund cash, `CARDS.doubledip.share`) may feel brutal, and Five-Finger Discount (`CARDS.klepto.heal`) may feel like nothing. These were measured in 0.3, before The Back existed.
-- More than three players in one game: never tried by people or measured by the scripted players.
+- More than four players in one game: four played on 19 December 2026; five to seven have never been tried, and the scripted players measure up to three.
 
 **Sound.** No one has listened to the sounds on purpose and reported back; they were checked by measuring levels only. This covers the sound variety of 0.1 (the doubts noted then, most doubtful first: the muttered voices may sound like a kazoo; the teenager's "uuugh" and the hunter's raspberry; a late-event storm-out may feel too sparse; the super scooter's and super dad's beeps are plain; the dad's and gym bro's grunts are the two most alike), the card deal, the Card Trader and Midnight Release, pause and resume, the sounds of The Back from 0.4, and the Bundler, BOGO Machine, Side Shover and hatch sounds of 0.5. The volume sliders were never judged by ear, and DEB's spoken voice level depends on the browser.
 
@@ -30,10 +31,11 @@ Answered on 15 December 2026 and left as built: a machine straight into a Bundle
 - Dragging a building up from the build bar (0.3.03): that Android Chrome and iPhone Safari hand the upward drag to the game and keep sideways swipes for scrolling the bar, that the finger is still followed over the floor, that no stray click follows a drop, and whether the lift (1.5 tiles above the finger), the 8-pixel tap allowance and the edge slide (up to 8 tiles a second) feel right under a thumb.
 - A second finger's tap reaching the Rotate button while the first finger is down.
 - The training shift's arrow, a selected building's reach, the phone layout of 0.4 (DEB at the bottom, the panels as a row of chips, the compact building sheet) and all of 0.5 by touch.
+- New in 0.5.02: whether 30 frames a second feels smooth on a phone with a 90 or 120 Hz screen; whether the floor drawn at twice the screen's points (it was three times) is sharp enough; whether sound starts promptly after it has rested (music off), and whether an iPhone lets it wake without a tap; the four effect symbols at the build bar's size; holding a finger on a wire direction on a real phone (checked with touch emulation only).
 
 **Online play.**
-- Two real devices on one wifi through the game's own relay (0.4.02). `tools/net-check.html` shows whether "your relay" answered. Until then same-network play is expected to work, not proven.
-- A real two-device game of 0.5.
+- Same-wifi play: the four-player game of 19 December 2026 had some players on one wifi and they connected. Whether the game's own relay (0.4.02) or a direct link carried them is not known; `tools/net-check.html` shows whether "your relay" answered.
+- New in 0.5.02 and tried only with several pages in one browser on a PC: a phone that sleeps being removed after 30 seconds and rejoining when it wakes; a returning phone taking its place back while its old page still counts as connected; NOT CONNECTED after 4 seconds in the lobby and 8 in a game on a real mobile link; a player on another version being told to refresh; and a host phone that locks (the others wait 60 seconds before one of them takes over, and the woken host joins the game that replaced his: this last path has never run at all, it was written from how PeerJS behaves).
 - The host leaving over the internet (the room code takes a few seconds to be released, so the hand-over can take up to a minute).
 - Pause with two browsers over the internet.
 - Joining from a second browser in the middle of the card deal.
@@ -60,8 +62,9 @@ Answered on 15 December 2026 and left as built: a machine straight into a Bundle
 
 **Online:**
 - Games can only start while the free PeerJS service that introduces browsers to each other is up. Solo and same-computer play do not need it.
+- Battery, the network part (measured in 0.5.02, not built): the host sends about 30 messages a second to every player in every phase, also in the lobby, while paused and on the end screens, and every page's session timer wakes about 62 times a second whatever the frame limit. Both keep a phone's radio and processor awake. Three recommendations with their risks are in `.claude/reports/2026-12-20-v0.5.02.md`: about 2 messages a second in the still phases, a slower session timer, and checking one checksum in five.
 - The relay's free plan only offers port 3478, so a network that blocks all but web ports (some offices, hotels, schools) can still fail. Its terms could change; `src/net/relay.js` takes any other provider's details. Workaround: a player in a different house hosts.
-- Host hand-over limits: the new host's copy can be a fraction of a second behind, so the last moment may be replayed; two players with the same name cannot be told apart when they reconnect; if the new host also leaves during the hand-over, the game is lost.
+- Host hand-over limits: the new host's copy can be a fraction of a second behind, so the last moment may be replayed; if the new host also leaves during the hand-over, the game is lost.
 - A joined player (not the host) who drags the Remove tool across a Barcode Laser or TV Salesman probably gets "there's nothing there" for its other tiles, because his copy still shows it for a moment. Noticed in 0.2.10, never checked since.
 
 **Interface and teaching:**
@@ -82,6 +85,7 @@ Answered on 15 December 2026 and left as built: a machine straight into a Bundle
 - **More store designs:** the three offered with the Car Park and not chosen (a mall atrium with two ways round, a garden centre of hedges, a stockroom of racking blocks), and tills on more than one wall on designs other than the Car Park.
 - **Role restrictions** as an optional hard mode (today anyone can build anything).
 - **Fewer gym bros in the middle of the game.** The owner lost his first Normal game to them (2026-11-16) and asked to keep this as a possible change only. Gym bros have been weakened since (two hits a visit from 0.2.12), so it may no longer be wanted.
+- **A recorded voice for DEB.** Looked at on 20 December 2026 and set aside by the owner. Kokoro (a free speech model, as used in `C:\Apps\WordShip`) renders lines to MP3 ahead of time; the owner liked the voice `bf_emma` at speed 1.08. Set aside because clips cannot say the name of a player other than Bobb, Phantasm and Tusker, and DEB calling players by name is part of the game's charm; 865 of her 1,708 lines name a player. The audition clips are in `.claude/reports/voice-audition/` (not committed).
 
 ## Balance to compare against (0.5.01)
 
