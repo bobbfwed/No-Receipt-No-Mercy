@@ -150,7 +150,7 @@ const TEXT = {
   regifting: {
     name: 'Regifting Season',
     rule: (c) => `Every security building holds ${fmt(c.units)} more units of each supply (${fmt(BACK.stockUnits + c.units)} instead of ${fmt(BACK.stockUnits)}).`,
-    joke: "Security holds more stock now. Somebody's re-gifting the stuff your wife gave you to a man she actually likes.",
+    joke: "Security holds more stock now. Somebody's re-gifting the stuff your wives gave you to men they actually like.",
   },
   offatruck: {
     name: 'Fell Off the Back of a Truck',

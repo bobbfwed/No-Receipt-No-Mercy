@@ -27,6 +27,11 @@
 // - The three friends (see FRIENDS in lines.js): when a line would name one of them and he is
 //   connected, a share of the time it is one of his own lines instead, and now and then DEB has a
 //   go at one of them unprompted between waves.
+// - Lines marked mar(...) in lines.js say the player they are aimed at is or was married. They are
+//   left out when that player is on UNMARRIED (lines.js). Where a line is aimed at one player (the
+//   pid given to say(), a report row's stamp) that player is the one checked; where it is not, they
+//   are left out whenever any connected player is on the list. A bank with nothing else is used
+//   as before.
 // - Holidays (0.3): in a game with state.holiday, the boss's walk-in, storming off and getting
 //   through come from that holiday's bank in HOLIDAY_LINES (always the first time each, then
 //   TALK.holidayBoss of the time), and once each build pause DEB may tell a holiday joke (the
@@ -39,7 +44,7 @@ import { SUPPLIES, TIER_NAMES, stockTracks } from './supplies.js';
 import { releaseNo, releaseSize, shareCount } from '../sim/index.js';
 import {
   LINES, INTRO, SUPER_INTRO, ESCAPE_REVIEWS, LEFT_REVIEWS, STAMPS, EMPLOYEES_OF_THE_WAVE, FRIENDS,
-  BUILDING_NAMES, SHOPPER_NOUNS, HOLIDAY_LINES, fill, choose, textOf, friendOf,
+  BUILDING_NAMES, SHOPPER_NOUNS, HOLIDAY_LINES, MARRIED_STAMPS, fill, choose, textOf, friendOf, isUnmarried,
 } from './lines.js';
 
 const DEB = 'DEB (HR)';
@@ -533,14 +538,16 @@ export function createDirector(random = Math.random) {
   }
 
   /** Picks a line from a bank and fills it in; null if no line fits the variables given. */
-  function line(bank, vars) {
-    const got = choose(bank, random, { used, penalty: TALK.repeatPenalty, vars });
+  function line(bank, vars, unmarried = false) {
+    const got = choose(bank, random, { used, penalty: TALK.repeatPenalty, vars, unmarried });
     return got === null ? null : fill(textOf(got), vars);
   }
-  function pick(bank) {
-    const got = choose(bank, random, { used, penalty: TALK.repeatPenalty });
+  function pick(bank, unmarried = false) {
+    const got = choose(bank, random, { used, penalty: TALK.repeatPenalty, unmarried });
     return got === null ? '' : textOf(got);
   }
+  /** Whether lines marked as being about a marriage must be left out: any connected player is on the list. */
+  const anyUnmarried = (state) => state.players.some((p) => p.on && isUnmarried(p.name));
 
   const nameOf = (state, pid) => state.players[pid]?.name || 'Someone';
   function anyone(state) {
@@ -600,9 +607,11 @@ export function createDirector(random = Math.random) {
     const name = player?.name || 'Someone';
     let text = null;
     const own = friendBank(player, friend ?? t.friend, leaving);
+    // A line aimed at one player is checked against him; otherwise against everyone connected.
+    const unmarried = pid !== undefined && player ? isUnmarried(player.name) : anyUnmarried(state);
     // A friend's line gets the same values (his boss lines name the boss with {k}).
     if (own && random() < TALK.friendShare) text = line(own, { ...vars, p: name });
-    if (text === null && bank) text = line(bank, { p: name, ...vars });
+    if (text === null && bank) text = line(bank, { p: name, ...vars }, unmarried);
     if (text === null) return false;
     if (!t.must) remarks++;
     if (t.joke) jokes++;
@@ -643,25 +652,25 @@ export function createDirector(random = Math.random) {
       return {
         pid: p.id, name: p.name, role: p.role, color: p.color,
         earned: p.w.earned, built: p.w.built, stopped: p.w.stopped, spent: p.w.spent,
-        stamp: pick(STAMPS[tier]),
+        stamp: pick(STAMPS[tier].filter((x) => !isUnmarried(p.name) || !MARRIED_STAMPS.includes(x))),
       };
     });
     const worst = ranked[ranked.length - 1];
-    let bank = LINES.report, who = anyone(state);
+    let bank = LINES.report, who = anyone(state), aimed = false;
     const ws = state.ws || {};
     if (ws.escaped === 0 && ws.stopped > 0) bank = LINES.reportPerfect;
     else if (worst && random() < 0.5) {
       // Half the time the last-placed player is singled out, when his row has something to say:
       // he built things but they stopped nobody, or he did not build or spend anything at all.
       const w = worst.w || {};
-      if (w.stopped === 0 && w.built > 0) { bank = LINES.reportNoStops; who = worst; }
-      else if (!(w.built > 0) && !(w.spent > 0)) { bank = LINES.reportNoBuild; who = worst; }
+      if (w.stopped === 0 && w.built > 0) { bank = LINES.reportNoStops; who = worst; aimed = true; }
+      else if (!(w.built > 0) && !(w.spent > 0)) { bank = LINES.reportNoBuild; who = worst; aimed = true; }
     }
     const name = who?.name || 'Someone';
     let deb = null;
     const own = friendBank(who, 'report');
     if (own && random() < TALK.friendShare) deb = line(own, { p: name });
-    if (deb === null) deb = line(bank, { p: name }) || '';
+    if (deb === null) deb = line(bank, { p: name }, aimed ? isUnmarried(who.name) : anyUnmarried(state)) || '';
     out.push({
       t: 'report', wave: e.wave, pay: e.pay, speed: e.speed, took: e.took, rows,
       employee: pick(EMPLOYEES_OF_THE_WAVE),
@@ -675,7 +684,7 @@ export function createDirector(random = Math.random) {
     if (!v) return null;
     const who = anyone(state);
     const vars = { p: who?.name || 'Someone' };
-    return typeof v === 'string' ? fill(v, vars) : line(v, vars);
+    return typeof v === 'string' ? fill(v, vars) : line(v, vars, anyUnmarried(state));
   }
 
   /** The first time each kind of shopper (and each super) turns up, DEB explains its trick. */
@@ -693,7 +702,7 @@ export function createDirector(random = Math.random) {
       metSuper.add(k);
       // A super with no introduction of its own gets a general one.
       const text = own(SUPER_INTRO, k) ? intro(SUPER_INTRO[k], state)
-        : line(LINES.superArrive, { p: anyone(state)?.name || 'Someone', k: own(SUPERS, k)?.name });
+        : line(LINES.superArrive, { p: anyone(state)?.name || 'Someone', k: own(SUPERS, k)?.name }, anyUnmarried(state));
       if (text) { out.push({ t: 'say', who: DEB, mood: 'angry', text }); lastSay = state.tick; introduced = true; }
     }
     return introduced;
