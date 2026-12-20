@@ -46,7 +46,7 @@ const VARS = {
   gave: 'pqn', rebuilt: 'pn', officeTaken: 'p',
   officeLeft: 'p', officeWave: 'pn', officeNoPlan: 'p', officeWaiting: 'p', storeWaiting: 'p',
   begun: 'p', cramped: 'pnm', superArrive: 'pk', mess: 'p', bolt: 'p', removed: 'p',
-  removedOther: 'p', placed: 'p', buildEnding: 'p', joined: 'p', quit: 'p',
+  removedOther: 'p', placed: 'p', buildEnding: 'p', joined: 'p', quit: 'p', kicked: 'pq',
   won: 'p', lost: 'p', nearLimit: 'pn', report: 'p', reportNoStops: 'p', reportNoBuild: 'p',
   reportPerfect: 'p', pee: 'pk', flash: 'pn', fall: 'p', pitchStop: 'pk', pitchRush: 'pk',
   kidtv: 'p', rail: 'pn', shield: 'p', bossIn: 'pk', bossOut: 'pkn', bossOutBy: 'pkn', bossEscape: 'pknm',
@@ -79,7 +79,7 @@ const AT_LEAST = {
   smashOther: 12, gave: 6, rebuilt: 6, officeTaken: 6, officeLeft: 6,
   officeWave: 9, officeNoPlan: 3, officeWaiting: 3, storeWaiting: 3, begun: 6, cramped: 3,
   superArrive: 3, mess: 6, bolt: 6, removed: 12, removedOther: 6, buildEnding: 6,
-  joined: 6, quit: 6, won: 6, lost: 6, report: 21, reportNoStops: 3, reportNoBuild: 3,
+  joined: 6, quit: 6, kicked: 6, won: 6, lost: 6, report: 21, reportNoStops: 3, reportNoBuild: 3,
   reportPerfect: 3, dented: 9, caught: 6, caughtCarry: 6, nearLimit: 9,
   pee: 9, flash: 9, fall: 9, pitchStop: 6, pitchRush: 6, kidtv: 6, rail: 12, shield: 9,
   // Version 0.2.06: the boss, endless games and the Food Court (opening early lost its lines in 0.4).

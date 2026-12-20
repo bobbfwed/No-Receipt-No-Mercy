@@ -34,12 +34,19 @@
 //   &wireprev=9,8,1               test only: the floor shows the wire of the building on 9,8 run in
 //                                 direction 1 (0-3 east, south, west, north; -1 none) as if it were
 //                                 being tried, with the dads' routes as they would be (0.4)
+//   &device=abc                   test only (0.5.02): this page plays as device "abc" (two pages
+//                                 given the same one count as one device: the second takes the
+//                                 first one's place), or &device=new for a device of its own. Without
+//                                 it, games through the menu use this browser's device id, and the
+//                                 ?local= and ?online= addresses a device of their own per page
 import { showError } from './ui/errors.js';
 import { holidayFor } from './content/holidays.js';
-import { HostSession, ClientSession } from './net/session.js';
+import { HostSession, ClientSession, LINK, handOverNow, slackAfter, versionWords } from './net/session.js';
+import { versionScreen } from './ui/overlays.js';
 import { createDirector } from './content/director.js';
 import { hostOnline, joinOnline, hostLocal, joinLocal, makeRoomCode, forceRelayOnly } from './net/transports.js';
-import { applyDemoLayout, createGame, MAP_DESIGNS, MAP_SIZES } from './sim/index.js';
+import { pickDevice, newDeviceId } from './net/device.js';
+import { applyDemoLayout, createGame, MAP_DESIGNS, MAP_SIZES, NEW_PLAYER_NAME } from './sim/index.js';
 import { loadName, saveName } from './ui/dom.js';
 import { showMenu } from './ui/menu.js';
 import { startGame } from './ui/game.js';
@@ -77,7 +84,25 @@ const look = {
   select: q.get('select'),
   wireprev: q.get('wireprev'),
 };
-const defaultName = () => opts.name || loadName() || 'New Guy';
+const defaultName = () => opts.name || loadName() || NEW_PLAYER_NAME;
+
+/** This page's own device id, made once (see deviceFor). */
+const pageDevice = newDeviceId();
+/** The test-only addresses that start a game at once: test pages open several in one browser. */
+const testAddress = q.has('local') || q.has('online');
+/**
+ * The device id this page joins and hosts with (0.5.02, src/net/device.js): the host gives a
+ * device that comes back its own place. A game reached through the menu uses the id this browser
+ * keeps, so on a phone the invite link opened again in a new tab replaces the old tab. The
+ * between-tabs transport and the test-only addresses give each page an id of its own, so the
+ * test pages that run several players in one browser keep working; &device= says otherwise.
+ * @param {'online'|'local'} kind
+ */
+function deviceFor(kind) {
+  let storage = null;
+  try { storage = globalThis.localStorage || null; } catch { storage = null; }
+  return pickDevice({ param: q.get('device'), ownId: kind === 'local' || testAddress, storage, page: pageDevice });
+}
 
 /** The store a new game is played in unless the player picks another: sized for one player. */
 const DEFAULT_MAP = { design: 'warehouse', size: 's' };
@@ -101,12 +126,12 @@ function urlMap() {
  * @param {{design: string, size: string}|null} [map] the store chosen in the menu. `null` means
  *   the original small warehouse with one entrance (which the ready-made demo layout is for).
  */
-function newHost(name, map = urlMap() || DEFAULT_MAP, lobby = flag('lobby'), settings = urlSettings()) {
+function newHost(name, map = urlMap() || DEFAULT_MAP, lobby = flag('lobby'), settings = urlSettings(), kind = 'online') {
   const inLobby = lobby && !!map;
   // Games through the lobby (every game from the menu) are dealt cards; the URL can say otherwise.
   const cards = urlCards() ?? inLobby;
   // (visibility: while this page is hidden, everyone else is told why the game crawls, 0.4.)
-  return new HostSession({ name, seed: opts.seed, director: createDirector(), map, lobby: inLobby, settings, holiday: holidayNow(), cards, visibility: pageVisibility() });
+  return new HostSession({ name, seed: opts.seed, director: createDirector(), map, lobby: inLobby, settings, holiday: holidayNow(), cards, visibility: pageVisibility(), dev: deviceFor(kind) });
 }
 
 /**
@@ -195,23 +220,136 @@ function hostLost(kind, code) {
     const staying = s.players.filter((p) => p.on && p.id !== gone);
     const successor = staying.length ? staying[0].id : old.me;
     if (successor === old.me) {
-      const session = new HostSession({ name, director: createDirector(), state: JSON.parse(JSON.stringify(s)), takeOver: true, visibility: pageVisibility() });
+      const session = new HostSession({ name, director: createDirector(), state: JSON.parse(JSON.stringify(s)), takeOver: true, visibility: pageVisibility(), dev: deviceFor(kind) });
       const accept = (conn) => session.accept(conn);
-      // The old host's room code is released a few seconds after his page closes.
-      const room = await keepTrying(async () => (kind === 'online' ? hostOnline(code, accept) : hostLocal(code, accept)), 30);
+      // The old host's room code is released a few seconds after his page closes. (0.5.02) While
+      // it is still taken, the host may in fact still be there, and it was this player's own link
+      // that went: then joining it again works, and he gets his place back.
+      let rejoined = null;
+      const room = await keepTrying(async () => {
+        try {
+          return await (kind === 'online' ? hostOnline(code, accept, { onTaken: roomTaken('online', code, () => (game && game.session === session ? session : null)) }) : hostLocal(code, accept));
+        } catch (err) {
+          if (err && err.code === 'taken') rejoined = await joinRoom(kind, code, name, 6000).catch(() => null);
+          if (rejoined) return null;
+          throw err;
+        }
+      }, 30);
+      if (rejoined) {
+        if (session._unwatch) session._unwatch(); // (the host session made for nothing stops watching the page)
+        showClient(rejoined, kind, code);
+        return;
+      }
       addEventListener('pagehide', () => room.close());
       show(session, { roomCode: code, roomKind: kind, autostart: opts.autostart });
     } else {
       await wait(1500);
-      const session = await keepTrying(async () => {
-        const conn = await (kind === 'online' ? joinOnline(code) : joinLocal(code));
-        const client = new ClientSession(conn, name);
-        try { await whenReady(client); } catch (err) { conn.close(); throw err; }
-        return client;
-      }, 30);
-      show(session, { roomCode: code, roomKind: kind, onHostLost: hostLost(kind, code) });
+      const session = await keepTrying(() => joinRoom(kind, code, name), 30);
+      showClient(session, kind, code);
     }
   };
+}
+
+/**
+ * Joins a room as a player (this page's device: deviceFor), once the host has let him in.
+ * Rejects with the reason; `err.code` is 'none' when there is no such room, 'final' when the host
+ * turned him away for good (the game is full, this device is its host, or the two run different
+ * versions: then `err.why` is 'version', with `err.host` and `err.mine`).
+ * @param {Object} [o] options for the ClientSession (again, slack)
+ */
+async function joinRoom(kind, code, name, timeoutMs, o = {}) {
+  const conn = await (kind === 'online' ? joinOnline(code, timeoutMs) : joinLocal(code));
+  const client = new ClientSession(conn, name, deviceFor(kind), o);
+  try { await whenReady(client); } catch (err) { conn.close(); throw err; }
+  return client;
+}
+
+/** Shows a joined player's game, which carries on if its host leaves or its own link goes. */
+function showClient(session, kind, code) {
+  return show(session, { roomCode: code, roomKind: kind, onHostLost: hostLost(kind, code), onReconnect: reconnect(kind, code) });
+}
+
+/**
+ * (0.5.02) What a joined player's game does when its own link has stopped working: the host did
+ * not answer in time (the 'stale' message), the host let it go for being silent, the link died
+ * while the page slept, or the player pressed Rejoin. It joins the same room again as the same
+ * device, which gets its place back (and its money, within the grace period). If the room is not
+ * there at all, the host has really gone, and the game carries on as when a host leaves.
+ * @param {'online'|'local'} kind
+ * @param {string} code the room code
+ */
+function reconnect(kind, code) {
+  return async (old) => {
+    const name = old.state?.players[old.me]?.name || defaultName();
+    // (A page that goes stale again soon after joining waits longer each time: slackAfter.)
+    const slack = slackAfter(old);
+    // (When the host was last heard to be hidden, a locked phone, it may take a minute to be
+    // found again: keep trying past LINK.hiddenHostWaitMs, which handOverNow waits for.)
+    const tryFor = old.hostAway ? LINK.hiddenHostWaitMs + RECONNECT_MS : RECONNECT_MS;
+    const started = Date.now();
+    let missing = 0;
+    for (;;) {
+      try {
+        const client = await joinRoom(kind, code, name, undefined, { again: true, slack });
+        // (A Ready press the host never confirmed is sent again: he does not press twice.)
+        client.carryOver(old);
+        showClient(client, kind, code);
+        return;
+      } catch (err) {
+        if (err && err.code === 'final') throw err;
+        if (err && err.code === 'none') missing++;
+        const waitedMs = Date.now() - started;
+        if (old.state && handOverNow({ missing, waitedMs, hostAway: !!old.hostAway })) return hostLost(kind, code)(old);
+        if (waitedMs >= tryFor) throw err;
+      }
+      await wait(2000);
+    }
+  };
+}
+/** How long a page tries to join again before it offers a button to try again (ms). */
+const RECONNECT_MS = 30000;
+
+/**
+ * (0.5.02) What a host's page does when it finds that its room code has been taken by another
+ * browser: it slept (a locked phone lost its place with the matchmaking service), the others took
+ * the game over, and one of them now holds the room. Rather than play on alone in a second game,
+ * it joins theirs, where its device gets its own place back. (Only online: the between-tabs
+ * transport has no such service.)
+ * @param {() => Object} current the host session now on screen, if it is still the one
+ */
+function roomTaken(kind, code, current) {
+  return async () => {
+    const session = current();
+    if (!session || !session.isHost || !session.state) return;
+    session.stop();
+    const name = session.state.players[session.me]?.name || defaultName();
+    try {
+      showClient(await keepTrying(() => joinRoom(kind, code, name), 10), kind, code);
+    } catch {
+      if (game) { game.destroy(); game = null; }
+      if (stopSaving) { stopSaving(); stopSaving = null; }
+      menu(`While this page slept, the others carried on without it under the same room code (${code}). Join them with the code or the link.`);
+    }
+  };
+}
+
+/**
+ * Joins from the menu (or a test address). (0.5.02) A game of another version cannot be joined:
+ * the page says which two versions they are, with a Refresh button, over the menu.
+ */
+async function joinFromMenu(kind, code, name) {
+  try {
+    showClient(await joinRoom(kind, code, name), kind, code.toUpperCase());
+  } catch (err) {
+    if (err && err.why === 'version') {
+      // (Fixed: the menu may be scrolled, and it is not the game screen the overlay is made for.)
+      const screen = versionScreen(err.host, err.mine);
+      screen.style.position = 'fixed';
+      app.append(screen);
+      return;
+    }
+    throw err;
+  }
 }
 
 /** Leaves a game for the menu or a fresh solo game by reloading the page. */
@@ -228,9 +366,16 @@ function whenReady(session, timeoutMs = 12000) {
     const offReady = session.on('ready', () => { stop(); resolve(); });
     const offClosed = session.on('closed', (m) => {
       stop();
-      reject(new Error(m.why === 'full'
+      const err = new Error(m.why === 'full'
         ? 'The game is full. Seven people already work there, which is six too many.'
-        : 'The host hung up on you before you got in. Rude, but fair.'));
+        : m.why === 'hostdevice' ? 'This device is already the host of that game, in another tab. Play there.'
+          : m.why === 'version' ? versionWords(m.host, m.mine)
+            : 'The host hung up on you before you got in. Rude, but fair.');
+      // (0.5.02) Nothing to try again: the game is full, this device is its host, or it runs
+      // another version of the game.
+      if (m.why === 'full' || m.why === 'hostdevice' || m.why === 'version') err.code = 'final';
+      if (m.why === 'version') Object.assign(err, { why: 'version', host: m.host ?? null, mine: m.mine });
+      reject(err);
     });
   });
 }
@@ -249,23 +394,15 @@ const actions = {
   async host(name, fixedCode, map, lobby, settings) {
     const code = fixedCode || makeRoomCode();
     const session = newHost(name, map, lobby, settings);
-    const room = await hostOnline(code, (conn) => session.accept(conn));
+    const room = await hostOnline(code, (conn) => session.accept(conn), { onTaken: roomTaken('online', code, () => (game && game.session === session ? session : null)) });
     addEventListener('pagehide', () => room.close());
     show(session, { roomCode: code, roomKind: 'online', ff: opts.ff, autostart: opts.autostart });
   },
   async join(name, code) {
-    const conn = await joinOnline(code);
-    const session = new ClientSession(conn, name);
-    try {
-      await whenReady(session);
-    } catch (err) {
-      conn.close();
-      throw err;
-    }
-    show(session, { roomCode: code.toUpperCase(), roomKind: 'online', onHostLost: hostLost('online', code.toUpperCase()) });
+    await joinFromMenu('online', code, name);
   },
   async hostLocal(name, code, map, lobby, settings) {
-    const session = newHost(name, map, lobby, settings);
+    const session = newHost(name, map, lobby, settings, 'local');
     const room = hostLocal(code, (conn) => session.accept(conn));
     addEventListener('pagehide', () => room.close());
     show(session, { roomCode: code.toUpperCase(), roomKind: 'local', ff: opts.ff, autostart: opts.autostart });
@@ -278,10 +415,10 @@ const actions = {
   async resume() {
     const save = readSave();
     if (!save) throw new Error('The saved game could not be read. It may be from an older version.');
-    const session = new HostSession({ name: save.host, director: createDirector(), state: save.state, resume: true, visibility: pageVisibility() });
+    const session = new HostSession({ name: save.host, director: createDirector(), state: save.state, resume: true, visibility: pageVisibility(), dev: deviceFor(save.kind === 'local' ? 'local' : 'online') });
     if (save.players.length > 1 && save.kind !== 'local') {
       const code = makeRoomCode();
-      const room = await hostOnline(code, (conn) => session.accept(conn));
+      const room = await hostOnline(code, (conn) => session.accept(conn), { onTaken: roomTaken('online', code, () => (game && game.session === session ? session : null)) });
       addEventListener('pagehide', () => room.close());
       show(session, { roomCode: code, roomKind: 'online' });
     } else if (save.kind === 'local') {
@@ -296,15 +433,7 @@ const actions = {
   /** Throws the saved game away. */
   forget() { clearSave(); },
   async joinLocal(name, code) {
-    const conn = await joinLocal(code);
-    const session = new ClientSession(conn, name);
-    try {
-      await whenReady(session);
-    } catch (err) {
-      conn.close();
-      throw err;
-    }
-    show(session, { roomCode: code.toUpperCase(), roomKind: 'local', onHostLost: hostLost('local', code.toUpperCase()) });
+    await joinFromMenu('local', code, name);
   },
 };
 

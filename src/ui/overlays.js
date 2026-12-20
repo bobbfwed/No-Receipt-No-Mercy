@@ -6,6 +6,7 @@ import { SIDE_KEY } from '../content/supplies.js';
 import { recordWhere } from './record.js';
 import { h, money, safeColor } from './dom.js';
 import { debFace } from './icons.js';
+import { versionWords } from '../net/session.js';
 
 /** The rules and controls, shared by the menu and the in-game help. */
 export function howToPlay() {
@@ -212,6 +213,56 @@ export function handoverScreen() {
     h('div', { class: 'end-stamp' }, 'THE HOST HAS LEFT'),
     h('p', { class: 'end-sub' }, 'Somebody else is taking over as host. Reconnecting; this takes a few seconds, sometimes up to a minute.'),
     h('p', { class: 'end-sub' }, 'Stay on this page.'));
+}
+
+/** (0.5.02) A joined player's link stopped working: his page is joining the game again. */
+export function reconnectScreen() {
+  return overlay('closed handover',
+    h('div', { class: 'end-stamp' }, 'NOT CONNECTED'),
+    h('p', { class: 'end-sub' }, 'Lost touch with the host. Reconnecting; this usually takes a few seconds.'),
+    h('p', { class: 'end-sub' }, 'Stay on this page.'));
+}
+
+const toMenu = () => { location.href = location.pathname; };
+/** The buttons at the bottom of a screen that ends a joined player's game: [label, onClick]. */
+function buttons(list) {
+  const els = list.filter(Boolean).map(([label, onclick], i) => h('button', {
+    type: 'button', class: `btn-big ${i === 0 ? 'btn-yellow' : ''}`, onclick,
+  }, label));
+  if (els[0]) setTimeout(() => els[0].focus(), 50);
+  return h('div', { class: 'end-btns' }, els);
+}
+
+/**
+ * (0.5.02) A joined player's page whose game the host ended for him, and why: 'kicked' (the host
+ * removed him), 'replaced' (the same device joined from another page, which has his place now),
+ * 'hostdevice' (this device is the host of the game in another page), 'nolink' (reconnecting
+ * did not work). None of these joins again by itself (two pages of one device would take the
+ * place from each other for ever); `onRejoin`, where given, is the button that does.
+ */
+export function goneScreen(why, onRejoin = null) {
+  const say = {
+    kicked: ['REMOVED', 'The host removed you from the game. You can join again if you want to.', 'Rejoin'],
+    replaced: ['PLAYING ELSEWHERE', 'You joined from another tab or device, so this page has stopped.', 'Play here instead'],
+    hostdevice: ['ALREADY HOSTING', 'This device is the host of this game in another tab. Play there.', null],
+    nolink: ['NOT CONNECTED', 'Could not reach the host. Check your connection and try again.', 'Try again'],
+  }[why] || ['DISCONNECTED', 'The link to the host was closed.', null];
+  return overlay('closed',
+    h('div', { class: 'end-stamp' }, say[0]),
+    h('p', { class: 'end-sub' }, say[1]),
+    buttons([say[2] && onRejoin ? [say[2], onRejoin] : null, ['Back to the menu', toMenu]]));
+}
+
+/**
+ * (0.5.02) This page and the host run different versions of the game, which play by different
+ * rules and cannot share one: everyone refreshes. `host` is the host's version text, or null for a
+ * host too old to say; `mine` this page's.
+ */
+export function versionScreen(host, mine) {
+  return overlay('closed',
+    h('div', { class: 'end-stamp' }, 'REFRESH NEEDED'),
+    h('p', { class: 'end-sub' }, versionWords(host, mine)),
+    buttons([['Refresh', () => location.reload()], ['Back to the menu', toMenu]]));
 }
 
 /** A client lost the host, or was turned away. */

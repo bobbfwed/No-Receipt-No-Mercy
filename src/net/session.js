@@ -44,7 +44,15 @@
 //   'nope'    {why, cmd}               your command was refused
 //   'cursor'  {pid, x, y}              where another player is pointing, in tiles
 //   'chat'    {pid, name, color, text} a chat line
-//   'closed'  {why}                    client only: lost the host
+//   'closed'  {why}                    client only: lost the host ('lost'), or the host closed the
+//                                      link and said why: 'full', 'replaced' (this device joined
+//                                      again from another page, which now has the place),
+//                                      'kicked' (the host sent this player home), 'silent' (the
+//                                      host heard nothing for LINK.silentSecs), 'hostdevice' (this
+//                                      device is the host of the game in another page) (0.5.02)
+//   'stale'   {why}                    client only (0.5.02): the host has not answered a command or
+//                                      a ping in time (LINK): the link is probably dead one way.
+//                                      Said once; the page reconnects (main.js)
 //   'away'    {on}                     the host's page was hidden (on: true) or is back (false);
 //                                      the host gets it too, about itself (see watchVisibility)
 //   'fx'      [event, ...]             the simulation events of one tick or one command (see
@@ -54,17 +62,76 @@
 // said them, so a line about the wave ending comes as the wave is seen to end.
 //
 // Messages between host and client (the transport turns each into JSON and cuts big ones up):
-//   client -> host  hello {name} · cmd {c} · chat {text} · cursor {x, y} · sync {} (send me a copy)
+//   client -> host  hello {name, dev, ping: 1} · cmd {c, k} · chat {text} · cursor {x, y} · sync {} (send me a copy)
+//                   ping {k} (0.5.02: are you there? every LINK.pingMs)
+//                   (dev: the browser's device id, src/net/device.js; k: a number counting up,
+//                   which the host's answer repeats)
 //   host -> client  welcome {me, n, s} · adv {n, h, c: [[n, pid, cmd], ...]} · snap {n, s}
-//                   at {n, m} (a message to show at step n) · nope · cursor · chat · players · closed
+//                   at {n, m} (a message to show at step n) · nope {why, cmd, k} · cursor · chat
+//                   players · closed {why} · ack {k} (a command was applied) · pong {k}
+//                   (the link is ordered, so an answer for k answers everything sent before it)
 //                   away {on} (the host's page is hidden, or back: sent when it changes, and to a
 //                   player who joins while it is hidden)
 //                   lobby {me, n, s} (the game is over and a fresh one starts in the lobby: s is
 //                   its state, me the client's id in it, n the step it starts at; anything the
 //                   host sent about an earlier step is from the old game and is dropped)
-import { createGame, addPlayer, setPlayerOnline, applyCommand, step, TICK_HZ, SPEEDS, STOCK_TRACKS, fillBack } from '../sim/index.js';
+import { createGame, addPlayer, findPlace, setPlayerOnline, applyCommand, step, TICK_HZ, SPEEDS, STOCK_TRACKS, fillBack } from '../sim/index.js';
+import { deviceKey } from './device.js';
+import { versionText } from '../version.js';
 
 const TICK_MS = 1000 / TICK_HZ;
+/**
+ * Keeping an eye on the links (0.5.02, after a four-player game on phones: a phone that went to
+ * sleep stayed in the game as a connected player, and a player's Ready press could vanish without
+ * a word). Times are counted only while the page counting them runs (`runMaxMs` below), so a page
+ * that was asleep (a locked phone, a frozen background tab) never finds everyone silent at once on
+ * waking: the time it slept counts as at most one update.
+ */
+export const LINK = {
+  /** Host: a device it has heard nothing from for this many seconds (of the host's own running
+   *  time) is removed, exactly as if it had left: in a game its money waits for it for the usual
+   *  grace period (TUNE.graceSecs). It rejoins by itself when it wakes (see main.js). */
+  silentSecs: 30,
+  /** Client: how often it asks the host for an answer ('ping'), in ms of running time. The host
+   *  counts anything as a sign of life; this is what an idle player sends. */
+  pingMs: 2000,
+  /** Host: a connected place it has not heard from for this long (two pings missed) may be taken
+   *  by a player of the same name joining from a device it does not know (findPlace in state.js:
+   *  the same man back from another browser before his old page was removed). */
+  quietTakeMs: 5000,
+  /**
+   * Client: a command sent in the lobby (a Ready press above all) that the host has not answered
+   * within this many ms means the link is not working ('stale'): the page says NOT CONNECTED and
+   * joins again. 4 s, not 2: on a bad mobile link a round trip of 1.5 s happens, and a needless
+   * reconnection there is worse than a short wait. The wait is not silent: after sendingMs the
+   * Ready button says SENDING..., so a press is never met with nothing.
+   */
+  confirmLobbyMs: 4000,
+  /** ...and in a game, and for the pings: a dead link with nothing pressed is found within about
+   *  pingMs + confirmMs (10 s), long before the host's silentSecs. */
+  confirmMs: 8000,
+  /** Client: an unanswered command this old shows on the button that sent it (the lobby's Ready). */
+  sendingMs: 1000,
+  /** Client: each time a page goes stale again less than staleSoonMs after it joined again, its
+   *  windows above are doubled, up to slackMax times: a reconnection can never set off a quicker
+   *  one (a phone host on a weak uplink, busy, answers everyone late at once). */
+  staleSoonMs: 60000,
+  slackMax: 4,
+  /** The most of one update() counted as running time. Timers in a hidden page run about once a
+   *  second, which counts in full; anything longer is a page that slept. */
+  runMaxMs: 1000,
+  /** Client: a gap this long between two updates is a page that slept (a locked phone); a link
+   *  that closes during it, or within wokeMs of the end of it, closed on this side, most likely. */
+  sleepGapMs: 5000,
+  wokeMs: 10000,
+  /** Client: when the host was last heard to be hidden (a locked phone loses its place with the
+   *  room's matchmaking service), a page joining again keeps trying this long before deciding the
+   *  host has gone and taking the game over (handOverNow). */
+  hiddenHostWaitMs: 60000,
+  /** Host: how long after telling a connection why it is being closed it is closed, so the
+   *  message gets out first (the page closes its end itself as soon as it reads it). */
+  closeLaterMs: 1500,
+};
 /** Steps between advance messages at normal speed: one every step, thirty a second. They are
  *  tiny, and sending them this often is what lets clients run close behind the host. */
 const ADV_EVERY = 1;
@@ -247,6 +314,64 @@ export function checksum(s) {
   return h >>> 0;
 }
 
+/**
+ * What a joined player's page does once its link to the host has closed (0.5.02; game.js follows
+ * it), from the reason (the 'closed' message's `why`, or 'stale'):
+ *   'final'    the host sent him home ('kicked'), his device took his place from another page
+ *              ('replaced'), his device hosts this game in another page ('hostdevice'), or he and
+ *              the host run different versions of the game ('version'). The page says so and never
+ *              joins again by itself: two pages of one device would take the place from each other
+ *              for ever. A button may (Rejoin, Play here instead, Refresh).
+ *   'rejoin'   his own link stopped working: the host let him go for being silent ('silent'), it
+ *              stopped answering ('stale'), or it closed while the page was asleep or had just woken
+ *              (`slept`: the session works it out from its own gaps, ClientSession.slept), when
+ *              it is far more likely his side than the host's. He joins the same room again as the
+ *              same device.
+ *   'closed'   the game is full.
+ *   'handover' anything else: the host has gone, and one of the players takes the game over.
+ * @param {string} why
+ * @param {{slept?: boolean}} [o]
+ */
+export function afterClose(why, { slept = false } = {}) {
+  if (why === 'kicked' || why === 'replaced' || why === 'hostdevice' || why === 'version') return 'final';
+  if (why === 'silent' || why === 'stale' || (why === 'lost' && slept)) return 'rejoin';
+  if (why === 'full') return 'closed';
+  return 'handover';
+}
+
+/**
+ * (0.5.02) A page joining its game again has been told `missing` times running that there is no
+ * such room, over `waitedMs`: is the host gone, so that a player takes the game over? Not before
+ * two such answers; and when the host was last heard to be hidden (`hostAway`: a locked phone,
+ * which loses its place with the matchmaking service while it sleeps), not before
+ * LINK.hiddenHostWaitMs, or the host would wake to find a second game running without him.
+ */
+export function handOverNow({ missing, waitedMs, hostAway }) {
+  if (missing < 2) return false;
+  return !hostAway || waitedMs >= LINK.hiddenHostWaitMs;
+}
+
+/**
+ * (0.5.02) How much longer than usual a page joining again after a stale link waits for answers
+ * (LINK.staleSoonMs, slackMax): 1 normally, doubled each time it went stale again soon after
+ * joining. `old` is the session it replaces.
+ */
+export function slackAfter(old) {
+  if (!old || old.stale === null || old.stale === undefined || old.ranMs >= LINK.staleSoonMs) return 1;
+  return Math.min(LINK.slackMax, (old.slack || 1) * 2);
+}
+
+/**
+ * (0.5.02) The plain words for two versions of the game that cannot play together. `host` is
+ * the host's version text, or null for a host too old to say.
+ */
+export function versionWords(host, mine) {
+  return `The host is on ${host || 'an older version'} and you are on ${mine}. Everyone refresh the page, then join again.`;
+}
+
+/** Milliseconds on this page's own clock (performance.now where there is one). */
+const realClock = () => (globalThis.performance ? globalThis.performance.now() : Date.now());
+
 /** A copy of a command that nothing else holds on to (the state may keep parts of it). */
 const copy = (cmd) => JSON.parse(JSON.stringify(cmd));
 
@@ -329,8 +454,12 @@ export class HostSession extends Session {
    *   `hidden` property and `addEventListener('visibilitychange', fn)`, such as the page's
    *   `document` (passed in by the page; see watchVisibility). Left out, the host never says it
    *   is away.
+   * @param {string} [o.dev] this browser's device id (src/net/device.js, 0.5.02): the host's own
+   *   place remembers it, so after a hand-over this device gets its place back as a player
+   * @param {string} [o.version] the game's version text (versionText() in src/version.js; tests
+   *   give another): a page of another version may not join (0.5.02)
    */
-  constructor({ name, seed = (Date.now() & 0x7fffffff) || 1, director = null, state = null, map = null, lobby = false, takeOver = false, resume = false, settings = null, holiday = null, cards = null, visibility = null }) {
+  constructor({ name, seed = (Date.now() & 0x7fffffff) || 1, director = null, state = null, map = null, lobby = false, takeOver = false, resume = false, settings = null, holiday = null, cards = null, visibility = null, dev = '', version = versionText() }) {
     super();
     this.isHost = true;
     this.state = state || createGame({ seed, map, lobby, settings, holiday, cards });
@@ -352,9 +481,15 @@ export class HostSession extends Session {
         if (s.phase !== 'lobby') p.gone = 0;
       }
     }
-    this.me = addPlayer(s, name);
+    this.version = version;
+    this.me = addPlayer(s, name, deviceKey(dev));
     s.host = this.me;
     this.director = director;
+    /** Milliseconds this page has been running (LINK.runMaxMs), and when each connection was last
+     *  heard from on that clock (0.5.02: silent devices are removed, see LINK.silentSecs). */
+    this._clock = 0;
+    /** @type {Map<Object, number>} */
+    this._heard = new Map();
     /** @type {Map<Object, number>} connection -> player id */
     this.conns = new Map();
     /** Simulation steps run by this session. Clients count the same way. */
@@ -429,7 +564,8 @@ export class HostSession extends Session {
     const connected = new Set([this.me, ...this.conns.values()]);
     const newId = new Map();
     for (const p of old.players) {
-      if (p.on && connected.has(p.id)) newId.set(p.id, addPlayer(s, p.name));
+      // (Each keeps his device's fingerprint, 0.5.02: it is already one, so it goes in as it is.)
+      if (p.on && connected.has(p.id)) newId.set(p.id, addPlayer(s, p.name, p.dev));
     }
     this.me = newId.get(this.me);
     s.host = this.me;
@@ -466,6 +602,15 @@ export class HostSession extends Session {
     return this._apply(this.me, cmd);
   }
 
+  /**
+   * Sends another player home (0.5.02): the 'kick' command (only the host may give it; see
+   * applyCommand), after which his page is told why and his connection closed. He is not banned:
+   * he can come back with the link, and in a game his money waits for him as for anyone who left.
+   */
+  kick(pid) {
+    return this.send({ c: 'kick', id: pid });
+  }
+
   /** Where the local player is pointing, in tiles. */
   sendCursor(x, y) {
     this._broadcast({ t: 'cursor', pid: this.me, x, y });
@@ -493,7 +638,8 @@ export class HostSession extends Session {
   }
 
   update(now) {
-    this._acc += this._elapsed(now) * (this.state.speed || 1);
+    const dt = this._elapsed(now);
+    this._acc += dt * (this.state.speed || 1);
     let n = 0;
     while (this._acc >= TICK_MS && n++ < HOST_MAX_STEPS) {
       this._acc -= TICK_MS;
@@ -501,6 +647,49 @@ export class HostSession extends Session {
     }
     if (this._acc > TICK_MS * HOST_MAX_STEPS) this._acc = 0;
     this._sendDue();
+    this._watchLinks(dt);
+  }
+
+  /**
+   * Removes every device that has been silent for LINK.silentSecs of this page's running time
+   * (0.5.02). A phone that locks its screen or switches apps stops running the game's page, often
+   * without closing its link, and stayed in the game as a connected player for as long as the
+   * link took to die, if it ever did. The clock only moves while this page runs, by at most
+   * LINK.runMaxMs an update: a host whose own page slept (a phone host, locked) does not find
+   * everyone silent when it wakes, and the others' pings, queued meanwhile, arrive first.
+   */
+  _watchLinks(dt) {
+    this._clock += Math.min(dt, LINK.runMaxMs);
+    const limit = LINK.silentSecs * 1000;
+    const silent = [];
+    for (const conn of this.conns.keys()) {
+      // (Only pages that ping: see the hello.)
+      const at = this._heard.get(conn);
+      if (at !== undefined && this._clock - at > limit) silent.push(conn);
+    }
+    for (const conn of silent) {
+      const pid = this._cut(conn, 'silent');
+      if (pid !== undefined) this._left(pid);
+    }
+  }
+
+  /**
+   * Takes a connection out of the game and tells its page why ('closed' {why}), closing it a
+   * moment later. The player's place is left as it is: the caller decides (a kick has already
+   * marked him away; a silent device is marked away by _left; a replaced page's place goes on
+   * with the new page).
+   * @returns {number|undefined} the player id it had
+   */
+  _cut(conn, why) {
+    const pid = this.conns.get(conn);
+    this.conns.delete(conn);
+    this._copyN.delete(conn);
+    this._asked.delete(conn);
+    this._heard.delete(conn);
+    conn.send({ t: 'closed', why });
+    const t = setTimeout(() => conn.close(), LINK.closeLaterMs);
+    if (t && typeof t.unref === 'function') t.unref(); // (tests in Node need not wait for it)
+    return pid;
   }
 
   /**
@@ -587,9 +776,46 @@ export class HostSession extends Session {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') {
       if (this.conns.has(conn)) return;
-      // The others are brought up to now before the player list changes under them.
+      const name = String(m.name ?? '').trim().slice(0, 14) || 'Somebody';
+      // (0.5.02) Two versions of the game run different rules, so they cannot share one. A page that
+      // names another version, or none (a page from before 0.5.02), is turned away with the reason,
+      // and the host is told who has to refresh.
+      if (m.ver !== this.version) {
+        this._refuse(conn, { t: 'closed', why: 'version', ver: this.version });
+        this.emit('players', { t: 'players', text: `${name} needs to refresh the page: he is on ${typeof m.ver === 'string' ? m.ver.slice(0, 12) : 'an older version'}, this game is ${this.version}. Then he can join again.` });
+        return;
+      }
+      // (0.5.02) Who he is (findPlace): the place of the same device first, then a place of the same
+      // name whose player is away, or still connected but quiet for LINK.quietTakeMs (the same man
+      // back from a browser that does not keep his device id). The host's own device is the host
+      // already: another page of it may not take the host's place, nor be seated as a second player.
+      const dev = deviceKey(m.dev);
+      const quiet = new Set();
+      for (const [c, id] of this.conns) {
+        const at = this._heard.get(c);
+        if (at !== undefined && this._clock - at >= LINK.quietTakeMs) quiet.add(id);
+      }
+      const place = findPlace(this.state, m.name, dev, quiet);
+      if (place && place.id === this.me) {
+        this._refuse(conn, { t: 'closed', why: 'hostdevice' });
+        return;
+      }
+      // A place that still counts as connected: this page takes it over, and the old one is told
+      // why and let go (usually a phone page that went to sleep without closing its link; or the
+      // invite link opened again in another tab). It keeps the place and the money; nothing is
+      // shared out, since he never left.
+      let old = null;
+      if (place && place.on) for (const [c, id] of this.conns) if (id === place.id) old = c;
+      if (old) this._cut(old, 'replaced');
+      // The same page coming back after its own link failed ('again', the same device and name): a
+      // quiet takeover. Nothing in the game changes (not even Ready), so nobody else is told
+      // anything or sent a copy; only he gets one, his welcome.
+      const quietly = !!old && !!m.again && !!dev && place.dev === dev && place.name === (String(m.name || '').trim().slice(0, 14) || 'Player');
+      const wasAway = !!place && !place.on;
+      // The others are brought up to now before the player list changes under them (and the
+      // welcome, a copy as of now, must not be followed by commands it already holds).
       this._advance();
-      const pid = addPlayer(this.state, m.name);
+      const pid = quietly ? place.id : addPlayer(this.state, m.name, dev, quiet);
       if (pid < 0) {
         conn.send({ t: 'closed', why: 'full' });
         conn.close();
@@ -597,19 +823,34 @@ export class HostSession extends Session {
       }
       const others = [...this.conns.keys()];
       this.conns.set(conn, pid);
-      conn.send({ t: 'welcome', me: pid, n: this._n, s: this.state });
+      // (A page says in its hello that it pings, 0.5.02. One that does not is an older version of the
+      // game, still open from before an update: it is never taken for silent, or it would be removed
+      // every 30 seconds it sat idle.)
+      if (m.ping) this._heard.set(conn, this._clock);
+      // (ver and ack, 0.5.02: the version this host runs, and that it answers every command and ping,
+      // so the page may take a missing answer for a dead link. A host from before says neither.)
+      conn.send({ t: 'welcome', me: pid, n: this._n, s: this.state, ver: this.version, ack: 1 });
       if (this.away) conn.send({ t: 'away', on: true });
       this._copyN.set(conn, this._n);
+      if (quietly) return;
       if (others.length) this._copy(others);
-      this._announce({ t: 'players', text: `${this.state.players[pid].name} has clocked in.` });
-      this._direct([{ e: 'joined', by: pid }]);
+      const who = this.state.players[pid].name;
+      this._announce({ t: 'players', text: old ? `${who} reconnected.` : wasAway ? `${who} is back.` : `${who} has clocked in.` });
+      // (Nobody saw him go when his page was simply replaced, so DEB has nothing to say about it.)
+      if (!old) this._direct([{ e: 'joined', by: pid }]);
       return;
     }
     const pid = this.conns.get(conn);
     if (pid === undefined) return;
+    if (this._heard.has(conn)) this._heard.set(conn, this._clock);
+    // (The number a client gives its command or ping, which the answer repeats; 0.5.02.)
+    const k = Number.isInteger(m.k) ? m.k : undefined;
     if (m.t === 'cmd') {
       const r = this._apply(pid, m.c);
-      if (!r.ok) conn.send({ t: 'nope', why: r.why, cmd: m.c });
+      if (!r.ok) conn.send({ t: 'nope', why: r.why, cmd: m.c, k });
+      else if (k !== undefined && this.conns.has(conn)) conn.send({ t: 'ack', k });
+    } else if (m.t === 'ping') {
+      conn.send({ t: 'pong', k });
     } else if (m.t === 'sync') {
       // His copy has drifted, or he has fallen behind. He gets a fresh one as soon as allowed.
       this._asked.add(conn);
@@ -622,12 +863,25 @@ export class HostSession extends Session {
     }
   }
 
+  /** Turns a page away before it has a place: tells it why, and closes the link a moment later. */
+  _refuse(conn, msg) {
+    conn.send(msg);
+    const t = setTimeout(() => conn.close(), LINK.closeLaterMs);
+    if (t && typeof t.unref === 'function') t.unref();
+  }
+
   _onClose(conn) {
     const pid = this.conns.get(conn);
-    if (pid === undefined) return;
+    if (pid === undefined) return; // (also a connection already taken out with _cut)
     this.conns.delete(conn);
     this._copyN.delete(conn);
     this._asked.delete(conn);
+    this._heard.delete(conn);
+    this._left(pid);
+  }
+
+  /** A player's link is gone (closed, or silent too long): he is away, and everyone is told. */
+  _left(pid) {
     this._advance();
     setPlayerOnline(this.state, pid, false);
     this._copy();
@@ -645,6 +899,12 @@ export class HostSession extends Session {
     // it), so that one goes too.
     if (r.ok || (mine && mine.c === 'rebuild')) this._log.push([this._n, pid, copy(mine)]);
     if (!r.ok && pid === this.me) this.emit('nope', { why: r.why, cmd });
+    // (0.5.02) A kick: the player is already marked away (the clients replay the command); his page
+    // is told and his link closed.
+    if (r.ok && mine.c === 'kick') {
+      for (const [c, id] of [...this.conns]) if (id === mine.id) this._cut(c, 'kicked');
+      this._announce({ t: 'players', text: `${this.state.players[mine.id].name} was sent home by the host.` });
+    }
     if (ev.length) this._onSimEvents(ev);
     return r;
   }
@@ -678,8 +938,17 @@ export class ClientSession extends Session {
   /**
    * @param {Object} conn a connection to the host, from a transport
    * @param {string} name this player's name
+   * @param {string} [dev] this browser's device id (src/net/device.js, 0.5.02): the host gives a
+   *   device that comes back its own place, even while its old page still counts as connected
+   * @param {Object} [o] (0.5.02)
+   * @param {string} [o.version] the game's version text (versionText(); tests give another): the
+   *   host must run the same, or this page does not play
+   * @param {boolean} [o.again] this page is joining again after its own link failed: if its place
+   *   still counts as connected the host gives it back quietly (nobody else hears of it)
+   * @param {number} [o.slack] how many times the usual time it waits for answers (slackAfter)
+   * @param {() => number} [o.clock] milliseconds, for telling that the page slept (tests give one)
    */
-  constructor(conn, name) {
+  constructor(conn, name, dev = '', { version = versionText(), again = false, slack = 1, clock = realClock } = {}) {
     super();
     this.isHost = false;
     this.conn = conn;
@@ -707,18 +976,149 @@ export class ClientSession extends Session {
     this._calmMs = 0;
     /** True while the host has said its page is hidden ('away'). */
     this.hostAway = false;
+    // Watching the link (0.5.02, see LINK). Every command and ping carries a number counting up;
+    // `_wait` holds those the host has not answered yet, with how long they have waited (ms of
+    // this page's running time) and how long they may.
+    this._k = 0;
+    /** @type {Map<number, {age: number, lim: number}>} */
+    this._wait = new Map();
+    this._sincePing = 0;
+    /** Why the link was found not to work ('confirm'), once it has been: see 'stale'. */
+    this.stale = null;
+    /** Why this session ended ('lost', or what the host said in 'closed', or 'left'), once it has. */
+    this.ended = null;
+    this.version = version;
+    /** The host's version, once it has said it (or null for a host too old to say). */
+    this.hostVersion = undefined;
+    /** True once the host has shown it answers commands and pings (its welcome says so, or an
+     *  answer came): until then a missing answer means nothing. A host from before 0.5.02 never
+     *  answers, and the page would take its link for dead every few seconds. */
+    this._answers = false;
+    this.slack = Math.max(1, slack || 1);
+    /** Milliseconds this page has run since it joined (LINK.runMaxMs an update at most). */
+    this.ranMs = 0;
+    /** What this player last asked for with Ready (true, false), or undefined: carried over to a
+     *  session joining again (carryOver), so a press the host never got is not lost. */
+    this.wantReady = undefined;
+    this._clockFn = clock;
+    this._lastReal = null;
+    this._wokeReal = -Infinity;
     conn.onmessage = (m) => this._onMessage(m);
     conn.onclose = () => {
       // Everything the host managed to send is real: play it all, so that a player who takes
       // over as host starts from the freshest copy there is.
       if (this.state) this._catchUp();
-      this.emit('closed', { why: 'lost' });
+      // (Not when the host has already said why, or this page closed it.)
+      if (this.ended) return;
+      this.ended = 'lost';
+      this.emit('closed', { why: 'lost', slept: this.slept });
     };
-    conn.send({ t: 'hello', name });
+    // (ver: this page's version; ping: it pings the host, so it may be removed when it falls
+    // silent; again: see o.again. All 0.5.02.)
+    const hello = { t: 'hello', name, ver: version, ping: 1 };
+    if (dev) hello.dev = dev;
+    if (again) hello.again = 1;
+    conn.send(hello);
+  }
+
+  /**
+   * (0.5.02) Whether this page slept a moment ago: a gap of LINK.sleepGapMs between two updates
+   * (a locked phone, an app in front) that ended less than LINK.wokeMs ago, or is still going on
+   * (the first thing a page does on waking may be to read that its link closed, before any timer
+   * has run). A link that closes then is far more likely to have died on this side.
+   */
+  get slept() {
+    if (this._lastReal === null) return false;
+    const t = this._clockFn();
+    return t - this._lastReal > LINK.sleepGapMs || t - this._wokeReal < LINK.wokeMs;
+  }
+
+  /**
+   * (0.5.02) Stops using this session after its link was found not to work, without closing the
+   * link: the page joining again takes the place over quietly (the host lets this link go then),
+   * whereas closing it would have the host tell everyone he left, send them all a copy, and DEB
+   * say goodbye and hello. Nothing more is said about this session.
+   */
+  abandon() {
+    if (!this.ended) this.ended = 'stale';
+    this.stop();
+    this.conn.onmessage = () => {};
+  }
+
+  /**
+   * (0.5.02) Picks up from the session this one replaces: a Ready press (or un-press) the host
+   * never confirmed is sent again, so the player does not have to press twice.
+   */
+  carryOver(old) {
+    if (!old || old.wantReady === undefined || !this.state) return;
+    // (Not after a kick, or after another page took the place: he has pressed nothing since.)
+    if (old.ended === 'kicked' || old.ended === 'replaced') return;
+    this.wantReady = old.wantReady;
+    const me = this.state.players[this.me];
+    if (this.state.phase === 'lobby' && me && !!me.ready !== old.wantReady) this.send({ c: 'ready', on: old.wantReady });
+  }
+
+  /** (0.5.02) How long the oldest command still unanswered has waited (ms), or 0. */
+  pendingMs() {
+    let most = 0;
+    for (const w of this._wait.values()) if (w.cmd && w.age > most) most = w.age;
+    return most;
   }
 
   send(cmd) {
-    this.conn.send({ t: 'cmd', c: cmd });
+    const k = ++this._k;
+    if (cmd && cmd.c === 'ready') this.wantReady = cmd.on !== false;
+    this.conn.send({ t: 'cmd', c: cmd, k });
+    // A lobby action (a Ready press above all) has to be seen to work, or the page says it is not
+    // connected: the owner's player tapped Ready and nothing happened.
+    const lim = this.state && this.state.phase === 'lobby' ? LINK.confirmLobbyMs : LINK.confirmMs;
+    this._wait.set(k, { age: 0, lim: lim * this.slack, cmd: true });
+  }
+
+  /** Asks the host for an answer (LINK.confirmMs): sent every LINK.pingMs, and by the page when it
+   *  wakes (main.js), since a link may have died while it slept. */
+  probe() {
+    if (this.ended) return;
+    const k = ++this._k;
+    this.conn.send({ t: 'ping', k });
+    this._wait.set(k, { age: 0, lim: LINK.confirmMs * this.slack });
+  }
+
+  /** Ends this session from this side: the link is closed, and nothing more is said about it. */
+  close(why = 'left') {
+    if (!this.ended) this.ended = why;
+    this.stop();
+    this.conn.close();
+  }
+
+  /** The host answered k: the link is ordered, so everything sent before it is answered too. */
+  _answered(k) {
+    if (!Number.isInteger(k)) return;
+    this._answers = true;
+    for (const key of [...this._wait.keys()]) if (key <= k) this._wait.delete(key);
+  }
+
+  /**
+   * Pings the host now and then, and says once ('stale') when an answer is overdue (LINK). Not
+   * while the host has said its page is hidden: a hidden host may be a locked phone that answers
+   * nothing until it wakes, and reconnecting to it would not help. Nor before the host has shown
+   * that it answers at all (_answers).
+   */
+  _watchLink(dt) {
+    if (this.ended) return;
+    const run = Math.min(dt, LINK.runMaxMs);
+    this.ranMs += run;
+    this._sincePing += run;
+    if (this._sincePing >= LINK.pingMs) { this._sincePing = 0; this.probe(); }
+    if (!this._answers || this.hostAway || this.stale) return;
+    for (const w of this._wait.values()) {
+      w.age += run;
+      if (w.age > w.lim) {
+        this.stale = 'confirm';
+        this.emit('stale', { why: 'confirm' });
+        return;
+      }
+    }
   }
 
   sendCursor(x, y) {
@@ -732,7 +1132,12 @@ export class ClientSession extends Session {
 
   update(now) {
     const dt = this._elapsed(now);
+    // (Whether the page slept: see slept. On this page's own clock, which a test may give.)
+    const real = this._clockFn();
+    if (this._lastReal !== null && real - this._lastReal > LINK.sleepGapMs) this._wokeReal = real;
+    this._lastReal = real;
     if (!this.state) return;
+    this._watchLink(dt);
     const speed = this.state.speed || 1;
     // Stay a few steps behind the host (this._want, which adapts: BUFFER): enough to ride out a
     // late message without stopping. Run a little slower when closer than that and faster when
@@ -877,6 +1282,18 @@ export class ClientSession extends Session {
     if (!m || typeof m !== 'object') return;
     switch (m.t) {
       case 'welcome':
+        // (0.5.02) A host of another version, or one too old to say (it sends no ver): the two run
+        // different rules, so this page does not play. It says so (main.js and game.js show the
+        // two versions and a Refresh button) and lets the link go.
+        if (m.ver !== this.version) {
+          this.hostVersion = typeof m.ver === 'string' ? m.ver : null;
+          this.ended = 'version';
+          this.emit('closed', { why: 'version', host: this.hostVersion, mine: this.version });
+          this.conn.close();
+          break;
+        }
+        this.hostVersion = m.ver;
+        this._answers = !!m.ack;
         this.me = m.me;
         this.state = m.s;
         fillBack(this.state); // (see the constructor of HostSession)
@@ -922,7 +1339,22 @@ export class ClientSession extends Session {
         this._release(); // at once, if the replay is already there
         break;
       case 'closed':
-        this.emit('closed', { why: m.why });
+        // The host closed the link and said why. This side closes its end too (the host does a
+        // moment later anyway), and the link closing says nothing more.
+        if (this.ended) break;
+        this.ended = typeof m.why === 'string' ? m.why : 'lost';
+        if (this.ended === 'version') this.hostVersion = typeof m.ver === 'string' ? m.ver : null;
+        this.emit('closed', { why: this.ended, host: this.hostVersion ?? null, mine: this.version });
+        this.stop();
+        this.conn.close();
+        break;
+      case 'ack':
+      case 'pong':
+        this._answered(m.k);
+        break;
+      case 'nope':
+        this._answered(m.k);
+        this.emit('nope', m);
         break;
       case 'away':
         // The host's page was hidden, or is back. Stops meanwhile are its timer's, not the link's.

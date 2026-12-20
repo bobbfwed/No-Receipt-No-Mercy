@@ -1,5 +1,5 @@
 // The front door: name, play solo, host, join, and the same-computer test options.
-import { MAP_DESIGNS, MAP_SIZES } from '../sim/index.js';
+import { MAP_DESIGNS, MAP_SIZES, NEW_PLAYER_NAME } from '../sim/index.js';
 import { VERSION, RELEASE, versionText } from '../version.js';
 import { h, loadName, saveName } from './dom.js';
 import { createSettings, labelSizes } from './settings.js';
@@ -94,7 +94,7 @@ export function showMenu(mount, actions, { error = '', note = '', name = '', cod
   function playerName() {
     const n = nameIn.value.trim().slice(0, 14);
     saveName(n);
-    return n || 'New Guy';
+    return n || NEW_PLAYER_NAME;
   }
 
   function setStatus(text, kind = '') {

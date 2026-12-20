@@ -204,7 +204,7 @@ export function joinLocal(code, timeoutMs = 3000) {
       (o) => ch.postMessage({ to: 'host', from: id, kind: 'data', body: o }),
       () => { ch.postMessage({ to: 'host', from: id, kind: 'close' }); ch.close(); },
     );
-    const timer = setTimeout(() => { ch.close(); reject(new Error('No game with that code is open in this browser.')); }, timeoutMs);
+    const timer = setTimeout(() => { ch.close(); reject(Object.assign(new Error('No game with that code is open in this browser.'), { code: 'none' })); }, timeoutMs);
     ch.onmessage = ({ data }) => {
       if (!data || data.to !== id) return;
       if (data.kind === 'accepted') { clearTimeout(timer); resolve(conn); }
@@ -302,9 +302,13 @@ function wrapPeerConn(dc) {
  * Hosts a game friends can join from anywhere with the room code.
  * @param {string} code room code, e.g. from makeRoomCode()
  * @param {(conn: Object) => void} onConnection called for each friend who joins
+ * @param {Object} [o]
+ * @param {() => void} [o.onTaken] (0.5.02) the room was open, this page lost its place with the
+ *   matchmaking service (a phone that slept), and on getting it back found the code taken by
+ *   another browser (the others took the game over meanwhile). The room is closed first.
  * @returns {Promise<{close: () => void}>} resolves once the room is registered
  */
-export function hostOnline(code, onConnection) {
+export function hostOnline(code, onConnection, { onTaken = null } = {}) {
   const Peer = peerLibrary();
   return new Promise((resolve, reject) => {
     const peer = new Peer(peerId(code), PEER_OPTIONS);
@@ -313,8 +317,18 @@ export function hostOnline(code, onConnection) {
     peer.on('connection', (dc) => dc.on('open', () => onConnection(wrapPeerConn(dc))));
     peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
     peer.on('error', (err) => {
+      // (0.5.02) Back with the broker, the code is someone else's now. PeerJS would go on trying
+      // for ever; this room is over.
+      if (ready && err.type === 'unavailable-id' && !peer.destroyed) {
+        peer.destroy();
+        if (onTaken) onTaken();
+        return;
+      }
       if (ready) return; // players already connected keep working without the broker
-      reject(new Error(err.type === 'unavailable-id' ? 'That room code is already in use.' : `Could not open a room (${err.type || err.message}).`));
+      // (code 'taken', 0.5.02: main.js tells a room code still held from any other failure.)
+      const e = new Error(err.type === 'unavailable-id' ? 'That room code is already in use.' : `Could not open a room (${err.type || err.message}).`);
+      if (err.type === 'unavailable-id') e.code = 'taken';
+      reject(e);
     });
   });
 }
@@ -328,7 +342,8 @@ export function joinOnline(code, timeoutMs = 20000) {
   return new Promise((resolve, reject) => {
     const peer = new Peer(PEER_OPTIONS);
     let done = false;
-    const fail = (text) => { if (!done) { done = true; peer.destroy(); reject(new Error(text)); } };
+    // (code 'none', 0.5.02: there is no such room, which main.js tells from a room it cannot reach.)
+    const fail = (text, code) => { if (!done) { done = true; peer.destroy(); reject(Object.assign(new Error(text), code ? { code } : {})); } };
     // Two different failures look the same from outside, so say which it was.
     let asked = false; // true once the broker has been asked to put us through to the host
     // With a relay of our own, sharing a wifi is no longer the likely cause, so do not blame it.
@@ -353,7 +368,7 @@ export function joinOnline(code, timeoutMs = 20000) {
     });
     peer.on('error', (err) => {
       clearTimeout(timer);
-      fail(err.type === 'peer-unavailable' ? 'No game found with that room code.' : `Could not connect (${err.type || err.message}).`);
+      fail(err.type === 'peer-unavailable' ? 'No game found with that room code.' : `Could not connect (${err.type || err.message}).`, err.type === 'peer-unavailable' ? 'none' : undefined);
     });
   });
 }

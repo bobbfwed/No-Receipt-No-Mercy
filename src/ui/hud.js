@@ -494,9 +494,37 @@ export function createPlayersPanel(session, { playSound = () => {} } = {}) {
     }, 'Run the shoppers');
   }
 
+  // (0.5.02, the owner: a way for the host to kick players.) In a game it costs the player his
+  // place on shift, so the first tap only asks ("Sure? Kick"); a second within KICK_ARM_MS sends
+  // him home. No dialog box: it would take the phone's whole screen.
+  const KICK_ARM_MS = 4000;
+  let armed = -1, armTimer = 0;
+  const arm = (pid) => {
+    clearTimeout(armTimer);
+    armed = pid;
+    if (pid >= 0) armTimer = setTimeout(() => arm(-1), KICK_ARM_MS);
+    if (session.state) rebuild(session.state);
+  };
+  function kickButton(s, p) {
+    if (!session.isHost || !session.kick || p.id === session.me || !p.on || s.training) return null;
+    const sure = armed === p.id;
+    return h('button', {
+      type: 'button', class: `kick-btn${sure ? ' armed' : ''}`,
+      title: sure ? `Tap again to send ${p.name} home.` : `Send ${p.name} home. His money waits for him as if he had left, and he can join again with the link.`,
+      'aria-label': sure ? `Really kick ${p.name}` : `Kick ${p.name}`,
+      onclick: () => {
+        playSound('click');
+        if (armed !== p.id) { arm(p.id); return; }
+        arm(-1);
+        session.kick(p.id);
+      },
+    }, sure ? 'Sure? Kick' : 'Kick');
+  }
+
   function rebuild(s) {
     const hadFocus = document.activeElement && list.contains(document.activeElement);
     const focusSide = hadFocus && document.activeElement.classList.contains('side-btn');
+    const focusKick = hadFocus && document.activeElement.classList.contains('kick-btn');
     cashEls.clear();
     statusEl = null;
     const iAmOffice = s.players[session.me]?.side === 'office';
@@ -535,10 +563,14 @@ export function createPlayersPanel(session, { playSound = () => {} } = {}) {
         role,
         give,
         sideButton(s, p),
+        kickButton(s, p),
         p.on ? null : h('span', { class: 'gone' }, 'clocked out'));
     }));
-    if (hadFocus) list.querySelector(focusSide ? '.side-btn' : '.role-btn')?.focus();
+    if (hadFocus) list.querySelector(focusKick ? '.kick-btn.armed, .kick-btn' : focusSide ? '.side-btn' : '.role-btn')?.focus();
   }
 
-  return { el, update };
+  /** (0.5.02) The game screen is going: no timer of this panel's may outlive it. */
+  function destroy() { clearTimeout(armTimer); armed = -1; }
+
+  return { el, update, destroy };
 }

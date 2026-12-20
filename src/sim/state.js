@@ -1,6 +1,6 @@
 // Game state: creation, random numbers, players, money. The state is a plain JSON-safe object so
 // the host can send it to the other players as-is.
-import { TUNE, MAX_PLAYERS, PLAYER_COLORS, ROLES, SETTINGS, TICK_HZ, BUILD, HOLIDAYS } from './constants.js';
+import { TUNE, MAX_PLAYERS, PLAYER_COLORS, ROLES, SETTINGS, TICK_HZ, BUILD, HOLIDAYS, NEW_PLAYER_NAME } from './constants.js';
 import { makeMap, makeDrops, MAP_DESIGNS, MAP_SIZES } from './maps.js';
 // (cards.js imports rand from this file. That is safe: neither uses the other while loading.)
 import { dealCards, cleanHand } from './cards.js';
@@ -173,6 +173,10 @@ export function centreOf(state, ai, b = state.grid[ai]) {
  * @property {number} [gone] how long he has been away, while his grace period runs, in ticks at
  *                          normal speed (so it measures real time at any game speed; see
  *                           setPlayerOnline). Absent when he is here, or away with nothing pending.
+ * @property {string} [dev]  (0.5.02) the device he plays from: a short fingerprint the host makes of
+ *                           the random id his browser keeps (src/net/device.js), so a returning
+ *                           device finds its own place (findPlace). Absent for a player who joined
+ *                           without one (old saves, the scripted players, tests). No rule reads it.
  * @property {Object} w     statistics for this wave
  * @property {Object} all    statistics for the whole game
  */
@@ -469,15 +473,70 @@ export function doorOf(state, pid) {
   return state.doors[Math.min(Math.max(0, pid), state.open - 1)] || state.doors[0];
 }
 
+/** A player's name as the game keeps it: trimmed, at most 14 characters, never empty. */
+const cleanName = (name) => String(name || 'Player').trim().slice(0, 14) || 'Player';
+/** A device fingerprint as the game keeps it: a short string, or '' for none. */
+const cleanDev = (dev) => (typeof dev === 'string' ? dev.slice(0, 32) : '');
+
 /**
- * Adds a player, or brings back a player of the same name who dropped out.
- * A new player gets his own money and his own entrance.
+ * The names a player has who never chose one (0.5.02): the menu's (NEW_PLAYER_NAME) and the one the
+ * game falls back to. Two different people may well both be called this, so a place is never given
+ * to another device by one of these names (findPlace).
+ */
+const DEFAULT_NAMES = new Set([NEW_PLAYER_NAME, 'Player']);
+
+/**
+ * The place a player joining with this name and device takes, if the game has one for him. Null
+ * means he is new.
+ *   1. The place of the same device (0.5.02), connected or not. A device whose place still counts
+ *      as connected takes it over: the old connection is usually a phone page that went to sleep
+ *      without closing its link (see HostSession).
+ *   2. A place of the same name whose player is away (as before 0.5.02; it is how a resumed save, a
+ *      browser whose storage was cleared and a game from before device ids find their players).
+ *   3. (0.5.02) A place of the same name still counted as connected but whose page has gone quiet:
+ *      `quiet`, the ids the host has not heard from for a few seconds (LINK.quietTakeMs in
+ *      session.js). It is the same player coming back from somewhere his device id is not kept
+ *      (another browser, a chat app's own browser, a private tab) before the host has removed his
+ *      old page; without it he would be seated as a new player, with a new player's money.
+ * By a default name (DEFAULT_NAMES), 2 and 3 never take a place that belongs to another device.
+ * @param {Set<number>} [quiet]
+ */
+export function findPlace(state, name, dev, quiet = null) {
+  const key = cleanDev(dev);
+  if (key) {
+    const mine = state.players.find((p) => p.dev === key);
+    if (mine) return mine;
+  }
+  const clean = cleanName(name);
+  const anyName = DEFAULT_NAMES.has(clean);
+  const fits = (p) => p.name === clean && (!anyName || !p.dev);
+  return state.players.find((p) => !p.on && fits(p))
+    || (quiet && quiet.size ? state.players.find((p) => p.on && quiet.has(p.id) && fits(p)) : null)
+    || null;
+}
+
+/**
+ * Adds a player, or brings back one who has a place already (findPlace: the same device, or the
+ * same name while that player is away or gone quiet). A new player gets his own money and his own
+ * entrance; one coming back gets his place as it is (his money is his if he is back within his
+ * grace period, see setPlayerOnline; after it he has none) and is not ready (he has to press Ready
+ * again in the lobby). A returning device keeps the name it joins with now.
+ * @param {string} [dev] the device's fingerprint (see Player.dev); left out, matched by name only
+ * @param {Set<number>} [quiet] see findPlace
  * @returns {number} the player's id, or -1 if the game is full
  */
-export function addPlayer(state, name) {
-  const clean = String(name || 'Player').trim().slice(0, 14) || 'Player';
-  const back = state.players.find((p) => !p.on && p.name === clean);
-  if (back) { back.on = true; delete back.gone; return back.id; }
+export function addPlayer(state, name, dev, quiet = null) {
+  const clean = cleanName(name);
+  const key = cleanDev(dev);
+  const back = findPlace(state, clean, key, quiet);
+  if (back) {
+    back.on = true;
+    back.ready = false;
+    delete back.gone;
+    back.name = clean;
+    if (key) back.dev = key;
+    return back.id;
+  }
   if (state.players.length >= MAX_PLAYERS) return -1;
   const id = state.players.length;
   state.players.push({
@@ -486,6 +545,7 @@ export function addPlayer(state, name) {
     cash: state.startCash + (id > 0 ? TUNE.joinCash * state.wave : 0),
     w: blankStats(), // this wave
     all: blankStats(), // whole game
+    ...(key ? { dev: key } : {}),
   });
   state.refundLimit = TUNE.refundLimit + TUNE.refundPerPlayer * (state.players.length - 1);
   openDoors(state);

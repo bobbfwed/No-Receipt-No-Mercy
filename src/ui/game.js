@@ -11,7 +11,7 @@ import { createInput } from './input.js';
 import { createDeb } from './deb.js';
 import { createToasts } from './toasts.js';
 import { createReview } from './review.js';
-import { endScreen, closedScreen, handoverScreen, helpScreen } from './overlays.js';
+import { endScreen, closedScreen, handoverScreen, helpScreen, reconnectScreen, goneScreen, versionScreen } from './overlays.js';
 import { createTutorialPanel } from './tutorial.js';
 import { createLobby } from './lobby.js';
 import { createDeal } from './deal.js';
@@ -29,6 +29,7 @@ import { createPointer } from './pointer.js';
 import { BUILD, statsOf, sizeOf } from '../sim/index.js';
 import { CARDS_HIDDEN } from './buildbar.js';
 import { hostAwayLine, hostBackLine, HOST_AWAY_NOTICE } from '../content/lines.js';
+import { afterClose } from '../net/session.js';
 
 /**
  * A phone-sized screen (the same limits as the narrow layout in style.css). Read from a media query
@@ -38,6 +39,7 @@ import { hostAwayLine, hostBackLine, HOST_AWAY_NOTICE } from '../content/lines.j
  */
 const smallQuery = typeof matchMedia === 'function' ? matchMedia('(max-width: 1099px), (max-height: 559px)') : { matches: false, addEventListener() {} };
 const narrow = () => smallQuery.matches;
+
 
 /**
  * Shows the game for a session that is ready (a host, or a client after 'ready').
@@ -56,6 +58,9 @@ const narrow = () => smallQuery.matches;
  * @param {(session) => Promise} [o.onHostLost] a joined player's game lost its host: carry the
  *   game on some other way (see main.js). It resolves once a new game screen has replaced
  *   this one, or rejects if that could not be done, and then the usual "host has left" shows.
+ * @param {(session) => Promise} [o.onReconnect] a joined player's own link stopped working (0.5.02):
+ *   join the same game again as this device (see main.js). It resolves once a new game screen
+ *   has replaced this one, or rejects, and then a screen with a button to try again shows
  * @param {() => void} [o.onLobby] host of a multiplayer game only: the end screen's button takes
  *   everyone back to the lobby with this (see HostSession.backToLobby) instead of reloading
  * @param {Object} [o.look] how the first frame is looked at (page options, see main.js): floor (1
@@ -66,6 +71,7 @@ const narrow = () => smallQuery.matches;
 export function startGame(session, {
   roomCode = null, roomKind = null, prepare = null, ff = 0, autostart = false, mount,
   tutorial = false, tutorialStep = 0, onExit = () => {}, sound = null, onHostLost = null, onLobby = null, look = null,
+  onReconnect = null,
 }) {
   const canvas = h('canvas', { class: 'world', 'aria-label': 'The warehouse floor. Use the mouse to build.' });
   const stage = h('main', { class: 'stage' }, canvas);
@@ -282,11 +288,50 @@ export function startGame(session, {
     if (replaying) pendingReport = m;
     else review.show(m);
   });
+  // (0.5.02) This page's own link stopped working, or the host let it go for being silent: join the
+  // same game again as the same device, which gets its place back (see main.js). Failing that, a
+  // screen with a button to try again.
+  const reconnectNow = () => {
+    const note = reconnectScreen();
+    root.append(note);
+    onReconnect(session).catch((err) => {
+      note.remove();
+      // (The game it found runs another version: no point trying again, everyone refreshes.)
+      const again = err && err.why === 'version'
+        ? versionScreen(err.host, err.mine)
+        : goneScreen('nolink', () => { again.remove(); reconnectNow(); });
+      root.append(again);
+    });
+  };
+  const onVisible = () => {
+    if (document.hidden) return;
+    // A link can die while the page sleeps without either end hearing of it: ask the host at once,
+    // and an answer that does not come makes the session say it is stale (below).
+    if (!session.isHost && session.probe) session.probe();
+  };
+  document.addEventListener('visibilitychange', onVisible);
   session.on('closed', (m) => {
-    if (closed || ended) return;
+    // (afterClose in session.js decides. 'final': the host sent this player home, or his device
+    // took his place from another page; said even over the end screen, and never followed by
+    // joining again by itself.)
+    // (Whether this page slept a moment ago, so that the link more likely died on this side: the
+    // session works it out from its own gaps, since the page may read the closed link before
+    // visibilitychange tells it anything. A page hidden right now counts too.)
+    const next = afterClose(m.why, { slept: !!m.slept || document.hidden });
+    if (closed || (ended && next !== 'final')) return;
     closed = true;
     session.stop();
-    if (m.why !== 'full' && onHostLost && session.state) {
+    if (next === 'final') {
+      const screen = m.why === 'version' ? versionScreen(m.host, m.mine)
+        : goneScreen(m.why, onReconnect ? () => { screen.remove(); reconnectNow(); } : null);
+      root.append(screen);
+      return;
+    }
+    if (next === 'rejoin' && onReconnect && session.state) {
+      reconnectNow();
+      return;
+    }
+    if (next === 'handover' && onHostLost && session.state) {
       // The host has gone. Another player's browser takes the game over; say so while it does.
       const note = handoverScreen();
       root.append(note);
@@ -294,6 +339,18 @@ export function startGame(session, {
       return;
     }
     root.append(closedScreen(m.why));
+  });
+  // (0.5.02) The host has not answered in time (LINK in session.js): the link is dead at least one
+  // way, so nothing this player does is arriving. Rather than leave him tapping a dead button, say
+  // so and join again.
+  session.on('stale', () => {
+    if (closed || ended || !onReconnect) return;
+    closed = true;
+    // (Its link is left open, 0.5.02: the page joining again takes the place over quietly, where
+    // closing it would have the host announce that he left, copy the game to everyone, and DEB
+    // say goodbye and hello.)
+    session.abandon();
+    reconnectNow();
   });
 
   // ---- Leaving by accident -----------------------------------------------------------------------
@@ -690,6 +747,9 @@ export function startGame(session, {
     chat.destroy();
     removeEventListener('beforeunload', onBeforeUnload);
     document.removeEventListener('gesturestart', noPageZoom);
+    document.removeEventListener('visibilitychange', onVisible);
+    players.destroy();
+    lobby.destroy();
   }
   /** The player meant to leave (a button did it): do not ask. */
   const allowLeave = () => { leaving = true; };

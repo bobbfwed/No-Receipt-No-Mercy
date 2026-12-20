@@ -15,6 +15,9 @@ export const SPEEDS = [1, 2, 3, 5];
 export const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
 export const MAX_PLAYERS = 7;
+/** The name of a player who has not chosen one (the menu's name box starts with it). 0.5.02: by this
+ *  name a place is never given to another device (findPlace in state.js). */
+export const NEW_PLAYER_NAME = 'New Guy';
 export const PLAYER_COLORS = ['#3b82f6', '#f97316', '#22c55e', '#e11d8f', '#eab308', '#06b6d4', '#8b5cf6'];
 
 /**
