@@ -22,6 +22,17 @@ import { waveSpec, shareCount } from '../sim/index.js';
  * @param {number} [o.ms] milliseconds of painting allowed a frame
  * @param {() => number} [o.clock] milliseconds now (performance.now in a browser)
  */
+/**
+ * (0.5.02) The painting budget for one frame, from the time since the last one: `ms` at 60 frames a
+ * second or faster, more for longer frames (twice at 30), at most 2.5 times. A budget per frame
+ * would otherwise paint half as many sprites a second at the frame limit of 30, and the next sales
+ * event's shoppers (painted ahead in the build pause) could still be unpainted when the doors open.
+ */
+export function paintMsFor(gapMs, ms = 3) {
+  const k = gapMs > 0 ? gapMs / (1000 / 60) : 1;
+  return ms * Math.min(2.5, Math.max(1, k));
+}
+
 export function createPaintBudget({ ms = 3, clock = () => performance.now() } = {}) {
   let spent = 0, t0 = 0, depth = 0, painted = 0;
   return {

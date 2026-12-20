@@ -64,7 +64,7 @@ import { drawRoutes, drawMarks } from './guides.js';
 import { selectedReach, drawnBySelection } from './reach.js';
 import { createBackArt } from './back.js';
 import { createWireArt } from './wire.js';
-import { createPaintBudget, createPrepaint, comingKinds } from './spritecache.js';
+import { createPaintBudget, createPrepaint, comingKinds, paintMsFor } from './spritecache.js';
 import { stockMark, useMarks, markRadius, drawMark } from './marks.js';
 import { wouldBeFed, internTiles, internBuildings } from './hatches.js';
 import { SUPPLIES, TIER_RINGS, stockTracks, tierIn, outOfText, shortItemName } from '../content/supplies.js';
@@ -403,6 +403,8 @@ export function createRenderer(canvas, session) {
     const events = session.drainFx();
     const now = performance.now();
     const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
+    // (0.5.02) As many sprites painted a second at the frame limit of 30 as at 60: see paintMsFor.
+    budget.ms = paintMsFor(now - lastNow, PAINT_MS);
     lastNow = now;
     budget.frame();
     ctx.setTransform(1, 0, 0, 1, 0, 0);

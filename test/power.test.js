@@ -10,6 +10,7 @@ import {
 } from '../src/ui/frames.js';
 import { setMaxPixelRatio, pixelRatio, maxRatioFor, TOUCH_MAX_RATIO } from '../src/render/dpr.js';
 import { createSound } from '../src/audio/sound.js';
+import { paintMsFor, createPaintBudget } from '../src/render/spritecache.js';
 
 function memoryStore(init = {}) {
   const m = new Map(Object.entries(init));
@@ -143,6 +144,26 @@ test('a touch screen draws at no more than 2 device pixels per CSS pixel; a mous
     setMaxPixelRatio(Infinity);
     if (had) Object.defineProperty(globalThis, 'devicePixelRatio', had); else delete globalThis.devicePixelRatio;
   }
+});
+
+test('sprites painted ahead: as many a second at 30 frames as at 60, never more than 2.5 times a frame', () => {
+  assert.equal(paintMsFor(1000 / 60), 3);
+  assert.equal(paintMsFor(1000 / 120), 3, 'a fast screen keeps the old budget a frame');
+  assert.ok(Math.abs(paintMsFor(1000 / 30) - 6) < 1e-9);
+  assert.equal(paintMsFor(100), 7.5, 'a still screen (10 a second): capped');
+  assert.equal(paintMsFor(5000), 7.5, 'after a stall');
+  assert.equal(paintMsFor(0), 3);
+  assert.equal(paintMsFor(-5), 3);
+  assert.ok(Math.abs(30 * paintMsFor(1000 / 30) - 60 * paintMsFor(1000 / 60)) < 1e-9);
+  // The budget reads its ms when asked, so the renderer can set it each frame.
+  let t = 0;
+  const b = createPaintBudget({ ms: 3, clock: () => t });
+  b.ms = 6;
+  b.frame();
+  b.begin(); t += 5; b.end();
+  assert.equal(b.ok(), true);
+  b.begin(); t += 2; b.end();
+  assert.equal(b.ok(), false);
 });
 
 // ---- The sound's audio context sleeps ------------------------------------------------------------------
