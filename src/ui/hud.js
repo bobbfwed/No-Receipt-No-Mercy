@@ -4,6 +4,7 @@ import { eventOf } from '../content/facts.js';
 import { h, setText, setClass, setStyle, money, clock, safeColor, copyButton, copyText } from './dom.js';
 import { GROUPS, DEFAULTS as DEFAULT_LEVELS } from '../audio/groups.js';
 import { prefs, shiftLine } from './prefs.js';
+import { frameLimit, FPS_CHOICES, fpsLabel } from './frames.js';
 
 const CASH_TITLE = 'Your own money. Everything the store earns or refunds is split evenly between the players; what you build comes out of yours.';
 /** How many steps the top bar can take to fit a short window (the .fit-N rules in style.css). */
@@ -309,8 +310,21 @@ function createSoundMenu(sound) {
   const syncSwitches = () => { for (const s of switches) if (s.box.checked !== !!p.get(s.key)) s.box.checked = !!p.get(s.key); };
   syncSwitches();
   p.on(syncSwitches);
+  // (0.5.02, the battery) How many frames a second the floor is drawn: src/ui/frames.js.
+  const fl = frameLimit();
+  const fpsBoxes = FPS_CHOICES.map((v) => {
+    const box = h('input', { type: 'radio', name: 'set-fps', value: String(v), onchange: () => { if (box.checked) fl.set(v); } });
+    return h('label', { class: 'set-fps-opt' }, box, fpsLabel(v));
+  });
+  const syncFps = () => { for (const l of fpsBoxes) { const b = l.firstChild; const on = Number(b.value) === fl.get(); if (b.checked !== on) b.checked = on; setClass(l, 'on', on); } };
+  syncFps();
+  fl.on(syncFps);
+  const fpsRow = h('div', {
+    class: 'set-row set-fps', role: 'radiogroup', 'aria-label': 'Frames a second',
+    title: 'How many times a second the floor is drawn. Fewer saves battery; 30 is smooth enough to play. Full: as often as the screen can.',
+  }, h('span', { class: 'set-fps-name' }, 'Frames a second'), fpsBoxes);
   const screen = h('div', { class: 'set-screen', role: 'group', 'aria-label': 'On screen' },
-    h('small', { class: 'set-head' }, 'ON SCREEN'), switches.map((s) => s.el));
+    h('small', { class: 'set-head' }, 'ON SCREEN'), switches.map((s) => s.el), fpsRow);
   const rows = sound ? [{ key: 'volume', label: 'Volume' }, ...GROUPS] : [];
   const pct = (key) => Math.round((Number(sound.get(key)) || 0) * 100);
   const sync = [];

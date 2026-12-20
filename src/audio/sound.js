@@ -73,6 +73,13 @@ const TICK_MS = 120;
 const DUCK = 0.45;
 /** Music level while the game is paused (on top of DUCK while she talks). */
 const PAUSED = 0.3;
+/**
+ * (0.5.02, the battery) With no music playing, the audio context is put to sleep this long after the
+ * last sound ends, and woken by the next one: a running context keeps the phone's audio hardware and
+ * an audio thread awake even when it plays only silence. It also sleeps while the page is hidden and
+ * while every level (or the master) is at 0.
+ */
+const IDLE_MS = 5000;
 
 /** The settings saved in this browser (old saves with three on/off switches are read too). */
 function loadSettings() {
@@ -114,6 +121,15 @@ export function createSound() {
   let resumeBar = 0;        // where the loop picks up again after a pause
 
   const running = () => !!ctx && ctx.state === 'running';
+  // (0.5.02) True while the context is asleep or waking because this module put it to sleep (see
+  // IDLE_MS): sounds are still built then, on its stopped clock, and play the moment it wakes.
+  let dozing = false;
+  const usable = () => running() || (dozing && !!ctx && ctx.state !== 'closed');
+  const nowMs = () => (globalThis.performance ? performance.now() : Date.now());
+  let quietAt = 0; // when the last sound built ends, plus IDLE_MS (performance.now() ms)
+  let idleTimer = 0;
+  // (A timer that does not keep Node's tests waiting for it.)
+  const later = (fn, ms) => { const id = setTimeout(fn, ms); id?.unref?.(); return id; };
 
   // ------------------------------------------------------------------ effects
 
@@ -123,7 +139,7 @@ export function createSound() {
    * it has not been heard lately; how.gain: an extra level factor.
    */
   function fire(name, opts = {}, how = {}) {
-    if (destroyed || !running() || hidden) return;
+    if (destroyed || !usable() || hidden) return;
     const s = SOUNDS[name];
     if (!s) return;
     // A group turned down to 0 (or the master) costs nothing: nothing is built, and it takes no
@@ -139,6 +155,7 @@ export function createSound() {
       const before = built.nodes;
       const end = s.play(ctx, chain.buses[group], g.at + 0.01, { seed: g.seed, ...opts, level: g.level * (how.gain ?? 1) });
       gate.started(name, end, built.nodes - before);
+      heard(end - now);
     } catch { /* a sound must never break the game */ }
     if (g.merge) fire(g.merge);
   }
@@ -167,7 +184,7 @@ export function createSound() {
 
   /** One tick of simulation events from the session. */
   function onFx(list) {
-    if (!Array.isArray(list) || !running()) return;
+    if (!Array.isArray(list) || !usable()) return;
     const has = (type) => list.some((e) => e && e.e === type);
     const won = has('won');
     const lost = has('lost');
@@ -397,10 +414,52 @@ export function createSound() {
     hidden = !!(doc && doc.hidden);
     applyBuses();
     updateMusic();
+    settle();
+  }
+
+  // ------------------------------------------------------------------ sleeping (0.5.02)
+
+  /** Whether anything can be heard at all: the master and at least one group above 0. */
+  const audible = () => GROUP_KEYS.some((g) => isOn(settings, g));
+
+  /** A sound was built that lasts `secs`: stay awake until IDLE_MS after it ends. */
+  function heard(secs) {
+    quietAt = Math.max(quietAt, nowMs() + Math.max(0, secs || 0) * 1000 + IDLE_MS);
+    if (dozing) settle();
+    if (!idleTimer) idleTimer = later(idleCheck, Math.max(50, quietAt - nowMs()));
+  }
+
+  function idleCheck() {
+    idleTimer = 0;
+    const left = quietAt - nowMs();
+    if (left > 20) { idleTimer = later(idleCheck, left); return; }
+    settle();
+  }
+
+  /**
+   * Puts the context to sleep, or wakes it, to match what can be heard: awake while the music
+   * plays (or is wanted), a sample from the menu plays, or a sound ended less than IDLE_MS ago;
+   * asleep while the page is hidden, everything is at 0, or all is quiet. Only a context this
+   * module put to sleep is woken here; one the browser holds until a tap is left to unlock().
+   */
+  function settle() {
+    if (!ctx || ctx.state === 'closed' || !unlocked) return;
+    const awake = !hidden && !destroyed && audible() && (isOn(settings, 'music') || !!sample || nowMs() < quietAt);
+    if (!awake && ctx.state === 'running') {
+      dozing = true;
+      try { const p = ctx.suspend(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+    } else if (awake && dozing && ctx.state !== 'running') {
+      try { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+    }
+    // Awake only because of a recent sound: look again once it has gone quiet.
+    if (awake && !isOn(settings, 'music') && !idleTimer) idleTimer = later(idleCheck, Math.max(500, quietAt - nowMs()));
   }
   if (doc) doc.addEventListener('visibilitychange', onVisibility);
 
   function onState() {
+    if (ctx && ctx.state === 'running') dozing = false;
+    // (A sound that came while it was falling asleep wakes it again.)
+    else if (ctx && ctx.state === 'suspended' && dozing) settle();
     updateMusic();
   }
 
@@ -415,15 +474,19 @@ export function createSound() {
         applyBuses();
         ctx.addEventListener && ctx.addEventListener('statechange', onState);
       }
-      if (ctx.state !== 'running' && ctx.state !== 'closed') {
+      if (ctx.state !== 'running' && ctx.state !== 'closed' && !hidden) {
+        // (A tap counts as a sound for IDLE_MS, so the context it wakes is not put straight back to
+        // sleep: the tap usually brings one.)
+        quietAt = Math.max(quietAt, nowMs() + IDLE_MS);
         const p = ctx.resume();
-        if (p && p.then) p.then(updateMusic, () => {});
+        if (p && p.then) p.then(() => { updateMusic(); settle(); }, () => {});
       }
     } catch {
       ctx = null;
       chain = null;
     }
     updateMusic();
+    heard(0);
   }
 
   function play(name, opts) {
@@ -443,6 +506,7 @@ export function createSound() {
   function changed() {
     saveSettings(settings);
     applyBuses();
+    settle();
     updateMusic();
     if (!isOn(settings, 'voice')) {
       speech.cancel();
@@ -507,6 +571,7 @@ export function createSound() {
     }
     if (pick && ctx && chain && ctx.state !== 'closed') {
       try {
+        heard(1);
         s.out = ctx.createGain();
         s.out.connect(chain.buses[group]);
         const t = ctx.currentTime + 0.02;
@@ -552,6 +617,7 @@ export function createSound() {
     stopSample();
     stopMusic();
     destroyed = true;
+    clearTimeout(idleTimer);
     speech.destroy();
     if (doc) doc.removeEventListener('visibilitychange', onVisibility);
     if (ctx) {

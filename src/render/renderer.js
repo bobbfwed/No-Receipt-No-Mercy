@@ -64,10 +64,11 @@ import { drawRoutes, drawMarks } from './guides.js';
 import { selectedReach, drawnBySelection } from './reach.js';
 import { createBackArt } from './back.js';
 import { createWireArt } from './wire.js';
-import { createPaintBudget, createPrepaint, comingKinds } from './spritecache.js';
+import { createPaintBudget, createPrepaint, comingKinds, paintMsFor } from './spritecache.js';
 import { stockMark, useMarks, markRadius, drawMark } from './marks.js';
 import { wouldBeFed, internTiles, internBuildings } from './hatches.js';
 import { SUPPLIES, TIER_RINGS, stockTracks, tierIn, outOfText, shortItemName } from '../content/supplies.js';
+import { pixelRatio } from './dpr.js';
 
 const T = TILE;
 /** Closest zoom, in CSS pixels per tile. */
@@ -160,7 +161,7 @@ export function createRenderer(canvas, session) {
     const rect = canvas.getBoundingClientRect();
     cssW = Math.max(1, rect.width || canvas.clientWidth || 1);
     cssH = Math.max(1, rect.height || canvas.clientHeight || 1);
-    dpr = globalThis.devicePixelRatio || 1;
+    dpr = pixelRatio(); // (0.5.02: no more than 2 on a touch screen, see dpr.js)
     seenW = canvas.clientWidth; seenH = canvas.clientHeight; seenDpr = dpr;
     return rect;
   }
@@ -397,11 +398,13 @@ export function createRenderer(canvas, session) {
 
   function draw(view = {}) {
     // Follow size changes even if the page forgets to call resize().
-    if (canvas.clientWidth !== seenW || canvas.clientHeight !== seenH || (globalThis.devicePixelRatio || 1) !== seenDpr) resize();
+    if (canvas.clientWidth !== seenW || canvas.clientHeight !== seenH || pixelRatio() !== seenDpr) resize();
     const s = session.state;
     const events = session.drainFx();
     const now = performance.now();
     const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
+    // (0.5.02) As many sprites painted a second at the frame limit of 30 as at 60: see paintMsFor.
+    budget.ms = paintMsFor(now - lastNow, PAINT_MS);
     lastNow = now;
     budget.frame();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
