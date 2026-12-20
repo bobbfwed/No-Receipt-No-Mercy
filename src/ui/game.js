@@ -510,7 +510,7 @@ export function startGame(session, {
     // A wire direction being tried (0.4): the Wire tool's drag, or a direction pointed at in the
     // sheet's picker. The floor shows the wire and the dads' routes as they would be with it.
     if (!view.wirePreview && !office && !input.floor) view.wirePreview = touchUi.wirePreview;
-    keepInSight(s, input.floor ? null : view.selected); // (a Returns Drop's sheet, in The Back, has no reach)
+    keepInSight(s, view.selected, input.floor);
     view.marks = training ? training.marks() : null;
     // The captions on highlighted tiles speak of the mouse; on a touch screen, of taps.
     if (view.marks && touchWords) for (const m of view.marks) if (m.label) m.label = forTouch(m.label);
@@ -653,26 +653,43 @@ export function startGame(session, {
   // where a click must not move the view.
   // On a big screen with a mouse the view must not move on a click (and usually shows the whole
   // store, so it cannot): there the sheet itself moves to the top of the floor instead (.at-top).
+  // (0.5.02) In The Back, where every part now has a sheet so that it can be turned in place, the part
+  // itself is kept in sight the same way (an Unpaid Intern with the tiles beside him), so a belt can
+  // be seen to turn when its Rotate is pressed.
   let sightKey = '';
-  function keepInSight(s, t) {
-    const key = t ? `${t.x},${t.y}` : '';
+  function keepInSight(s, t, floor = 0) {
+    const key = t ? `${floor}:${t.x},${t.y}` : '';
     if (key === sightKey) return;
     sightKey = key;
     const mouse = !(isCoarse() || narrow());
     touchUi.sheet.classList.remove('at-top');
     if (!t) return;
-    const b = s.grid[t.y * s.w + t.x];
-    if (!b || !BUILD[b.k]) return;
-    const [, bh] = sizeOf(b.k, BUILD[b.k].rot ? b.d | 0 : 0);
-    const reach = statsOf(b, s).range || 0;
-    const circle = reach > 0 && !BUILD[b.k].beam;
-    // What must show, from top to bottom, in tiles: the reach's circle, or the building (and a
-    // beam fired downward).
-    const top = circle ? t.y + bh / 2 - reach : t.y;
-    const bottom = circle ? t.y + bh / 2 + reach : t.y + bh + (BUILD[b.k].beam && (b.d & 3) === 1 ? reach : 0);
+    let top, bottom;
+    if (floor) {
+      const p = s.back && s.back[t.y * s.w + t.x];
+      if (!p) return;
+      const span = p.k === 'intern' ? 1 : 0;
+      top = t.y - span;
+      bottom = t.y + 1 + span;
+    } else {
+      const b = s.grid[t.y * s.w + t.x];
+      if (!b || !BUILD[b.k]) return;
+      const [, bh] = sizeOf(b.k, BUILD[b.k].rot ? b.d | 0 : 0);
+      const reach = statsOf(b, s).range || 0;
+      const circle = reach > 0 && !BUILD[b.k].beam;
+      // What must show, from top to bottom, in tiles: the reach's circle, or the building (and a
+      // beam fired downward).
+      top = circle ? t.y + bh / 2 - reach : t.y;
+      bottom = circle ? t.y + bh / 2 + reach : t.y + bh + (BUILD[b.k].beam && (b.d & 3) === 1 ? reach : 0);
+    }
     const r = canvas.getBoundingClientRect(), cam = renderer.cam, z = cam.zoom || 30;
     const screenY = (ty) => r.top + r.height / 2 + (ty - cam.y) * z;
-    const over = screenY(bottom) - (touchUi.sheet.getBoundingClientRect().top - 10);
+    // (In The Back the part itself must show, and on a phone the row of the small map, DEB and the
+    // floor switch stands on top of the sheet: clear of that row too.)
+    // (On a phone held upright DEB has a row of her own above the small map's: the two stack.)
+    const debH = deb.el.offsetHeight || 0, mapH = mapBox.classList.contains('hidden') ? 0 : mapBox.offsetHeight || 0;
+    const dock = !floor || mouse ? 0 : matchMedia('(max-width: 699px) and (max-aspect-ratio: 1/1)').matches ? debH + mapH + 16 : Math.max(debH, mapH) + 8;
+    const over = screenY(bottom) - (touchUi.sheet.getBoundingClientRect().top - 10 - dock);
     if (over <= 0) return;
     if (mouse) { touchUi.sheet.classList.add('at-top'); return; }
     const room = screenY(top) - (r.top + 8);
@@ -682,7 +699,7 @@ export function startGame(session, {
     if (dy > 0) renderer.pan(0, dy);
     // The camera stops at the map's edge (and cannot move at all when the store's height fits on
     // screen): if the reach is still under the sheet, the sheet goes to the top of the floor.
-    if (screenY(bottom) > touchUi.sheet.getBoundingClientRect().top - 10) touchUi.sheet.classList.add('at-top');
+    if (screenY(bottom) > touchUi.sheet.getBoundingClientRect().top - 10 - dock) touchUi.sheet.classList.add('at-top');
   }
 
   /** The page options for the first frame (see main.js): which floor, and for screenshots a view and a held kind. */

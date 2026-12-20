@@ -76,5 +76,20 @@ You are the owner and long-term maintainer of this codebase, and its design is u
 - New rules need a test in `test/`. After changing numbers in `constants.js`, run `node tools/balance.mjs` and compare with the results noted in `PLAN.md`.
 - Comments explain why, in plain words. Commit messages say what changed for a reader who has not seen the work.
 
+## Getting the owner's attention
+
+The owner often has VS Code in the background while Claude works (asked for on 2026-12-18). Play one
+simple ding on this PC when, and only when:
+- Claude needs an answer from the owner (just before asking the question), or
+- the full round of work the owner asked for is complete (just before the final message).
+
+Do not play it when a single helper agent finishes, at a merge, at a status update, or at any other
+step in between. One ding per occasion, not a series.
+
+How (PowerShell tool): `[console]::beep(880,400)`. This plain beep is the only method the owner could
+hear when it was tested on 2026-12-18: playing a `.wav` file (`System.Media.SoundPlayer`), the Windows
+system sounds (`System.Media.SystemSounds`) and `System.Windows.Media.MediaPlayer` all ran without an
+error but stayed silent on this PC, so do not use them.
+
 ## TO-DO
 - Nothing left over. (The "2x2 factory buildings" card idea from 0.3 was dropped with the old factory in 0.4.) Open points are listed in `PLAN.md`.

@@ -523,6 +523,54 @@ export function backFacts(k) {
   return out;
 }
 
+/** The tools on the build bars that are not buildings (buildbar.js): each has a first line too. */
+export const BAR_TOOLS = ['wire', 'reinforce', 'rebuild', 'remove'];
+
+/**
+ * (0.5.02, the owner after a four-player game on phones: "It was unclear that the Still, Cannery,
+ * Spooler, and Bender were upgrades, and what they upgraded. Make sure that part of the description
+ * is visible on the phone without clicking the arrow.") What each thing on the build bars is for, in
+ * one short sentence: the first words a player reads about it, on its card in the bar (folded or
+ * not), in its tooltip and on its sheet once placed. Short enough for one line of a phone's card
+ * (FIRST_LINE_MAX). Numbers and effects from the rules. `k` a kind of BUILD or one of BAR_TOOLS;
+ * '' for anything else.
+ */
+export function firstLine(k) {
+  const def = Object.hasOwn(BUILD, k) ? BUILD[k] : null;
+  if (def && def.supply) {
+    const s = SUPPLIES[def.supply];
+    return `Makes ${s.name}: security holding it ${s.does}.`;
+  }
+  const st = def ? statsOf({ k, d: 0 }) : null;
+  switch (k) {
+    case 'crate': return 'A cheap wall that makes shoppers walk the long way.';
+    case 'sprinkler': return `Sprays up to ${def.targets} shoppers within ${fmt(st.range)} tiles.`;
+    case 'forklift': return `Hits one shopper hard, up to ${fmt(st.range)} tiles away.`;
+    case 'railgun': return `Fires a beam ${fmt(st.range)} tiles ahead, through everything.`;
+    case 'wetfloor': return `Shoppers crossing it walk at ${pct(st.slow)} speed; dads slip.`;
+    case 'samples': return `Shoppers within ${fmt(st.range)} tiles stop to eat; dads don't.`;
+    case 'salesman': return `Shoppers within ${fmt(st.range)} tiles stop to watch, or hurry by.`;
+    case 'conv': return `Carries items ${fmt(laneSpeed())} tiles a second, in two rows.`;
+    case 'split': return 'Deals one line out to its front, left and right.';
+    case 'over': return 'Lets two belts cross without mixing.';
+    case 'intern': return 'Hands supplies up to security over him or beside him.';
+    case 'bin': return 'Takes anything off a belt; leftover supplies pay pennies.';
+    case 'bundle': return 'Two items in, one out: a brand better, or both in one.';
+    case 'bogo': return 'Copies a supply: one in, two out.';
+    case 'shove': return 'Pushes both rows of a belt onto one row.';
+    case 'shuffle': return 'Spreads both rows of a belt evenly over both.';
+    case 'swap': return "Swaps a belt's left and right rows.";
+    case 'drop': return 'Where returned junk comes down from the shop.';
+    case 'wire': return "Sets which way a building's Razor Wire runs, to stop dads.";
+    case 'reinforce': return 'Pays for one more gym bro hit a sales event.';
+    case 'rebuild': return `Puts back what gym bros wrecked, for ${TUNE.rebuildShare === 0.5 ? 'half' : pct(TUNE.rebuildShare)} of what you paid.`;
+    case 'remove': return `Sells a building back for ${pct(TUNE.sellBack)} of what was paid.`;
+    default: return '';
+  }
+}
+/** The longest a first line may be: it must fit one line of the held tool's card on a small phone. */
+export const FIRST_LINE_MAX = 60;
+
 /**
  * The four supplies (0.4.01: Duct Tape is gone), from the rules: [{ track, name, color, gives, maker (the machine's name),
  * takers (the security buildings that take it, by name) }], in STOCK_TRACKS order. (Until 0.4's

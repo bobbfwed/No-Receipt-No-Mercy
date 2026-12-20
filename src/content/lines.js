@@ -6,7 +6,11 @@
 //   r('...') for a rare one (about a tenth as likely). A rare line should be a treat: stranger,
 //   longer-running or more savage. For any other weight write { t: '...', w: 0.5 }.
 // - Customer reviews are [stars, text], with an optional weight third: [1, 'text', R].
-// - STAMPS are plain strings only (the review screen compares them by text).
+// - Wrap a line in mar(...) if it says the player it is aimed at is or was married (wife, ex,
+//   divorce, wedding); mar(u('...')) works too. Not for shoppers', bosses' or reviewers' spouses, and
+//   not for jokes to the whole group in the plural ("your wives").
+// - STAMPS are plain strings only (the review screen compares them by text); a stamp about a
+//   marriage is listed in MARRIED_STAMPS instead.
 // - Once a line has been used in a game it becomes much less likely to come up again; the
 //   director handles that (see TALK in director.js). Repeating text in two banks counts as the
 //   same line for that.
@@ -21,6 +25,10 @@ const U = 0.35; // weight of an uncommon line
 const R = 0.1; // weight of a rare line
 const u = (t) => ({ t, w: U });
 const r = (t) => ({ t, w: R });
+// mar(...) marks a line that says the player it is aimed at is or was married (a wife, an ex, a
+// divorce, a wedding). It wraps a plain line or u()/r(), and keeps its weight. The director leaves
+// marked lines out for a player on UNMARRIED (below), who has no wife to joke about.
+const mar = (line) => ({ ...(typeof line === 'string' ? { t: line, w: 1 } : line), m: true });
 
 export const LINES = {
   // {w} wave, {p} anyone
@@ -112,7 +120,7 @@ export const LINES = {
     'Stock lifted from the {k}. That thing has been touched by more strangers than a hotel remote.',
     "Somebody's helping himself to your security's stock again, {p}. Lock it up. You lock up the good biscuits, and nobody even wants those.",
     "Shoplifter at the {k}. He didn't even hide it. That's how little he fears you, {p}.",
-    'Somebody stole your {s}. Hide your stock better, {p}. Hide it where you hide the bills from your wife.',
+    mar('Somebody stole your {s}. Hide your stock better, {p}. Hide it where you hide the bills from your wife.'),
     "{s} gone. Somebody's pocket is full and the {k} is empty. Story of {p}'s payslip.",
     u('A shopper just walked off with a unit of {s}. She has no idea what it does. Neither does {p}. Nobody does. It came up through a hole in the floor.'),
     u("Theft at the {k}. Call the police, {p}. They'll laugh. I'll listen in."),
@@ -192,7 +200,7 @@ export const LINES = {
     "He didn't even slow down. Your crates are a speed bump, and he has never respected a speed bump.",
     "Crates down. He flexed afterwards. At nobody. That's the worrying part.",
     u("A gym bro walked through your crates and said 'light weight'. It was. It was light weight, {p}."),
-    r("Crate wall destroyed. He's posting it. Caption: 'Day one of my journey'. Forty likes. One of them is your wife, {p}."),
+    mar(r("Crate wall destroyed. He's posting it. Caption: 'Day one of my journey'. Forty likes. One of them is your wife, {p}.")),
   ],
   // A gym bro destroyed something that is not a crate stack. {k} what it was (may be missing),
   // {p} whoever owned it
@@ -234,11 +242,11 @@ export const LINES = {
   ],
   // {p} rebuilt {n} wrecked things at half price
   rebuilt: [
-    '{p} rebuilt {n} things a man in a vest knocked over. Paying again for the same wall. Just like his wedding vows.',
+    mar('{p} rebuilt {n} things a man in a vest knocked over. Paying again for the same wall. Just like his wedding vows.'),
     '{p} put {n} things back up. If only that worked at home.',
     '{p} rebuilt {n} things at half price. Half price. That is the most aroused I have ever seen him.',
     "{p} put {n} things back together. Shame the same can't be done for his back.",
-    u('{p} rebuilt {n} wrecked things. Patching holes is a skill. He learned it in a marriage.'),
+    mar(u('{p} rebuilt {n} wrecked things. Patching holes is a skill. He learned it in a marriage.')),
     r('{p} rebuilt {n} things a gym bro broke. The gym bro is watching. The gym bro is cracking his knuckles. The gym bro has a free afternoon.'),
   ],
   // (0.3.04) {p} pressed Rebuild and paid for {n} wrecks that cannot go back yet (a shopper in the
@@ -273,7 +281,7 @@ export const LINES = {
   officeWave: [
     "This crowd was hand-picked by {p}. {n} of them. If they get through, a man you know personally did this to you.",
     '{p} is sending in {n} shoppers he chose himself. He had a budget and a grudge. Mostly the grudge.',
-    "{n} shoppers, courtesy of {p}. He's spent longer planning this than his own wedding.",
+    mar("{n} shoppers, courtesy of {p}. He's spent longer planning this than his own wedding."),
     '{n} shoppers, sent with love from {p}. Not love. Spite. It looks similar from a distance.',
     '{p} has picked {n} shoppers to ruin your day. He read every one of their reviews first.',
     'Incoming: {n} shoppers, hand-delivered by {p}. Say thank you. Through your teeth.',
@@ -316,7 +324,7 @@ export const LINES = {
   // The super version of a kind with no introduction of its own. {k} its name (may be missing),
   // {p} anyone
   superArrive: [
-    'A {k} is in the building. Bigger, meaner, and takes a double refund. Like your ex with a lawyer.',
+    mar('A {k} is in the building. Bigger, meaner, and takes a double refund. Like your ex with a lawyer.'),
     'Something worse than usual just walked in. Tougher, and a double refund. {p}, it looked right at you.',
     u('A {k} has arrived. Same as the normal one, only worse, with a double refund. Like a sequel nobody asked for.'),
   ],
@@ -708,7 +716,7 @@ export const LINES = {
     '${n} bounty. The {k} walked out mid-sentence. It was a sentence about you, {p}.',
     "The {k} has given up. He's never given up on anything before. Except his first family.",
     u("The {k} gave up. He's on the phone to his therapist, his lawyer and his mother, in that order. ${n} for the store."),
-    u("You wore out the {k}. ${n} to the store. {p}, wipe that grin off. You had it on your wedding night and look how that went."),
+    mar(u("You wore out the {k}. ${n} to the store. {p}, wipe that grin off. You had it on your wedding night and look how that went.")),
     r("The {k} stormed out and walked into the automatic door. It didn't open for him. Best employee we've got. ${n} for the store."),
   ],
   // Extra lines for each title, added to the general ones above. Same placeholders.
@@ -793,7 +801,7 @@ export const LINES = {
     'Event {w}. The CEO knows your names now. He said them in a meeting. In the past tense.',
     "Event {w}. No finish line is coming, gentlemen. It never was. Much like {p}'s hairline.",
     u('Sales event {w}. {p}, your kids grew up while you were in here. One of them is a shopper now. He wants a refund on you.'),
-    u("Event {w}. You've outlasted three managers, two marriages and a plague of gym bros. Don't let it go to your head, {p}."),
+    mar(u("Event {w}. You've outlasted three managers, two marriages and a plague of gym bros. Don't let it go to your head, {p}.")),
     u('Sales event {w}. The milk in the staff fridge has evolved. It has opinions. They are about {p}.'),
     r("Event {w}. Scientists have asked to study you. Not because you're good. Because nothing this stubborn should still be breathing."),
     r('Sales event {w}. I run a betting pool on when you finally lose. The pot is huge. The CEO is in it. He picked yesterday.'),
@@ -872,7 +880,7 @@ export const LINES = {
   speedFull: [
     'Floor cleared in {m} seconds, nobody refunded. Full speed bonus: ${n} each. {p}, that is the first thing you have ever finished early on purpose.',
     'Every one of them stopped, the floor empty in {m} seconds. ${n} speed bonus. Corporate says well done. Corporate is lying, but the money is real.',
-    "Full speed bonus, ${n}. In and out in {m} seconds and nobody got paid. {p}'s wife describes their anniversary the same way.",
+    mar("Full speed bonus, ${n}. In and out in {m} seconds and nobody got paid. {p}'s wife describes their anniversary the same way."),
     u('${n} for clearing the floor in {m} seconds. Fast, clean, no refunds. If {p} had worked like that at school he would not be working here.'),
     r('Clean sweep, {m} seconds, the full ${n} bonus. I have nothing to insult. I am checking the cameras. Somebody here is cheating, and it is not {p}, because {p} could not.'),
   ],
@@ -894,7 +902,7 @@ export const LINES = {
     "{n} newborns sprinting for the tills. Alive four seconds and they already know where the money is.",
     'Water broke in the aisle. So did {n} babies. Mop the first. Stop the second.',
     "Somebody pushed her too far. Then she pushed. {n} times.",
-    "{n} babies loose in the store. Small, fast, furious. Just like {p} on his wedding night.",
+    mar("{n} babies loose in the store. Small, fast, furious. Just like {p} on his wedding night."),
     "That's {n} babies running for the tills. Who's the father? Statistically, {p}.",
     'Pop. A dozen-odd babies on the floor and every one of them has a better sense of direction than {p}.',
     "She popped. You had one job, {p}: the barcode laser. Now you have a daycare.",
@@ -986,7 +994,7 @@ export const LINES = {
     'One sample too many. He was a coupon man. Now he is a day drinker. Next week he will be a regular. Same as {p}.',
     "Somebody just got drunk off a paper cup at your sample table. Cheapest date in this store's history. Beating {p}'s record.",
     u("He's drunk. He's going to tell a stranger he loves her. He's going to mean it. {p}, you've been there."),
-    u('Booze table worked. He walked in sober and is staggering out a liability. Like every one of your weddings.'),
+    mar(u('Booze table worked. He walked in sober and is staggering out a liability. Like every one of your weddings.')),
     r("Free shots in aisle three. The man's eyes have gone. He's wandering. He's singing. {p}, that's your karaoke voice."),
   ],
   // A shopper actually bought something at a stand (the warranty card). {n} what he paid, {k} the stand, {p} anyone.
@@ -998,7 +1006,7 @@ export const LINES = {
     'Somebody bought the extended warranty. ${n}. They actually think this place will be here next year.',
     u("${n}, freely given. {p}, that's more than anyone has ever paid for anything you've offered."),
     u("A man just paid for something. With money. I had to check the definition. It's like watching a unicorn wank."),
-    r("${n} from one shopper. Do not get used to it, {p}. This is the retail equivalent of your wife saying yes on a Tuesday."),
+    mar(r("${n} from one shopper. Do not get used to it, {p}. This is the retail equivalent of your wife saying yes on a Tuesday.")),
   ],
   // A dad fell in behind an Exhibitionist (the eyesup card) and will not pass her. {p} anyone.
   trail: [
@@ -1007,7 +1015,7 @@ export const LINES = {
     "Dad's trailing the woman in the bathrobe. He told his wife he'd be two minutes. He has never been so happy to be lying.",
     'A dad is tailing the Exhibitionist like a cocker spaniel behind a sausage. He will not pass her. He will not blink.',
     "There goes a dad, three steps behind a naked pensioner. Eyes up here, Dad. He can't hear me. Blood's gone elsewhere.",
-    u("That dad's walking at her speed now, {p}. First time he's matched a woman's pace since the honeymoon."),
+    mar(u("That dad's walking at her speed now, {p}. First time he's matched a woman's pace since the honeymoon.")),
     u('A dad behind the Exhibitionist. Watch him. That is exactly how {p} walks behind anyone with a bakery bag.'),
     r("The dad's in a trance behind her robe. If she walks out the front door he'll follow her into traffic. Let's find out."),
   ],
@@ -1065,7 +1073,7 @@ export const LINES = {
     'Razor wire is live. The dads have to walk round it now. {p}, try not to fall in it. Again.',
     "The wire's stocked and hot. For the first time in this store's history, something stops a dad.",
     "Live razor wire on the shop floor. HR has concerns. I am HR. I've decided I love it.",
-    u("Wire's live, {p}. You've finally built something that stops men doing what they want. Your wife must be so proud."),
+    mar(u("Wire's live, {p}. You've finally built something that stops men doing what they want. Your wife must be so proud.")),
   ],
 
   // ---- The Back (0.4, stage 6). Not in the training shift, which does its own talking. ----------
@@ -1115,7 +1123,7 @@ export const LINES = {
   // The first Bundler anybody builds this game (0.5; the first Rebrander until then): said once.
   // {p} who built it.
   firstBundler: [
-    "{p} built a Bundler. Two things go in, one better thing comes out. It's how marriage is meant to work, {p}. Ask your ex how yours went.",
+    mar("{p} built a Bundler. Two things go in, one better thing comes out. It's how marriage is meant to work, {p}. Ask your ex how yours went."),
     "A Bundler, {p}. It does nothing until both rows bring it something. Like you needing two beers before you can talk to a woman.",
     "{p}'s Bundler is in. It shrink-wraps two items into one and calls it an upgrade. The entire retail industry in one box.",
     'The first Bundler. {p} has discovered that two cheap things taped together sell for more. God help us.',
@@ -1132,7 +1140,7 @@ export const LINES = {
     "A bundle, {p}. {s}, wrapped so tight they can't get away from each other. Like you and your mother's basement.",
     'More than one supply in a single item, {p}. Security swallows the lot in one go. More action than this team has had since college.',
     "{s} in one package. {p} has invented the value meal of crowd control. Supersize it. You always do.",
-    u('{p} made a bundle. Different things stuck together, pretending it was the plan all along. Sounds like your marriage.'),
+    mar(u('{p} made a bundle. Different things stuck together, pretending it was the plan all along. Sounds like your marriage.')),
     r("{s}, all in one. {p}, it's the first thing in this store that is more than one thing at once. You can't even be awake and competent at the same time."),
   ],
   // The first BOGO Machine anybody builds this game (0.5): said once. {p} who built it.
@@ -1185,7 +1193,7 @@ export const LINES = {
     "One of the Returns Drops has nowhere to put its junk, {p}. Not one belt at its chute. It's a free supply line and you're ignoring it. Like your doctor.",
     "{p}, a Returns Drop is going to waste. Free junk, no belt. You're leaving money on the table, which is the only place you ever leave anything.",
     "Somebody stick a belt on any side of that Returns Drop before the ceiling clogs. Nobody likes clogged, {p}. Ask your plumber.",
-    u("A whole Returns Drop is backing up, {p}. Junk is free. You won't take free junk. Your ex would be amazed you've got standards now."),
+    mar(u("A whole Returns Drop is backing up, {p}. Junk is free. You won't take free junk. Your ex would be amazed you've got standards now.")),
     u("{p}, there's a drop down there doing nothing. Like you at a family barbecue."),
   ],
   // A store player who has built nothing in The Back by the third sales event or so. {p} that player.
@@ -1232,7 +1240,7 @@ export const LINES = {
   platStolen: [
     "Somebody just walked off with {s} from the {k}, {p}. Three rounds of bundling, gone in a coat pocket.",
     "{s}, stolen. The good stuff. {p}, that's like someone stealing the steak and leaving you the parsley.",
-    "A thief took {s} out of your {k}, {p}. You spent longer bundling it than you've spent on your marriage.",
+    mar("A thief took {s} out of your {k}, {p}. You spent longer bundling it than you've spent on your marriage."),
     'There goes {s}. Platinum. Top shelf. Out the door in a reusable shopping bag. {p}, lock your good stuff up.',
     "The {k} just lost {s} to a shoplifter, {p}. He'll sell it on Facebook Marketplace next to a used treadmill.",
     u('{s}, nicked. {p}, the only Platinum thing you had, and a man in a fleece just walked off with it.'),
@@ -1309,7 +1317,7 @@ export const LINES = {
     "{p} just paid for more junk. Paid. For junk. He's been doing that on eBay for years, this is just more honest.",
     '{p} bought MORE JUNK for a Returns Drop. Level {n}. More garbage, faster. Like his diet.',
     "More junk on order, {p}. Most men want less junk in their lives. You want it delivered.",
-    '{p} upgraded a Returns Drop to level {n}. Junk is now pouring in faster than his ex-wife\'s lawyer\'s letters.',
+    mar('{p} upgraded a Returns Drop to level {n}. Junk is now pouring in faster than his ex-wife\'s lawyer\'s letters.'),
     "{p} spent money to get more returns. In any other business that's called failure. Here it's called strategy. God help us.",
     u("MORE JUNK, says {p}, waving his wallet. It's the most enthusiastic I've ever seen him about anything that wasn't a buffet."),
   ],
@@ -1341,9 +1349,9 @@ export const LINES = {
   shoveFlip: [
     "Left. Right. Left. {p} is flipping the Side Shover like a man who can't decide what to order. Pick a row. The junk is getting dizzy.",
     "{p}, stop flipping the Side Shover. It's a lever, not a fidget toy. Although I've seen what you do with your hands when you're nervous.",
-    "{p} has changed his mind about that Side Shover {n} times in a few seconds. Now I see why your wife does the ordering.",
+    mar("{p} has changed his mind about that Side Shover {n} times in a few seconds. Now I see why your wife does the ordering."),
     'That Side Shover has been flipped more times than a pancake at a hangover breakfast. Make your mind up, {p}.',
-    '{n} flips of one Side Shover, {p}. The belt has filed a complaint. It says you keep switching sides on it. Like at your divorce hearing.',
+    mar('{n} flips of one Side Shover, {p}. The belt has filed a complaint. It says you keep switching sides on it. Like at your divorce hearing.'),
     u("{p} keeps flicking the Side Shover. Left row, right row, left row. Most action that lever's ever had, and it's still more than you get."),
     r("{p} has been yanking that Side Shover's lever back and forth for a while now. I'm not going to say it. I'm just going to make a note in his file, and draw a little picture."),
   ],
@@ -1714,6 +1722,9 @@ export const STAMPS = {
   ],
 };
 
+/** Stamps that say the stamped player is married: the director leaves them out for UNMARRIED players. */
+export const MARRIED_STAMPS = ['ASK HIS WIFE'];
+
 /** The employee of the wave, which is never one of the players. */
 export const EMPLOYEES_OF_THE_WAVE = [
   'Nobody', 'Nobody (again)', 'The forklift', 'A wet floor sign', 'The vending machine', 'A dad who left',
@@ -1739,7 +1750,7 @@ export const NOPE = {
     "You can't wall the customers out, {p}. Legal checked. Twice.",
     'That would block the way to the tills. Tempting, but illegal.',
     'That would seal the store off, {p}. They have to be able to reach the tills. They have to be able to lose.',
-    "No. The shoppers need a way through. Shutting the door on people is your wife's job.",
+    mar("No. The shoppers need a way through. Shutting the door on people is your wife's job."),
     u("Blocking the path is cheating, {p}. And you're not even good at cheating. I've seen your tax return."),
     r("If you wall them out, corporate gets sued, I get unplugged, and you pay a fine until your grandchildren die. Leave a gap."),
   ],
@@ -1801,7 +1812,7 @@ export const NOPE = {
   ],
   // Rebuild pressed with every wreck of his already paid for and waiting for the way to clear (0.3.04).
   ordered: [
-    "You already paid for it, {p}. It goes back when the way is clear. Pressing harder won't make it come any faster. Ask your wife.",
+    mar("You already paid for it, {p}. It goes back when the way is clear. Pressing harder won't make it come any faster. Ask your wife."),
     "It's paid for, {p}. It's waiting for some idiot to get out of the hole. Pressing again just makes you look desperate.",
     u("Already on order, {p}. Calm down. It's a crate, not a kidney."),
   ],
@@ -1820,7 +1831,7 @@ export const NOPE = {
   // The Back (0.4): somebody tried to remove a Returns Drop, which the store put there and nobody
   // can take out (or, from 0.4.01, turn: it feeds every side).
   fixed: [
-    "That's the Returns Drop, {p}. It's bolted into the building. You can't move it, you can't turn it, you can't take it out. Like your wife's mother.",
+    mar("That's the Returns Drop, {p}. It's bolted into the building. You can't move it, you can't turn it, you can't take it out. Like your wife's mother."),
     "You can't remove the Returns Drop, {p}. The returns keep coming whether you like it or not. That's what returns are.",
     "Leave the chute alone, {p}. It's where the junk comes from. Pulling it out won't stop the junk. It'll just land on you.",
     'The Returns Drop stays, {p}. Head Office bolted it in. Head Office bolts in everything it wants to keep. Not you, notably.',
@@ -1832,12 +1843,12 @@ export const NOPE = {
   // The Back (0.4): a shop building in The Back, or a Back part on the shop floor. (The interface
   // only offers the right floor's kinds, so this is for a joined player whose screen lagged.)
   kind: [
-    "That doesn't go on this floor, {p}. Belts live downstairs now. Security lives upstairs. Like your marriage.",
+    mar("That doesn't go on this floor, {p}. Belts live downstairs now. Security lives upstairs. Like your marriage."),
     'Wrong floor, {p}. Press Tab and look where you are. Then look where that goes.',
     "You can't build that here, {p}. Upstairs things go upstairs. Downstairs things go downstairs. It's a store, not a mind map.",
     "Not on that floor, {p}. Everything here has a place. Yours is apparently 'wrong'.",
     u("Wrong floor, {p}. You've done the drunk thing where you walk into the wrong house, but with a conveyor belt."),
-    u("That's not its floor, {p}. Machines are fussy about where they go. Like your wife about where you sleep."),
+    mar(u("That's not its floor, {p}. Machines are fussy about where they go. Like your wife about where you sleep.")),
   ],
   // A big building does not fit there.
   fit: [
@@ -1866,7 +1877,7 @@ export const NOPE = {
     u("You can't buy that many shoppers, {p}. Even your grudge has a spending limit."),
   ],
   locked: [
-    "They haven't turned up yet, {p}. You can't order what isn't on the menu. Ask your wife.",
+    mar("They haven't turned up yet, {p}. You can't order what isn't on the menu. Ask your wife."),
     "That kind isn't in the shop yet, {p}. Patience. Bad things come to those who wait.",
     u('Not unlocked yet, {p}. Come back in a few waves with a better attitude.'),
   ],
@@ -1901,7 +1912,7 @@ export const NOPE = {
     'You can only reinforce crates and security, {p}. Not that. Read something.',
     "That doesn't take armour, {p}. You can't bolt steel plates onto thin air and call it a strategy.",
     "Crates and security only, {p}. Everything else is not for sale. Shocking, I know: something that doesn't want your money.",
-    u("You're reinforcing something that can't be reinforced, {p}. Like fixing your marriage with a second marriage."),
+    mar(u("You're reinforcing something that can't be reinforced, {p}. Like fixing your marriage with a second marriage.")),
   ],
   // Something already at its top level (the `reinforce` command's 'max').
   crateMax: [
@@ -2121,6 +2132,15 @@ export const FRIENDS = {
 };
 
 /**
+ * Friends (lower-case player names, as in FRIENDS) who are not married. Lines marked with mar(...)
+ * are never said to them; see the director. Kept apart from FRIENDS so FRIENDS is read as before.
+ */
+export const UNMARRIED = ['phantasm'];
+
+/** True if the player name is on UNMARRIED (capital letters and outer spaces ignored). */
+export const isUnmarried = (name) => UNMARRIED.includes(String(name ?? '').trim().toLowerCase());
+
+/**
  * Holidays (0.3). In a game played from the week before a holiday to the day after it
  * (state.holiday, see src/content/holidays.js) the bosses wear a festive outfit, and DEB has these
  * on top of her usual lines. One set per key of HOLIDAYS, each with four banks:
@@ -2165,7 +2185,7 @@ export const HOLIDAY_LINES = {
       "Head office's Christmas gift to the staff: a calendar of head office. Twelve months of the CEO's yacht. In August he's topless.",
       u('Last year the Area Director photocopied his arse at the Christmas party. The copier still jams on that page, out of respect.'),
       u("Secret Santa rules: twenty-dollar limit, nothing used, and {p}, nothing from the drawer you think nobody knows about."),
-      u("Christmas Eve hours: open till midnight. {p}, you'll get home in time to build a bike with three parts missing. Like your marriage."),
+      mar(u("Christmas Eve hours: open till midnight. {p}, you'll get home in time to build a bike with three parts missing. Like your marriage.")),
       r("HR reminder: mistletoe is not consent. The CEO asked for that in writing. Twice. He's appealing."),
     ],
   },
@@ -2231,7 +2251,7 @@ export const HOLIDAY_LINES = {
       "Corporate has hung paper hearts over the tills. Each one says 'You make returns a pleasure'. Nobody in history has said that.",
       u("Cards from head office: 'You're the reason we're number one.' They sent the same card to the store across town. And to the VP's nanny."),
       u('The Area Director sent a dozen roses to the front desk. No card. Four of the cashiers think they are for them. They are all right.'),
-      u("{p}, last Valentine's you gave your wife a gift card from this store. She returned it for cash and bought lingerie. Not for you."),
+      mar(u("{p}, last Valentine's you gave your wife a gift card from this store. She returned it for cash and bought lingerie. Not for you.")),
       r("Valentine's tip from HR: if the CEO asks you to be his valentine, say 'I'd need that in a contract'. He'll have one ready. Read it."),
     ],
   },
@@ -2457,7 +2477,7 @@ export const HOST_AWAY = [
   '{p} has wandered off to another tab. The store now runs at the speed of his attention span.',
   "{p} minimised us. Probably porn. Definitely not spreadsheets. Everything's frozen till he finishes.",
   'Your host {p} has left the building. Not literally. Just mentally, which for him is a short trip.',
-  "{p} put the store in the background. Like his marriage. It'll crawl until he looks at it again.",
+  mar("{p} put the store in the background. Like his marriage. It'll crawl until he looks at it again."),
   u("{p} is 'just checking something'. Gentlemen, we all know what a man checks in a hidden tab."),
   r('Host {p} is away from his keyboard. Nobody touch anything. Especially not yourselves.'),
 ];
@@ -2476,7 +2496,7 @@ export const HOST_AWAY_NOTICE = '{name} has the game in the background: everythi
 const awayUsed = new Map();
 /** One of DEB's lines for the host's page going to the background. */
 export function hostAwayLine(name, random = Math.random) {
-  return fill(textOf(choose(HOST_AWAY, random, { used: awayUsed })), { p: name });
+  return fill(textOf(choose(HOST_AWAY, random, { used: awayUsed, unmarried: isUnmarried(name) })), { p: name });
 }
 /** One of DEB's lines for the host's page coming back. */
 export function hostBackLine(name, random = Math.random) {
@@ -2500,6 +2520,9 @@ export const SHOPPER_NOUNS = {
 /** The text of a line from any bank: a string, { t, w } or a review [stars, text, w]. */
 export const textOf = (line) => (typeof line === 'string' ? line : Array.isArray(line) ? line[1] : line?.t);
 
+/** True if the line is marked with mar(...): it says its player is or was married. */
+export const isMarried = (line) => !!line && typeof line === 'object' && !Array.isArray(line) && line.m === true;
+
 /** The weight of a line: 1 for a plain one. */
 export function weightOf(line) {
   const w = typeof line === 'string' ? 1 : Array.isArray(line) ? line[2] : line?.w;
@@ -2521,21 +2544,29 @@ const fits = (text, vars) => placeholders(text).every((k) => vars[k] !== undefin
  * @param {number} [o.penalty] each earlier use divides a line's weight by this
  * @param {Object} [o.vars] if given, lines with a placeholder that has no value are left out
  * @param {boolean} [o.record] count this use in `used` (default yes)
+ * @param {boolean} [o.unmarried] the line is for a player who is not married: lines marked with mar()
+ *   are left out (unless nothing else fits, then they are used as if this were not given)
  * @returns {*} the chosen line as written in the bank, or null if none could be chosen
  */
-export function choose(bank, random = Math.random, { used = null, penalty = 8, vars = null, record = true } = {}) {
+export function choose(bank, random = Math.random, { used = null, penalty = 8, vars = null, record = true, unmarried = false } = {}) {
   if (!Array.isArray(bank)) return null;
-  const lines = [], weights = [];
-  let total = 0;
-  for (const line of bank) {
-    const text = textOf(line);
-    if (typeof text !== 'string' || (vars && !fits(text, vars))) continue;
-    const w = weightOf(line) / penalty ** (used?.get(text) || 0);
-    if (!(w > 0)) continue;
-    lines.push(line);
-    weights.push(w);
-    total += w;
-  }
+  let lines = [], weights = [];
+  let total = 0, held = false;
+  const gather = (skipMarried) => {
+    lines = []; weights = []; total = 0; held = false;
+    for (const line of bank) {
+      const text = textOf(line);
+      if (typeof text !== 'string' || (vars && !fits(text, vars))) continue;
+      if (skipMarried && isMarried(line)) { held = true; continue; }
+      const w = weightOf(line) / penalty ** (used?.get(text) || 0);
+      if (!(w > 0)) continue;
+      lines.push(line);
+      weights.push(w);
+      total += w;
+    }
+  };
+  gather(unmarried);
+  if (!lines.length && held) gather(false); // a pool of nothing else: say it as before
   if (!lines.length) return null;
   let left = random() * total, i = 0;
   while (i < lines.length - 1 && left >= weights[i]) left -= weights[i++];
@@ -2574,5 +2605,5 @@ export function nopeKey(why, cmd) {
 /** A refusal line for the local player. */
 export function nopeLine(why, name, random = Math.random) {
   const bank = (Object.hasOwn(NOPE, why) && NOPE[why]) || NOPE.bounds;
-  return fill(textOf(choose(bank, random, { used: nopeUsed })), { p: name });
+  return fill(textOf(choose(bank, random, { used: nopeUsed, unmarried: isUnmarried(name) })), { p: name });
 }

@@ -6,6 +6,12 @@ This file lists every version of No Receipt, No Mercy, newest first, with the da
 
 The shop floor and The Back stop getting in each other's way: security takes its supplies straight off belts running under it, and supplies get better by being combined and copied.
 
+### 0.5.02 - 20 December 2026
+
+**Fixes from the first four-player game on phones.**
+
+- DEB no longer tells a player who is not married that he has a wife.
+
 ### 0.5.01 - 15 December 2026
 
 **The BOGO Machine copies Premium and Platinum supplies far more slowly, and costs less.**
