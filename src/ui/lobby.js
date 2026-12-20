@@ -92,13 +92,20 @@ export function createLobby(session, { renderer, playSound = () => {} }) {
       if (mapChanged) { renderer.resize(); renderer.fit(); }
     }
 
-    const ls = JSON.stringify([s.host, s.players.map((p) => [p.name, p.on, p.ready, p.color])]);
+    const ls = JSON.stringify([s.host, session.me, s.players.map((p) => [p.name, p.on, p.ready, p.color])]);
     if (ls !== listSig) {
       listSig = ls;
       list.replaceChildren(...s.players.filter((p) => p.on).map((p) => h('li', { class: p.ready ? 'is-ready' : '' },
         h('span', { class: 'chip', style: { background: safeColor(p.color) } }),
         h('span', { class: 'lp-name' }, p.name, p.id === session.me ? h('em', null, ' (you)') : null, p.id === (s.host | 0) ? h('em', null, ' host') : null),
-        h('b', { class: 'lp-state' }, p.ready ? 'READY' : 'not ready'))));
+        h('b', { class: 'lp-state' }, p.ready ? 'READY' : 'not ready'),
+        // (0.5.02, the owner: a way for the host to kick players. In the lobby nothing is at stake,
+        // so one tap does it; he can join again with the link.)
+        host && p.id !== session.me ? h('button', {
+          type: 'button', class: 'lp-kick', title: `Send ${p.name} home. He can join again with the link.`,
+          'aria-label': `Kick ${p.name}`,
+          onclick: () => { playSound('click'); session.kick(p.id); },
+        }, 'Kick') : null)));
       const me = s.players[session.me];
       const waiting = s.players.filter((p) => p.on && !p.ready).map((p) => p.name);
       setText(readyBtn, me && me.ready ? 'NOT READY AFTER ALL' : 'READY');

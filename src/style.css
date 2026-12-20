@@ -1372,6 +1372,20 @@ body.dealing .pause-banner { z-index: 42; }
 .player .side-btn:hover { filter: brightness(1.1); }
 .player .side-btn:active { transform: translateY(0.1rem); box-shadow: 0 0.04rem 0 var(--line); }
 .player .side-btn.back { background: #4b5563; color: var(--white); }
+/* (0.5.02) The host's Kick button beside each other player: one tap asks, a second sends him home. */
+.player .kick-btn {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 0.15rem;
+  padding: 0 0.45rem;
+  border: 0.1rem solid var(--red);
+  border-radius: 0.3rem;
+  background: none;
+  color: #fca5a5;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.player .kick-btn:hover, .player .kick-btn.armed { background: var(--red); color: var(--white); }
 
 /* Who has asked for the doors to open early (players list), and the store's button once it has asked. */
 .ready-lights { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; padding-top: 0.3rem; border-top: 0.1rem solid #3a424c; }
@@ -1810,6 +1824,18 @@ body.dealing .pause-banner { z-index: 42; }
 .lobby-players .lp-name em { font-style: normal; font-weight: 600; color: var(--yellow); font-size: 0.8em; }
 .lobby-players .lp-state { font-size: 0.75rem; color: var(--orange); }
 .lobby-players .is-ready .lp-state { color: #86efac; }
+/* (0.5.02) The host's Kick button beside each other player. */
+.lobby-players .lp-kick {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  border: 0.1rem solid var(--red);
+  border-radius: 0.3rem;
+  background: none;
+  color: #fca5a5;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+.lobby-players .lp-kick:hover { background: var(--red); color: var(--white); }
 .btn-ready { width: 100%; margin-top: 0.8rem; background: var(--orange); color: var(--ink); }
 .btn-ready.is-ready { background: #374151; color: var(--white); font-size: 1rem; }
 .lobby-status { font-weight: 700; color: #c3cad3; }
@@ -2398,7 +2424,8 @@ html, body { overscroll-behavior: none; }
   .field input, .code-in, .chat-input, .map-pick select, .lobby-pick select { font-size: max(16px, 1rem); }
   /* Small buttons get a finger-sized target. */
   .btn-small, .btn-copy, .tut-btn, .chat-open { min-height: 38px; }
-  .player .role-btn, .player .give-btn, .player .side-btn { min-height: 30px; padding-inline: 0.5rem; }
+  .player .role-btn, .player .give-btn, .player .side-btn, .player .kick-btn { min-height: 30px; padding-inline: 0.5rem; }
+  .lobby-players .lp-kick { min-height: 34px; padding-inline: 0.7rem; }
   .tut-min { width: 38px; height: 32px; }
   .pr-x { width: 40px; height: 40px; }
   /* The held tool's card and DEB's bubble keep clear of the camera pad. */
