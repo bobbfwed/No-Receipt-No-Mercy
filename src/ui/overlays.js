@@ -6,6 +6,7 @@ import { SIDE_KEY } from '../content/supplies.js';
 import { recordWhere } from './record.js';
 import { h, money, safeColor } from './dom.js';
 import { debFace } from './icons.js';
+import { versionWords } from '../net/session.js';
 
 /** The rules and controls, shared by the menu and the in-game help. */
 export function howToPlay() {
@@ -250,6 +251,18 @@ export function goneScreen(why, onRejoin = null) {
     h('div', { class: 'end-stamp' }, say[0]),
     h('p', { class: 'end-sub' }, say[1]),
     buttons([say[2] && onRejoin ? [say[2], onRejoin] : null, ['Back to the menu', toMenu]]));
+}
+
+/**
+ * (0.5.02) This page and the host run different versions of the game, which play by different
+ * rules and cannot share one: everyone refreshes. `host` is the host's version text, or null for a
+ * host too old to say; `mine` this page's.
+ */
+export function versionScreen(host, mine) {
+  return overlay('closed',
+    h('div', { class: 'end-stamp' }, 'REFRESH NEEDED'),
+    h('p', { class: 'end-sub' }, versionWords(host, mine)),
+    buttons([['Refresh', () => location.reload()], ['Back to the menu', toMenu]]));
 }
 
 /** A client lost the host, or was turned away. */

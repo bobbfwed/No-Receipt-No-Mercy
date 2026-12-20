@@ -569,5 +569,8 @@ export function createPlayersPanel(session, { playSound = () => {} } = {}) {
     if (hadFocus) list.querySelector(focusKick ? '.kick-btn.armed, .kick-btn' : focusSide ? '.side-btn' : '.role-btn')?.focus();
   }
 
-  return { el, update };
+  /** (0.5.02) The game screen is going: no timer of this panel's may outlive it. */
+  function destroy() { clearTimeout(armTimer); armed = -1; }
+
+  return { el, update, destroy };
 }

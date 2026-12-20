@@ -41,11 +41,12 @@
 //                                 ?local= and ?online= addresses a device of their own per page
 import { showError } from './ui/errors.js';
 import { holidayFor } from './content/holidays.js';
-import { HostSession, ClientSession } from './net/session.js';
+import { HostSession, ClientSession, LINK, handOverNow, slackAfter, versionWords } from './net/session.js';
+import { versionScreen } from './ui/overlays.js';
 import { createDirector } from './content/director.js';
 import { hostOnline, joinOnline, hostLocal, joinLocal, makeRoomCode, forceRelayOnly } from './net/transports.js';
 import { pickDevice, newDeviceId } from './net/device.js';
-import { applyDemoLayout, createGame, MAP_DESIGNS, MAP_SIZES } from './sim/index.js';
+import { applyDemoLayout, createGame, MAP_DESIGNS, MAP_SIZES, NEW_PLAYER_NAME } from './sim/index.js';
 import { loadName, saveName } from './ui/dom.js';
 import { showMenu } from './ui/menu.js';
 import { startGame } from './ui/game.js';
@@ -83,7 +84,7 @@ const look = {
   select: q.get('select'),
   wireprev: q.get('wireprev'),
 };
-const defaultName = () => opts.name || loadName() || 'New Guy';
+const defaultName = () => opts.name || loadName() || NEW_PLAYER_NAME;
 
 /** This page's own device id, made once (see deviceFor). */
 const pageDevice = newDeviceId();
@@ -227,7 +228,7 @@ function hostLost(kind, code) {
       let rejoined = null;
       const room = await keepTrying(async () => {
         try {
-          return await (kind === 'online' ? hostOnline(code, accept) : hostLocal(code, accept));
+          return await (kind === 'online' ? hostOnline(code, accept, { onTaken: roomTaken('online', code, () => (game && game.session === session ? session : null)) }) : hostLocal(code, accept));
         } catch (err) {
           if (err && err.code === 'taken') rejoined = await joinRoom(kind, code, name, 6000).catch(() => null);
           if (rejoined) return null;
@@ -252,11 +253,13 @@ function hostLost(kind, code) {
 /**
  * Joins a room as a player (this page's device: deviceFor), once the host has let him in.
  * Rejects with the reason; `err.code` is 'none' when there is no such room, 'final' when the host
- * turned him away for good (the game is full, or this device is its host).
+ * turned him away for good (the game is full, this device is its host, or the two run different
+ * versions: then `err.why` is 'version', with `err.host` and `err.mine`).
+ * @param {Object} [o] options for the ClientSession (again, slack)
  */
-async function joinRoom(kind, code, name, timeoutMs) {
+async function joinRoom(kind, code, name, timeoutMs, o = {}) {
   const conn = await (kind === 'online' ? joinOnline(code, timeoutMs) : joinLocal(code));
-  const client = new ClientSession(conn, name, deviceFor(kind));
+  const client = new ClientSession(conn, name, deviceFor(kind), o);
   try { await whenReady(client); } catch (err) { conn.close(); throw err; }
   return client;
 }
@@ -278,22 +281,76 @@ function showClient(session, kind, code) {
 function reconnect(kind, code) {
   return async (old) => {
     const name = old.state?.players[old.me]?.name || defaultName();
+    // (A page that goes stale again soon after joining waits longer each time: slackAfter.)
+    const slack = slackAfter(old);
+    // (When the host was last heard to be hidden, a locked phone, it may take a minute to be
+    // found again: keep trying past LINK.hiddenHostWaitMs, which handOverNow waits for.)
+    const tryFor = old.hostAway ? LINK.hiddenHostWaitMs + RECONNECT_MS : RECONNECT_MS;
+    const started = Date.now();
     let missing = 0;
-    for (let n = 1; ; n++) {
+    for (;;) {
       try {
-        showClient(await joinRoom(kind, code, name), kind, code);
+        const client = await joinRoom(kind, code, name, undefined, { again: true, slack });
+        // (A Ready press the host never confirmed is sent again: he does not press twice.)
+        client.carryOver(old);
+        showClient(client, kind, code);
         return;
       } catch (err) {
         if (err && err.code === 'final') throw err;
-        if (err && err.code === 'none' && ++missing >= 2 && old.state) return hostLost(kind, code)(old);
-        if (n >= RECONNECT_TRIES) throw err;
+        if (err && err.code === 'none') missing++;
+        const waitedMs = Date.now() - started;
+        if (old.state && handOverNow({ missing, waitedMs, hostAway: !!old.hostAway })) return hostLost(kind, code)(old);
+        if (waitedMs >= tryFor) throw err;
       }
       await wait(2000);
     }
   };
 }
-/** How many times a page tries to join again before it offers a button to try again. */
-const RECONNECT_TRIES = 15;
+/** How long a page tries to join again before it offers a button to try again (ms). */
+const RECONNECT_MS = 30000;
+
+/**
+ * (0.5.02) What a host's page does when it finds that its room code has been taken by another
+ * browser: it slept (a locked phone lost its place with the matchmaking service), the others took
+ * the game over, and one of them now holds the room. Rather than play on alone in a second game,
+ * it joins theirs, where its device gets its own place back. (Only online: the between-tabs
+ * transport has no such service.)
+ * @param {() => Object} current the host session now on screen, if it is still the one
+ */
+function roomTaken(kind, code, current) {
+  return async () => {
+    const session = current();
+    if (!session || !session.isHost || !session.state) return;
+    session.stop();
+    const name = session.state.players[session.me]?.name || defaultName();
+    try {
+      showClient(await keepTrying(() => joinRoom(kind, code, name), 10), kind, code);
+    } catch {
+      if (game) { game.destroy(); game = null; }
+      if (stopSaving) { stopSaving(); stopSaving = null; }
+      menu(`While this page slept, the others carried on without it under the same room code (${code}). Join them with the code or the link.`);
+    }
+  };
+}
+
+/**
+ * Joins from the menu (or a test address). (0.5.02) A game of another version cannot be joined:
+ * the page says which two versions they are, with a Refresh button, over the menu.
+ */
+async function joinFromMenu(kind, code, name) {
+  try {
+    showClient(await joinRoom(kind, code, name), kind, code.toUpperCase());
+  } catch (err) {
+    if (err && err.why === 'version') {
+      // (Fixed: the menu may be scrolled, and it is not the game screen the overlay is made for.)
+      const screen = versionScreen(err.host, err.mine);
+      screen.style.position = 'fixed';
+      app.append(screen);
+      return;
+    }
+    throw err;
+  }
+}
 
 /** Leaves a game for the menu or a fresh solo game by reloading the page. */
 function leaveTo(where) {
@@ -312,9 +369,12 @@ function whenReady(session, timeoutMs = 12000) {
       const err = new Error(m.why === 'full'
         ? 'The game is full. Seven people already work there, which is six too many.'
         : m.why === 'hostdevice' ? 'This device is already the host of that game, in another tab. Play there.'
-          : 'The host hung up on you before you got in. Rude, but fair.');
-      // (0.5.02) Nothing to try again: the game is full, or this device is its host.
-      if (m.why === 'full' || m.why === 'hostdevice') err.code = 'final';
+          : m.why === 'version' ? versionWords(m.host, m.mine)
+            : 'The host hung up on you before you got in. Rude, but fair.');
+      // (0.5.02) Nothing to try again: the game is full, this device is its host, or it runs
+      // another version of the game.
+      if (m.why === 'full' || m.why === 'hostdevice' || m.why === 'version') err.code = 'final';
+      if (m.why === 'version') Object.assign(err, { why: 'version', host: m.host ?? null, mine: m.mine });
       reject(err);
     });
   });
@@ -334,12 +394,12 @@ const actions = {
   async host(name, fixedCode, map, lobby, settings) {
     const code = fixedCode || makeRoomCode();
     const session = newHost(name, map, lobby, settings);
-    const room = await hostOnline(code, (conn) => session.accept(conn));
+    const room = await hostOnline(code, (conn) => session.accept(conn), { onTaken: roomTaken('online', code, () => (game && game.session === session ? session : null)) });
     addEventListener('pagehide', () => room.close());
     show(session, { roomCode: code, roomKind: 'online', ff: opts.ff, autostart: opts.autostart });
   },
   async join(name, code) {
-    showClient(await joinRoom('online', code, name), 'online', code.toUpperCase());
+    await joinFromMenu('online', code, name);
   },
   async hostLocal(name, code, map, lobby, settings) {
     const session = newHost(name, map, lobby, settings, 'local');
@@ -358,7 +418,7 @@ const actions = {
     const session = new HostSession({ name: save.host, director: createDirector(), state: save.state, resume: true, visibility: pageVisibility(), dev: deviceFor(save.kind === 'local' ? 'local' : 'online') });
     if (save.players.length > 1 && save.kind !== 'local') {
       const code = makeRoomCode();
-      const room = await hostOnline(code, (conn) => session.accept(conn));
+      const room = await hostOnline(code, (conn) => session.accept(conn), { onTaken: roomTaken('online', code, () => (game && game.session === session ? session : null)) });
       addEventListener('pagehide', () => room.close());
       show(session, { roomCode: code, roomKind: 'online' });
     } else if (save.kind === 'local') {
@@ -373,7 +433,7 @@ const actions = {
   /** Throws the saved game away. */
   forget() { clearSave(); },
   async joinLocal(name, code) {
-    showClient(await joinRoom('local', code, name), 'local', code.toUpperCase());
+    await joinFromMenu('local', code, name);
   },
 };
 

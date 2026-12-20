@@ -2,6 +2,10 @@
 // at the store (it is drawn behind, whole), the host can change its design and size, and each
 // player presses Ready. The game starts when every connected player is ready.
 import { MAP_DESIGNS, MAP_SIZES, cardsOn } from '../sim/index.js';
+import { LINK } from '../net/session.js';
+
+/** (0.5.02) How long a Kick button waits for its second tap. */
+export const KICK_ARM_MS = 4000;
 import { h, setText, setClass, safeColor } from './dom.js';
 import { createSettings, labelSizes } from './settings.js';
 
@@ -59,6 +63,14 @@ export function createLobby(session, { renderer, playSound = () => {} }) {
     readyBtn, status);
 
   let shown = false, mapSig = '', listSig = '';
+  // (0.5.02) The Kick button that has been tapped once, for KICK_ARM_MS: a second tap sends him home.
+  let armed = -1, armTimer = 0;
+  const arm = (pid) => {
+    clearTimeout(armTimer);
+    armed = pid;
+    if (pid >= 0) armTimer = setTimeout(() => arm(-1), KICK_ARM_MS);
+    listSig = ''; // drawn again on the next frame
+  };
 
   /** Once per frame. Returns true while the lobby is showing. */
   function update(s) {
@@ -92,28 +104,40 @@ export function createLobby(session, { renderer, playSound = () => {} }) {
       if (mapChanged) { renderer.resize(); renderer.fit(); }
     }
 
-    const ls = JSON.stringify([s.host, session.me, s.players.map((p) => [p.name, p.on, p.ready, p.color])]);
+    // (0.5.02) A command the host has not answered for LINK.sendingMs: the Ready button says so, so a
+    // press on a slow link is never met with nothing (after LINK.confirmLobbyMs the page joins again).
+    const sending = !host && typeof session.pendingMs === 'function' && session.pendingMs() > LINK.sendingMs;
+    const ls = JSON.stringify([s.host, session.me, armed, sending, s.players.map((p) => [p.name, p.on, p.ready, p.color])]);
     if (ls !== listSig) {
       listSig = ls;
       list.replaceChildren(...s.players.filter((p) => p.on).map((p) => h('li', { class: p.ready ? 'is-ready' : '' },
         h('span', { class: 'chip', style: { background: safeColor(p.color) } }),
         h('span', { class: 'lp-name' }, p.name, p.id === session.me ? h('em', null, ' (you)') : null, p.id === (s.host | 0) ? h('em', null, ' host') : null),
         h('b', { class: 'lp-state' }, p.ready ? 'READY' : 'not ready'),
-        // (0.5.02, the owner: a way for the host to kick players. In the lobby nothing is at stake,
-        // so one tap does it; he can join again with the link.)
+        // (0.5.02, the owner: a way for the host to kick players. Two taps, as in a game: the list is
+        // drawn again whenever somebody joins or leaves, so a single tap could land on the next row.)
         host && p.id !== session.me ? h('button', {
-          type: 'button', class: 'lp-kick', title: `Send ${p.name} home. He can join again with the link.`,
-          'aria-label': `Kick ${p.name}`,
-          onclick: () => { playSound('click'); session.kick(p.id); },
-        }, 'Kick') : null)));
+          type: 'button', class: `lp-kick${armed === p.id ? ' armed' : ''}`,
+          title: armed === p.id ? `Tap again to send ${p.name} home.` : `Send ${p.name} home. He can join again with the link.`,
+          'aria-label': armed === p.id ? `Really kick ${p.name}` : `Kick ${p.name}`,
+          onclick: () => {
+            playSound('click');
+            if (armed !== p.id) { arm(p.id); return; }
+            arm(-1);
+            session.kick(p.id);
+          },
+        }, armed === p.id ? 'Sure? Kick' : 'Kick') : null)));
       const me = s.players[session.me];
       const waiting = s.players.filter((p) => p.on && !p.ready).map((p) => p.name);
-      setText(readyBtn, me && me.ready ? 'NOT READY AFTER ALL' : 'READY');
+      setText(readyBtn, sending ? 'SENDING...' : me && me.ready ? 'NOT READY AFTER ALL' : 'READY');
       setClass(readyBtn, 'is-ready', !!(me && me.ready));
       setText(status, waiting.length ? `Waiting for: ${waiting.join(', ')}` : 'Everyone is ready. Starting...');
     }
     return true;
   }
 
-  return { el, update };
+  /** (0.5.02) The game screen is going: no timer of this panel's may outlive it. */
+  function destroy() { clearTimeout(armTimer); }
+
+  return { el, update, destroy };
 }
