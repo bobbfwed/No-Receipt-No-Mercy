@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Power use, one scene</title>
+<link rel="stylesheet" href="../../src/style.css">
+<!--
+  Battery check (0.5.02): the real game screen (startGame, with sound) on a saved two-player game
+  from tools/perf/game2p.mjs, hosted in this page, for tools/perf/power.mjs to measure. A stand-in
+  for the second player is joined to the host (a connection that only counts what it is sent), so
+  the host sends what it would send to a real friend.
+  URL options:
+    state=<url of a state JSON>   the saved game (default ../perf/out/states/e16.json)
+    to=build     run on (fast) to the next build phase before showing it
+    pause=1      pause the game once it is up
+    back=1       look at The Back
+  window.__power: { ready, sent, bytes } once up.
+-->
+</head>
+<body>
+<div id="app"></div>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const res = { ready: false, error: null, sent: 0, bytes: 0 };
+window.__power = res;
+try {
+  const { HostSession } = await import('../../src/net/session.js');
+  const { createDirector } = await import('../../src/content/director.js');
+  const { startGame } = await import('../../src/ui/game.js');
+  const { TUNE } = await import('../../src/sim/index.js');
+  const { createSound } = await import('../../src/audio/sound.js');
+  const sound = createSound();
+  addEventListener('pointerdown', () => sound.unlock(), true);
+  const state = await (await fetch(q.get('state') || './out/states/e16.json')).json();
+  // The crowd matters here, not the result: the store never closes.
+  TUNE.refundLimit = 100000; state.refundLimit = 100000;
+  const session = new HostSession({ name: state.players[0].name, director: createDirector(), state, resume: true, visibility: document });
+  // The second player: a connection that counts what the host sends it (as JSON, the way the real
+  // transports send it).
+  const fake = { send(m) { res.sent++; res.bytes += JSON.stringify(m).length; }, close() {} };
+  session.accept(fake);
+  fake.onmessage({ t: 'hello', name: state.players[1]?.name || 'Tusker' });
+  if (q.get('to') === 'build') {
+    for (let n = 0; n < 40000 && session.state.phase !== 'build'; n += 30) session.fastForward(30);
+  }
+  startGame(session, { mount: document.getElementById('app'), sound, roomCode: 'PWR01', roomKind: 'online' });
+  if (q.get('back') === '1') __game.input.setFloor(1);
+  if (q.get('pause') === '1') session.send({ c: 'pause', on: true });
+  res.ready = true;
+} catch (err) {
+  res.error = String(err && err.stack || err);
+}
+</script>
+</body>
+</html>
