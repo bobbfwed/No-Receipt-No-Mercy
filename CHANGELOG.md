@@ -6,14 +6,6 @@ This file lists every version of No Receipt, No Mercy, newest first, with the da
 
 The shop floor and The Back stop getting in each other's way: security takes its supplies straight off belts running under it, and supplies get better by being combined and copied.
 
-### 0.5.03 - 26 December 2026
-
-**Games between players on the same wifi answer much faster.**
-
-- When two players cannot reach each other directly, as often on one wifi, the connection now goes through a relay close to them. A message takes about a fifth of the time it took before. The relay used until now stays as a spare.
-- Joining such a game is quicker.
-- The network check page says how fast each relay is and which one the game uses.
-
 ### 0.5.02 - 20 December 2026
 
 **A player who drops out and comes back gets his own place and money back, and phones use less battery.**
@@ -23,6 +15,7 @@ The shop floor and The Back stop getting in each other's way: security takes its
 - On phones every building says in one sentence what it is for, and the Spite Still, Cola Cannery, Cord Spooler and Barb Bender show a symbol for what their supply does. Choosing a wire direction closes the picker at once.
 - Every part of The Back can be tapped to see what it is, turn it or remove it, so a belt can be turned after it is laid.
 - Phones draw the game 30 times a second at a lower resolution, and sound rests when nothing can be heard. "Frames a second" in the sound and settings menu changes it. DEB no longer tells a player who is not married that he has a wife.
+- Added on 26 December 2026, without a new number: games between players on the same wifi answer much faster. When two players cannot reach each other directly, the connection now goes through a relay close to them, and a message takes about a fifth of the time. Joining such a game is quicker, and the network check page says how fast each relay is and which one the game uses.
 
 ### 0.5.01 - 15 December 2026
 
