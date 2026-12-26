@@ -12,7 +12,7 @@
 //
 // A message too big for one go (a whole game state on a big map) is cut into parts here and
 // put back together on the other side, so a session never has to think about sizes.
-import { RELAY } from './relay.js';
+import { OWN_RELAY, SPARE, relayCheck } from './relaycheck.js';
 
 /** The biggest single message, in bytes of JSON, sent in one piece; anything bigger is cut up. */
 export const MAX_MESSAGE = 48 * 1024;
@@ -221,51 +221,38 @@ export function joinLocal(code, timeoutMs = 3000) {
 const peerId = (code) => `returns-dept-v1-${String(code).toUpperCase()}`;
 
 /**
- * Helper servers two browsers use to find a way to each other.
+ * The public helper servers two browsers use to find a way to each other.
  * STUN servers tell a browser its public address; that is enough for most home routers.
  * TURN servers relay the traffic when it is not (strict routers, some mobile and office
- * networks). tools/net-check.html reports which of these answer from a given computer.
+ * networks, two players on one wifi). tools/net-check.html reports which of these answer.
  */
-export const ICE_SERVERS = [
+export const PUBLIC_ICE_SERVERS = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
   { urls: 'stun:stun.cloudflare.com:3478' },
-  // The relays the PeerJS project runs for its users. Free, and not always up: when they are
-  // down, two players on the same wifi, or behind strict routers, cannot connect without a
-  // relay of the owner's own (src/net/relay.js), which is put ahead of these below when it is
-  // filled in (it has been since 0.4.02). These stay as a spare.
+  // The relays the PeerJS project runs for its users. Free, and not always up.
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+];
+/** The address finders that go with our own relay: only two, because browsers slow down from five servers on. */
+export const STUN_SERVERS = [
+  { urls: 'stun:stun.cloudflare.com:3478' },
+  { urls: 'stun:stun.l.google.com:19302' },
 ];
 
 /**
- * What is wrong with the owner's relay settings in src/net/relay.js: null if they are complete,
- * 'empty' if nothing has been filled in, otherwise a sentence for tools/net-check.html. A relay
- * with no user name or password must never reach the browser: it refuses the whole list of
- * helper servers, which would stop online play altogether.
+ * Every helper server the game uses. While our own relay answers (relaycheck.js) it is the only relay
+ * in the list: a far one beside it could win and slow the whole game. Otherwise the spare relay and
+ * the public servers. (Both relays are filled in in relay.js.)
+ * @param {boolean} relayAnswers
  */
-export const OWN_RELAY_PROBLEM = relayProblem(RELAY);
-/** The owner's own relay, in the form browsers want, or null if it is not (fully) filled in. */
-export const OWN_RELAY = OWN_RELAY_PROBLEM ? null : {
-  urls: relayUrls(RELAY),
-  username: String(RELAY.username).trim(),
-  credential: String(RELAY.credential).trim(),
-};
-if (OWN_RELAY) ICE_SERVERS.unshift(OWN_RELAY);
-
-function relayUrls(r) {
-  return [].concat((r && r.urls) || []).map((u) => String(u).trim()).filter(Boolean);
+export function iceServers(relayAnswers, own = OWN_RELAY, spare = SPARE) {
+  if (own && relayAnswers) return [own, ...STUN_SERVERS];
+  return spare ? [spare, ...PUBLIC_ICE_SERVERS] : [...PUBLIC_ICE_SERVERS];
 }
 
-export function relayProblem(r) {
-  const urls = relayUrls(r);
-  if (!urls.length && !String((r && r.username) || '').trim() && !String((r && r.credential) || '').trim()) return 'empty';
-  if (!urls.length) return 'There is a user name or password but no addresses (urls).';
-  const odd = urls.find((u) => !/^turns?:/i.test(u));
-  if (odd) return `"${odd}" is not a relay address: each one starts with turn: or turns:`;
-  if (!String(r.username || '').trim()) return 'The user name is missing.';
-  if (!String(r.credential || '').trim()) return 'The password (credential) is missing.';
-  return null;
-}
-const PEER_OPTIONS = { config: { iceServers: ICE_SERVERS } };
+// PeerJS reads the list again for every player who joins. It is made anew each time, because a room
+// can be open for days and the relay may stop answering meanwhile. (The setter is there because
+// PeerJS writes the list back in Safari.)
+const PEER_OPTIONS = { config: { get iceServers() { return iceServers(relayCheck.answers()); }, set iceServers(_same) { /* stays ours */ } } };
 
 /**
  * Test only (the page option &relay=only): every online connection made after this goes through
@@ -308,8 +295,9 @@ function wrapPeerConn(dc) {
  *   another browser (the others took the game over meanwhile). The room is closed first.
  * @returns {Promise<{close: () => void}>} resolves once the room is registered
  */
-export function hostOnline(code, onConnection, { onTaken = null } = {}) {
+export async function hostOnline(code, onConnection, { onTaken = null } = {}) {
   const Peer = peerLibrary();
+  await relayCheck.ready();
   return new Promise((resolve, reject) => {
     const peer = new Peer(peerId(code), PEER_OPTIONS);
     let ready = false;
@@ -337,8 +325,9 @@ export function hostOnline(code, onConnection, { onTaken = null } = {}) {
  * Joins a friend's game.
  * @returns {Promise<Object>} the connection to the host
  */
-export function joinOnline(code, timeoutMs = 20000) {
+export async function joinOnline(code, timeoutMs = 20000) {
   const Peer = peerLibrary();
+  await relayCheck.ready();
   return new Promise((resolve, reject) => {
     const peer = new Peer(PEER_OPTIONS);
     let done = false;
@@ -346,15 +335,18 @@ export function joinOnline(code, timeoutMs = 20000) {
     const fail = (text, code) => { if (!done) { done = true; peer.destroy(); reject(Object.assign(new Error(text), code ? { code } : {})); } };
     // Two different failures look the same from outside, so say which it was.
     let asked = false; // true once the broker has been asked to put us through to the host
+    // The link asked for. A host that never answered it, asleep perhaps, says nothing about the relay.
+    let link = null;
     // With a relay of our own, sharing a wifi is no longer the likely cause, so do not blame it.
-    const timer = setTimeout(() => fail(asked
+    const timer = setTimeout(() => { if (link?.peerConnection?.remoteDescription) relayCheck.linkFailed(); fail(asked
       ? (OWN_RELAY
         ? 'Found the room, but your browser and the host\'s could not reach each other, even through the relay. A strict firewall or VPN on one side is the usual cause. Try from a different network (a phone on mobile data, for example).'
         : 'Found the room, but your browser and the host\'s could not reach each other. This usually means you are both on the same wifi, or one of you is behind a strict firewall or VPN. Try from a different network (a phone on mobile data, for example).')
-      : 'Timed out reaching the matchmaking service. Check your internet connection and try again.'), timeoutMs);
+      : 'Timed out reaching the matchmaking service. Check your internet connection and try again.'); }, timeoutMs);
     peer.on('open', () => {
       asked = true;
       const dc = peer.connect(peerId(code), { reliable: true, serialization: 'json' });
+      link = dc;
       dc.on('open', () => {
         if (done) return;
         done = true;

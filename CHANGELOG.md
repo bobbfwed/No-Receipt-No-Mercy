@@ -6,6 +6,14 @@ This file lists every version of No Receipt, No Mercy, newest first, with the da
 
 The shop floor and The Back stop getting in each other's way: security takes its supplies straight off belts running under it, and supplies get better by being combined and copied.
 
+### 0.5.03 - 26 December 2026
+
+**Games between players on the same wifi answer much faster.**
+
+- When two players cannot reach each other directly, as often on one wifi, the connection now goes through a relay close to them. A message takes about a fifth of the time it took before. The relay used until now stays as a spare.
+- Joining such a game is quicker.
+- The network check page says how fast each relay is and which one the game uses.
+
 ### 0.5.02 - 20 December 2026
 
 **A player who drops out and comes back gets his own place and money back, and phones use less battery.**

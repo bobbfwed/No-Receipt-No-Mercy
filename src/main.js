@@ -45,6 +45,7 @@ import { HostSession, ClientSession, LINK, handOverNow, slackAfter, versionWords
 import { versionScreen } from './ui/overlays.js';
 import { createDirector } from './content/director.js';
 import { hostOnline, joinOnline, hostLocal, joinLocal, makeRoomCode, forceRelayOnly } from './net/transports.js';
+import { keepRelayChecked } from './net/relaycheck.js';
 import { pickDevice, newDeviceId } from './net/device.js';
 import { applyDemoLayout, createGame, MAP_DESIGNS, MAP_SIZES, NEW_PLAYER_NAME } from './sim/index.js';
 import { loadName, saveName } from './ui/dom.js';
@@ -63,6 +64,7 @@ const q = new URLSearchParams(location.search);
 const flag = (k) => q.has(k) && q.get(k) !== '0' && q.get(k) !== 'false';
 const num = (k) => (q.has(k) && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : undefined);
 if (q.get('relay') === 'only') forceRelayOnly();
+keepRelayChecked(); // quietly, so that hosting or joining later need not wait for it
 
 const opts = {
   name: (q.get('name') || '').trim().slice(0, 14),

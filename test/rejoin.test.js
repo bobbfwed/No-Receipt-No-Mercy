@@ -486,14 +486,14 @@ test('(review 1b) a page from before 0.5.02, or of another version, is turned aw
   assert.equal(host.state.players.length, 1, 'not seated');
   assert.match(notices.at(-1), /^Old Kev needs to refresh the page: he is on an older version, this game is \d+\.\d+\.\d+\. Then he can join again\.$/);
   // A newer page meets an older host (or the other way round): both are told.
-  const newer = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' }, version: '0.5.03' });
+  const newer = new HostSession({ name: 'Dave', seed: 3, lobby: true, map: { design: 'warehouse', size: 's' }, version: '9.9.09' });
   const nn = [];
   newer.on('players', (m) => nn.push(m.text));
   const steve = join(newer, 'Steve', 'phone-steve');
   assert.equal(steve.ended, 'version');
-  assert.equal(steve.hostVersion, '0.5.03');
+  assert.equal(steve.hostVersion, '9.9.09');
   assert.equal(steve.state, null);
-  assert.match(nn.at(-1), new RegExp(`^Steve needs to refresh the page: he is on ${versionText().replace(/\./g, '\\.')}, this game is 0\\.5\\.03`));
+  assert.match(nn.at(-1), new RegExp(`^Steve needs to refresh the page: he is on ${versionText().replace(/\./g, '\\.')}, this game is 9\\.9\\.09`));
 });
 
 test('(review 2) a stale link joins again quietly: no notices, no DEB, no copies for the others, Ready kept', () => {

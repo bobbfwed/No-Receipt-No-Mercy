@@ -5,8 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HostSession, ClientSession, checksum } from '../src/net/session.js';
-import { memoryPair, splitMessage, createJoiner, utf8Length, MAX_MESSAGE, OWN_RELAY, ICE_SERVERS, relayProblem } from '../src/net/transports.js';
-import { RELAY } from '../src/net/relay.js';
+import { memoryPair, splitMessage, createJoiner, utf8Length, MAX_MESSAGE } from '../src/net/transports.js';
 import { createDirector } from '../src/content/director.js';
 import { applyDemoLayout, createGame, addPlayer, TICK_HZ, TUNE, SPEEDS } from '../src/sim/index.js';
 
@@ -537,29 +536,4 @@ test('on a take-over, a player who had already dropped out keeps his original gr
   assert.equal(next.state.players[2].gone, gone, 'his clock was not restarted');
   assert.equal(next.state.players[0].gone, 0, 'the old host\'s starts now');
   assert.equal(next.state.players[1].gone, undefined, 'and the new host is here');
-});
-
-// ---------------------------------------------------------------- the owner's relay
-
-test('the owner\'s relay is filled in and tried first (0.4.02)', () => {
-  // Same-wifi play depends on it. If someone blanks or half-fills src/net/relay.js this says so,
-  // rather than the game quietly going back to the free relays that are often down.
-  assert.equal(relayProblem(RELAY), null);
-  assert.equal(ICE_SERVERS[0], OWN_RELAY);
-  assert.ok(OWN_RELAY.urls.length >= 1 && OWN_RELAY.urls.every((u) => /^turns?:/.test(u)));
-});
-
-test('the owner\'s relay is used when it is filled in, and nothing changes when it is not', () => {
-  if (relayProblem(RELAY)) assert.equal(OWN_RELAY, null);
-  else assert.ok(OWN_RELAY && ICE_SERVERS[0] === OWN_RELAY, 'tried first');
-  assert.ok(ICE_SERVERS.some((s) => [].concat(s.urls).some((u) => u.startsWith('stun:'))));
-  // A half-filled relay is left out: browsers refuse a relay without a user name and password,
-  // and would refuse every other server along with it.
-  assert.equal(relayProblem({ urls: [], username: '', credential: '' }), 'empty');
-  assert.match(relayProblem({ urls: ['turn:a.example:80'], username: '', credential: 'x' }), /user name/);
-  assert.match(relayProblem({ urls: ['turn:a.example:80'], username: 'u', credential: ' ' }), /password/);
-  assert.match(relayProblem({ urls: ['stun:a.example:80'], username: 'u', credential: 'p' }), /turn:/);
-  assert.match(relayProblem({ urls: [], username: 'u', credential: 'p' }), /addresses/);
-  assert.equal(relayProblem({ urls: 'turns:a.example:443?transport=tcp', username: 'u', credential: 'p' }), null);
-  assert.equal(relayProblem({ urls: ['turn:a.example:80', 'turns:a.example:443'], username: 'u', credential: 'p' }), null);
 });
