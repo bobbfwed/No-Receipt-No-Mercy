@@ -69,11 +69,12 @@
 // said them, so a line about the wave ending comes as the wave is seen to end.
 //
 // Messages between host and client (the transport turns each into JSON and cuts big ones up):
-//   client -> host  hello {name, dev, ping: 1} · cmd {c, k, need} · chat {text} · cursor {x, y} · sync {} (send me a copy)
+//   client -> host  hello {name, dev, ping: 1} · cmd {c, k, on} · chat {text} · cursor {x, y} · sync {} (send me a copy)
 //                   ping {k} (0.5.02: are you there? every LINK.pingMs)
 //                   (dev: the browser's device id, src/net/device.js; k: a number counting up,
-//                   which the host's answer repeats; need, 0.5.03: the k of earlier commands whose
-//                   new buildings this one is about: refused ('gone') if one of those was)
+//                   which the host's answer repeats; on, 0.5.03: [kind, owner] of the building he
+//                   sees there, for work on a building: refused ('gone') if the host has anything
+//                   else there)
 //   host -> client  welcome {me, n, s} · adv {n, h, c: [[n, pid, cmd, k], ...]} · snap {n, s}
 //                   at {n, m} (a message to show at step n) · nope {why, cmd, k, n} · cursor · chat
 //                   players · closed {why} · ack {k, n} (a command was applied) · pong {k}
@@ -84,7 +85,7 @@
 //                   lobby {me, n, s} (the game is over and a fresh one starts in the lobby: s is
 //                   its state, me the client's id in it, n the step it starts at; anything the
 //                   host sent about an earlier step is from the old game and is dropped)
-import { createGame, addPlayer, findPlace, setPlayerOnline, applyCommand, step, TICK_HZ, SPEEDS, STOCK_TRACKS, fillBack } from '../sim/index.js';
+import { createGame, addPlayer, findPlace, setPlayerOnline, applyCommand, step, TICK_HZ, SPEEDS, STOCK_TRACKS, fillBack, anchorOf } from '../sim/index.js';
 import { deviceKey } from './device.js';
 import { versionText } from '../version.js';
 import { Predictor, isPredicted } from './predict.js';
@@ -189,9 +190,6 @@ const HOST_MAX_STEPS = Math.ceil(MAX_FRAME_MS * Math.max(...SPEEDS) / (1000 / TI
  *  120 with 3x the top speed, and grows with the top speed so a client at 5x has the same
  *  headroom (a frame up to about 0.4 s long, at double pace while catching up). */
 const MAX_STEPS = Math.ceil(120 * Math.max(...SPEEDS) / 3);
-/** Host: how many of a client's latest refused commands it remembers (see `need`), and the most a
- *  command may name. Far more than anyone gives in the moment before he hears of a refusal. */
-const REFUSED_MAX = 256, NEED_MAX = 64;
 /** Chat: the longest line, and how many lines one player may send in a short while. */
 const CHAT_MAX = 200, CHAT_BURST = 6, CHAT_WINDOW_MS = 8000;
 
@@ -518,8 +516,6 @@ export class HostSession extends Session {
     this._copyN = new Map();
     /** @type {Set<Object>} connections that have asked for a full copy */
     this._asked = new Set();
-    /** (0.5.03) @type {WeakMap<Object, Set<number>>} connection -> its latest refused commands (k) */
-    this._refused = new WeakMap();
     /** @type {Map<number, number[]>} player id -> when his recent chat lines were sent */
     this._chatTimes = new Map();
     /** True while this host's page is hidden (see watchVisibility). */
@@ -863,14 +859,11 @@ export class HostSession extends Session {
     const k = Number.isInteger(m.k) ? m.k : undefined;
     if (m.t === 'cmd') {
       // (0.5.03) He sees his building work before it is confirmed, so he may already have sold or
-      // turned a building the host has just refused him. On that tile there may now be another
-      // player's: a command that needs a refused one is refused with it.
-      const gone = this._needsRefused(conn, m.need);
-      const r = gone ? { ok: false, why: 'gone' } : this._apply(pid, m.c, k);
-      if (!r.ok) {
-        if (k !== undefined) this._noteRefused(conn, k);
-        conn.send({ t: 'nope', why: r.why, cmd: m.c, k, n: this._n });
-      } else if (k !== undefined && this.conns.has(conn)) conn.send({ t: 'ack', k, n: this._n });
+      // turned a building that never came to be here. On that tile there may be another player's.
+      // (And what he sees is a moment old in any case.)
+      const r = this._notThat(m.c, m.on) ? { ok: false, why: 'gone' } : this._apply(pid, m.c, k);
+      if (!r.ok) conn.send({ t: 'nope', why: r.why, cmd: m.c, k, n: this._n });
+      else if (k !== undefined && this.conns.has(conn)) conn.send({ t: 'ack', k, n: this._n });
     } else if (m.t === 'ping') {
       conn.send({ t: 'pong', k });
     } else if (m.t === 'sync') {
@@ -885,16 +878,17 @@ export class HostSession extends Session {
     }
   }
 
-  _noteRefused(conn, k) {
-    let set = this._refused.get(conn);
-    if (!set) this._refused.set(conn, set = new Set());
-    set.add(k);
-    if (set.size > REFUSED_MAX) set.delete(set.values().next().value);
-  }
-
-  _needsRefused(conn, need) {
-    const set = this._refused.get(conn);
-    return !!set && Array.isArray(need) && need.slice(0, NEED_MAX).some((k) => set.has(k));
+  /**
+   * (0.5.03) Whether a client's command is about a building that is not the one he was shown: `on`
+   * is the kind and owner he named (Predictor.add), or absent when he named none.
+   */
+  _notThat(cmd, on) {
+    const s = this.state;
+    if (!Array.isArray(on) || !cmd || !Number.isInteger(cmd.x) || !Number.isInteger(cmd.y)) return false;
+    if (cmd.x < 0 || cmd.y < 0 || cmd.x >= s.w || cmd.y >= s.h) return false; // (refused by the rules)
+    const i = cmd.y * s.w + cmd.x;
+    const b = cmd.f === 1 ? s.back && s.back[i] : s.grid[anchorOf(s, i)];
+    return !b || b.k !== on[0] || b.o !== on[1];
   }
 
   /** Turns a page away before it has a place: tells it why, and closes the link a moment later. */
@@ -1138,7 +1132,7 @@ export class ClientSession extends Session {
     let tried = null;
     if (isPredicted(cmd) && this._auth && !this.ended && !this.stale) {
       tried = this._pred.add(this._auth, this._n, this.me, k, cmd);
-      if (tried.need.length) msg.need = tried.need.slice(-NEED_MAX);
+      if (tried.on) msg.on = tried.on;
     }
     this.conn.send(msg);
     // A lobby action (a Ready press above all) has to be seen to work, or the page says it is not
@@ -1332,8 +1326,8 @@ export class ClientSession extends Session {
 
   /**
    * Takes back the work the host refused (0.5.03), once this copy has played the step it was refused
-   * at, and says so ('nope'). Work that depended on a refused command goes without a word of its own
-   * ('gone'). Also lets go of anything the host confirmed for a step this copy is past: it can only
+   * at, and says so ('nope'). Work on a building that is not there (any more) goes without a word of its
+   * own ('gone'). Also lets go of anything the host confirmed for a step this copy is past: it can only
    * have come in with a full copy.
    */
   _refusals() {

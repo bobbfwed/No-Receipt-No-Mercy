@@ -91,13 +91,28 @@ export function settled(w, what) {
  *  waiting command done on it. */
 function sameAsDoneForReal(c, what) {
   const s = JSON.parse(json(c._auth));
-  s.shoppers = [];
-  for (const e of c._pred.list) { s.rng = e.rng; applyCommand(s, c.me, JSON.parse(json(e.cmd)), []); }
-  const see = (x) => [x.grid.map(tidy), x.back.map(tidy), x.players.map((p) => p.cash), x.rubble.map(tidy), x.phase, x.phaseT];
-  assert.deepEqual(see(JSON.parse(json(c.state))), see(JSON.parse(json(s))), what);
+  for (const e of c._pred.list) { s.rng = e.rng; s.shoppers = JSON.parse(json(e.crowd)); applyCommand(s, c.me, JSON.parse(json(e.cmd)), []); }
+  // (As text, which is quick to compare; the long comparison is only for saying what differs.)
+  const see = (x) => [built(x.grid), built(x.back), x.players.map((p) => p.cash), x.rubble.map(tidy), x.phase, x.phaseT];
+  const shown = see(c.state), right = see(s);
+  if (json(shown) !== json(right)) assert.deepEqual(JSON.parse(json(shown)), JSON.parse(json(right)), what);
 }
+/** Everything standing on a floor, each with its tile. */
+const built = (tiles) => tiles.flatMap((b, i) => (b ? [[i, tidy(b)]] : []));
 /** (The order of a building's fields is not part of it.) */
 const tidy = (b) => (b ? Object.fromEntries(Object.entries(b).sort()) : b);
+
+/** Notes on a sell, turn and so on what he sees there, where his copy of the game has something else. */
+function withSight(cmd, c) {
+  if (!['remove', 'rotate', 'wire', 'reinforce', 'upgrade', 'side'].includes(cmd.c)) return cmd;
+  const look = (s) => {
+    const i = at(s, cmd.x, cmd.y), g = s.grid[i];
+    const b = cmd.f ? s.back[i] : g && g.part !== undefined ? s.grid[g.part] : g;
+    return b ? [b.k, b.o] : null;
+  };
+  const saw = look(c.state);
+  return saw && json(saw) !== json(look(c._auth)) ? { ...cmd, saw } : cmd;
+}
 
 /** A random building command, mostly about a small patch of floor everybody fights over. */
 function randomCommand(rnd, s) {
@@ -138,6 +153,17 @@ export function fight(name, lag, cards = null) {
     w.host._copy(null, true);
     w.tick(60);
     const before = w.clients.map((c) => c.stats.mismatches);
+    // A command on something he only thinks he has built must never reach another player's building:
+    // each says what he saw, and the host's side is checked just before it is carried out.
+    const apply = w.host._apply.bind(w.host);
+    w.host._apply = (pid, cmd, k) => {
+      if (cmd && cmd.saw) {
+        const s = w.host.state, i = at(s, cmd.x, cmd.y), g = s.grid[i];
+        const b = cmd.f ? s.back[i] : g && g.part !== undefined ? s.grid[g.part] : g;
+        assert.deepEqual(b && [b.k, b.o], cmd.saw, `${cmd.c} by ${pid} reached something he never saw`);
+      }
+      return apply(pid, cmd, k);
+    };
     for (const conn of w.conns) {
       const send = conn.send;
       conn.send = (m) => { if (m.t === 'nope' && m.why === 'gone') gone++; send(m); };
@@ -147,7 +173,7 @@ export function fight(name, lag, cards = null) {
       if (rnd() < 0.1) w.host.send(randomCommand(rnd, w.host.state));
       for (const c of w.clients) {
         for (let n = rnd() < 0.25 ? 1 + ((rnd() * 3) | 0) : 0; n > 0; n--) {
-          const cmd = randomCommand(rnd, c.state), was = checksum(c._auth);
+          const cmd = withSight(randomCommand(rnd, c.state), c), was = checksum(c._auth);
           const r = c.send(cmd);
           if (r && r.ok) confirmed++;
           if (c.unconfirmed && rnd() < 0.3) sameAsDoneForReal(c, `seed ${seed}, tick ${i}: ${json(cmd)}`);

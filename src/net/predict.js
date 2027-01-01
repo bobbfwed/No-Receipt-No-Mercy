@@ -22,7 +22,7 @@
 // as shooting or carrying items, starts when the host has confirmed it.)
 //
 // Pure: no DOM, no network, no clock. Nothing here ever changes the confirmed state it is given.
-import { applyCommand } from '../sim/index.js';
+import { applyCommand, anchorOf, inBounds } from '../sim/index.js';
 
 /**
  * The commands shown at once: the building work. Everything else (Ready, the doors, pause, speed,
@@ -31,7 +31,7 @@ import { applyCommand } from '../sim/index.js';
  */
 const SHOWN = new Set(['place', 'remove', 'rotate', 'line', 'wire', 'reinforce', 'upgrade', 'dropUp', 'rebuild']);
 
-/** Commands about a building that is already there (see `need` in Predictor.add). */
+/** Commands about a building that is already there (see `on` in Predictor.add). */
 const ON_BUILDING = new Set(['remove', 'rotate', 'wire', 'reinforce', 'upgrade', 'side']);
 
 /** Whether a command is shown before the host has answered it. (`side` with f: 1 flips a Side
@@ -101,10 +101,10 @@ function withFields(b, f) {
 
 export class Predictor {
   constructor() {
-    /** The commands shown and not yet answered, oldest first: { k, cmd, made, rng, at } (made: the
-     *  tiles it put something new on, as floor and tile; rng: the random number it was tried with,
-     *  used again each time so a card's dice do not land differently while it waits; at: the step
-     *  the host ran it at, once the host has said so). */
+    /** The commands shown and not yet answered, oldest first: { k, cmd, rng, crowd, at } (rng: the random number it was tried with,
+     *  used again each time so a card's dice do not land differently while it waits; crowd: the
+     *  shoppers it is done again with, see _rebuild; at: the step the host ran it at, once the host
+     *  has said so). */
     this.list = [];
     /** What the player sees while anything is waiting; null otherwise. */
     this.view = null;
@@ -140,21 +140,22 @@ export class Predictor {
    * @param {number} n the step the confirmed state is at
    * @param {number} me the player
    * @param {number} k the command's number (ClientSession.send)
-   * @returns {{r: Object, ev: Object[], need: number[]}} the rules' answer, its events, and the
-   *   waiting commands this one depends on: it works on a building one of them put there. The host
-   *   refuses it if it refused any of those (somebody else built there first), or "sell the
-   *   crate I just placed" would sell the other player's.
+   * @returns {{r: Object, ev: Object[], on: [string, number]|null}} the rules' answer, its events,
+   *   and, for work on a building, the kind and owner of the one he sees there. The host refuses it
+   *   if anything else stands there (somebody else built there first; a belt laid on another
+   *   player's belt only turned it; a rebuild that could not put this one back), or "sell the crate
+   *   I just placed" would sell the other player's.
    */
   add(auth, n, me, k, cmd) {
-    const need = [];
+    let on = null;
     // (Usually the scratch copy is still good: several commands in one frame.)
     if (this._stale(auth) || !this._scratch || this._scratchN !== n) this._rebuild(auth, me, n);
     const s = this._scratch.s;
-    if (ON_BUILDING.has(cmd.c)) {
-      const key = tileKey(s, cmd.f ? 1 : 0, (cmd.y | 0) * s.w + (cmd.x | 0));
-      for (const e of this.list) if (e.made.has(key)) need.push(e.k);
+    if (ON_BUILDING.has(cmd.c) && inBounds(s, cmd.x, cmd.y)) {
+      const i = cmd.y * s.w + cmd.x;
+      const b = cmd.f ? s.back && s.back[i] : s.grid[anchorOf(s, i)];
+      if (b) on = [b.k, b.o];
     }
-    const grid = s.grid.slice(), back = s.back ? s.back.slice() : null;
     const ev = [], rng = s.rng;
     // (This first time with the shoppers in, so a tile a shopper stands on is refused as usual.)
     s.shoppers = auth.shoppers;
@@ -163,15 +164,12 @@ export class Predictor {
     if (!r.ok) {
       // (A refused rebuild may still have tidied a wreck away: start again from a clean copy.)
       if (cmd.c === 'rebuild') this._dirty = true;
-      return { r, ev: [], need };
+      return { r, ev: [], on };
     }
-    const made = new Set();
-    for (let i = 0; i < s.grid.length; i++) if (s.grid[i] && s.grid[i] !== grid[i]) made.add(tileKey(s, 0, i));
-    if (back) for (let i = 0; i < back.length; i++) if (s.back[i] && s.back[i] !== back[i]) made.add(tileKey(s, 1, i));
-    this.list.push({ k, cmd: copy(cmd), made, rng, at: undefined });
+    this.list.push({ k, cmd: copy(cmd), rng, crowd: cmd.c === 'rebuild' ? auth.shoppers.map((p) => ({ ...p })) : [], at: undefined });
     this._diff(auth);
     this.sync(auth, n, me);
-    return { r, ev, need };
+    return { r, ev, on };
   }
 
   /** Takes a command off the list (confirmed or refused). Returns it, or null if it was not there. */
@@ -196,15 +194,18 @@ export class Predictor {
    * there (another player's building has come up on its tile) changes nothing, and stays on the
    * list until the host's answer, which is on its way. The shoppers are left out: one who has
    * wandered onto a tile since is no reason to take the building off the screen again, when
-   * he was not there when the host got the command.
+   * he was not there when the host got the command. A rebuild is done again with the shoppers as they
+   * stood when he pressed it: a wreck that had to wait for one of them is still shown waiting.
    */
   _rebuild(auth, me, n) {
     this._scratch = scratchOf(auth, true);
     this._scratchN = n;
     for (const e of this.list) {
       this._scratch.s.rng = e.rng;
+      this._scratch.s.shoppers = e.crowd;
       applyCommand(this._scratch.s, me, copy(e.cmd), []);
     }
+    this._scratch.s.shoppers = [];
     this._dirty = false;
     this._sig = { auth, gridVer: auth.gridVer, backVer: auth.backVer, phase: auth.phase, pause: !!auth.pause, rubble: auth.rubble, wrecks: auth.rubble.length };
     this._diff(auth);
@@ -253,8 +254,6 @@ export class Predictor {
     return v;
   }
 }
-
-const tileKey = (s, floor, i) => floor * s.w * s.h + i;
 
 /** Fills `out` with the confirmed tiles and lays the changes over them. */
 function lay(out, tiles, changes) {

@@ -12,7 +12,7 @@ The shop floor and The Back stop getting in each other's way: security takes its
 
 - Building, belts, turning, selling, wire, reinforcing, upgrades and rebuilding now show the moment a joined player does them, however far away the host is. The host still decides.
 - When two players build on the same spot at the same time, the one whose building reached the host first keeps it. The other building disappears, its full price is back in that player's cash, and DEB tells him why.
-- Turning or selling a building that lost its spot this way never affects the other player's building there.
+- Turning or selling a building that lost its spot this way never affects the other player's building there. Two belts on one spot are not a clash: the second turns the first for free, as before.
 
 ### 0.5.02 - 20 December 2026
 

@@ -75,6 +75,69 @@ test('work on a building the host refused never touches the other player\'s buil
   }
 });
 
+/** Steve and Gaz with $900 each, and `wrecks` of Gaz's crates lying about. */
+function pair(wrecks = []) {
+  const w = world({ names: ['Steve', 'Gaz'] });
+  const s = w.host.state;
+  s.players[1].cash = s.players[2].cash = 900;
+  for (const [x, y] of wrecks) s.rubble.push({ i: at(s, x, y), k: 'crate', o: 2, d: 0 });
+  w.host._copy(null, true);
+  w.tick(15);
+  return w;
+}
+
+test('a first command that is accepted but comes out differently: the follow-up still never touches the other player\'s', () => {
+  const cases = {
+    'a rebuild that could not put that one back': [[[9, 6], [12, 6]], { c: 'place', k: 'sprinkler', x: 9, y: 6 }, { c: 'rebuild' }, 'grid', ['remove']],
+    'a belt on his belt': [[], { c: 'place', f: 1, k: 'conv', x: 9, y: 6, d: 0 }, { c: 'place', f: 1, k: 'conv', x: 9, y: 6, d: 0 }, 'back', ['remove', 'rotate']],
+    'a line over his belt': [[], { c: 'place', f: 1, k: 'conv', x: 9, y: 6, d: 0 }, { c: 'line', f: 1, x: 7, y: 6, x2: 11, y2: 6, a: 0 }, 'back', ['remove', 'rotate']],
+  };
+  for (const [what, [wrecks, his, mine, floor, then]] of Object.entries(cases)) for (const c of then) {
+    const w = pair(wrecks);
+    const [steve, gaz] = w.clients, i = at(steve.state, 9, 6);
+    steve.send(his);
+    w.tick(1);
+    assert.equal(gaz.send(mine).ok, true);
+    assert.equal(gaz.state[floor][i].o, 2, `${what}: Gaz sees his own there`);
+    gaz.send({ c, x: 9, y: 6, ...(floor === 'back' ? { f: 1 } : {}) });
+    w.tick(40);
+    const b = w.host.state[floor][i];
+    assert.ok(b && b.o === 1 && b.k === his.k && !b.d, `${what}, then ${c}: Steve's is still there as he built it`);
+    assert.equal(w.host.state.players[1].cash, 900 - BUILD[his.k].cost);
+    settled(w, `${what}, ${c}`);
+  }
+});
+
+test('building there again after losing the spot: work on the new one goes through', () => {
+  const w = pair();
+  const [steve, gaz] = w.clients, i = at(steve.state, 9, 6);
+  steve.send({ c: 'place', k: 'crate', x: 9, y: 6 });
+  w.tick(1);
+  gaz.send({ c: 'place', k: 'forklift', x: 9, y: 6 });
+  gaz.send({ c: 'remove', x: 9, y: 6 });
+  steve.send({ c: 'remove', x: 9, y: 6 });
+  w.tick(1);
+  gaz.send({ c: 'place', k: 'forklift', x: 9, y: 6 });
+  gaz.send({ c: 'reinforce', x: 9, y: 6 });
+  w.tick(40);
+  const b = w.host.state.grid[i];
+  assert.deepEqual([b.k, b.o, b.r], ['forklift', 2, 1]);
+  settled(w, 'built again');
+});
+
+test('a rebuild that has to wait for a shopper is shown waiting until the host answers', () => {
+  const w = pair([[9, 6]]);
+  const gaz = w.clients[1], i = at(gaz.state, 9, 6);
+  gaz._auth.shoppers.push({ id: 999, k: 'karen', st: 0, x: 9.5, y: 6.5, hp: 1 });
+  gaz.send({ c: 'rebuild' });
+  assert.equal(gaz.state.grid[i], 0);
+  assert.equal(gaz.state.rubble[0].by, 2, 'paid for and waiting');
+  gaz._pred.touch();
+  gaz.send({ c: 'place', k: 'crate', x: 12, y: 8 });
+  assert.equal(gaz.state.grid[i], 0, 'still waiting after another command');
+  assert.equal(gaz.state.rubble[0].by, 2);
+});
+
 test('build, turn and sell again faster than the link: every step shows at once, and it all comes out right', () => {
   const w = world({ lag: () => 300 });
   const c = w.clients[0], i = at(c.state, 9, 6), cash = c.state.players[1].cash;
