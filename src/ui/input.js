@@ -199,7 +199,8 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
       if (floor && (c.c === 'place' || c.c === 'remove' || c.c === 'rotate' || c.c === 'side')) c.f = 1;
       // (0.5) A Side Shover goes down set to the side chosen while it was held.
       if (c.c === 'place' && c.k === 'shove' && side) c.sd = side;
-      // The host answers at once. A client hears nothing back unless it is refused, so assume yes.
+      // The host answers at once. A joined player gets his own copy's answer to building work, which
+      // he is shown at once (0.5.03), and nothing for the rest unless it is refused: assume yes.
       const r = session.send(c);
       if (!r || r.ok) { did = c.c; last = r; }
     }
@@ -213,10 +214,8 @@ export function createInput({ canvas, renderer, session, onEscape = () => false,
     if (did === 'side') playSound('rotate');
     if (did === 'reinforce') playSound('reinforce');
     // A Rebuild press that only paid for wrecks that must wait builds nothing yet: its own sound
-    // comes with the rebuildHeld event (sound.js). The host knows at once. A joined player hears
-    // nothing back, so he plays it only when his own copy of the state says the press can order
-    // something: not when everything is already paid for, he is too broke, or nothing is wrecked
-    // (the command is sent all the same; the host decides).
+    // comes with the rebuildHeld event (sound.js). The host knows at once; a joined player goes by
+    // what his own copy of the game answers (0.5.03; the host decides).
     if (did === 'rebuild') {
       if (last ? last.ok && last.n > 0 : rebuildStatus(session.state, session.me)?.can) playSound(did);
     }

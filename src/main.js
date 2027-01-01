@@ -44,7 +44,7 @@ import { holidayFor } from './content/holidays.js';
 import { HostSession, ClientSession, LINK, handOverNow, slackAfter, versionWords } from './net/session.js';
 import { versionScreen } from './ui/overlays.js';
 import { createDirector } from './content/director.js';
-import { hostOnline, joinOnline, hostLocal, joinLocal, makeRoomCode, forceRelayOnly } from './net/transports.js';
+import { hostOnline, joinOnline, hostLocal, joinLocal, makeRoomCode, forceRelayOnly, laggy } from './net/transports.js';
 import { keepRelayChecked } from './net/relaycheck.js';
 import { pickDevice, newDeviceId } from './net/device.js';
 import { applyDemoLayout, createGame, MAP_DESIGNS, MAP_SIZES, NEW_PLAYER_NAME } from './sim/index.js';
@@ -260,7 +260,8 @@ function hostLost(kind, code) {
  * @param {Object} [o] options for the ClientSession (again, slack)
  */
 async function joinRoom(kind, code, name, timeoutMs, o = {}) {
-  const conn = await (kind === 'online' ? joinOnline(code, timeoutMs) : joinLocal(code));
+  let conn = await (kind === 'online' ? joinOnline(code, timeoutMs) : joinLocal(code));
+  if (num('lag') > 0) conn = laggy(conn, Math.min(2000, num('lag')));
   const client = new ClientSession(conn, name, deviceFor(kind), o);
   try { await whenReady(client); } catch (err) { conn.close(); throw err; }
   return client;

@@ -1920,6 +1920,15 @@ export const NOPE = {
     'Maxed out, {p}. Any more and it counts as a bunker. Pick another one.',
     u("It can't get any harder, {p}. Unlike some people, it doesn't need the help."),
   ],
+  // (0.5.03) A joined player's building was shown at once, and then the host said somebody else's was
+  // there first: it has just vanished in front of him, and his money is back.
+  undone: [
+    "Too slow, {p}. Somebody got in there before you. Your money's back. Your dignity isn't.",
+    "Someone else was already in that hole, {p}. You pulled out with a full refund. First time for everything.",
+    "That spot was taken a split second before you, {p}. I took yours down and gave you the cash back. Don't make it weird.",
+    u("You came second, {p}. For once in your life you did not finish too early. Refunded."),
+    r("Beaten to it, {p}. He slid in while you were still fumbling with it. Here's your money back, now go and find a hole of your own."),
+  ],
   // A Returns Drop already at its top cash level (the dropUp command, 0.4): no more junk for money.
   max: [
     "That drop is going as fast as it goes, {p}. It will not get any faster. I know you've heard that before.",
@@ -2591,10 +2600,12 @@ const nopeUsed = new Map();
 /**
  * The NOPE bank for a refusal: the reason itself, except where a command has its own words for it
  * (0.4: a wire that would wall the dads in, a wire or a reinforcement on the wrong kind of thing, a
- * crate at its top level). `cmd` is the refused command, or its name.
+ * crate at its top level). `cmd` is the refused command, or its name. `undone` (0.5.03): a joined
+ * player had been shown it done; a building that lost its place to somebody else's has its own words.
  */
-export function nopeKey(why, cmd) {
+export function nopeKey(why, cmd, undone = false) {
   const c = typeof cmd === 'string' ? cmd : cmd && typeof cmd === 'object' ? cmd.c : '';
+  if (undone && c === 'place' && (why === 'occupied' || why === 'fit')) return 'undone';
   if (c === 'wire' && why === 'blocked') return 'wireBlocked';
   if (c === 'wire' && why === 'kind') return 'wireKind';
   if (c === 'reinforce' && why === 'kind') return 'crateKind';

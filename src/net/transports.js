@@ -153,6 +153,25 @@ export function memoryPair(max = MAX_MESSAGE) {
   return [a, b];
 }
 
+/**
+ * The same connection with every message held back `ms` milliseconds each way, in order (test
+ * pages only, `&lag=` in main.js): a far-away host, tried on one computer.
+ */
+export function laggy(conn, ms) {
+  const later = (fn) => setTimeout(fn, ms);
+  const slow = {
+    onclose: null,
+    onmessage: null,
+    get open() { return conn.open; },
+    get sent() { return conn.sent; },
+    send(obj) { const text = JSON.stringify(obj); later(() => conn.send(JSON.parse(text))); },
+    close() { conn.close(); },
+  };
+  conn.onmessage = (m) => later(() => { if (slow.onmessage) slow.onmessage(m); });
+  conn.onclose = () => later(() => { if (slow.onclose) slow.onclose(); });
+  return slow;
+}
+
 // ---- Same computer: BroadcastChannel ---------------------------------------------------------
 
 const channelName = (code) => `returns-dept-${String(code).toUpperCase()}`;

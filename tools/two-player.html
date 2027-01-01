@@ -29,6 +29,8 @@
   &third=1 adds a third player (Gaz). &drop=4000 closes the host's game after that many
   milliseconds, to watch another player take over as host; &back=9000 then brings Dave back
   through the same room code that long after the start.
+  &lag=150 holds every message between the joined player and the host back that many milliseconds
+  each way, as if he lived far away (0.5.03: his own building work shows at once all the same).
   &view=join shows only the joined player, full size (for a phone-sized screenshot).
   &open=1 opens the joined player's chat box and types a line in it, as if about to send.
 -->
@@ -47,7 +49,7 @@
   document.getElementById('host').src = `../index.html?${how}=host&code=${room}&name=Dave${extra}`;
   // The host must be listening before the second player knocks.
   setTimeout(() => {
-    document.getElementById('join').src = `../index.html?${how}=join&code=${room}&name=Steve`;
+    document.getElementById('join').src = `../index.html?${how}=join&code=${room}&name=Steve${q.has('lag') ? `&lag=${Number(q.get('lag')) || 0}` : ''}`;
   }, how === 'online' ? 5000 : 1200);
   if (q.has('say')) {
     setTimeout(() => document.getElementById('join').contentWindow.__game.session.chat('where is the loading bay'), 4000);

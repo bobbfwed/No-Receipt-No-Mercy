@@ -58,9 +58,11 @@ test('client commands are applied by the host and come back in the state', () =>
   client.send({ c: 'place', k: 'crate', x: 5, y: 5 });
   assert.equal(host.state.grid[at(5, 5)].k, 'crate');
   assert.equal(host.state.grid[at(5, 5)].o, 1, 'owned by the client player');
-  assert.equal(client.state.grid[at(5, 5)], 0, 'the client sees it only when the host says so');
+  assert.equal(client.state.grid[at(5, 5)].k, 'crate', 'the client sees it at once (0.5.03)');
+  assert.equal(client._auth.grid[at(5, 5)], 0, 'but his copy of the game has it only when the host says so');
   for (let i = 0; i <= 4; i++) { host.update(i * TICK_MS); client.update(i * TICK_MS); }
   assert.equal(client.state.grid[at(5, 5)].k, 'crate');
+  assert.equal(client.state, client._auth, 'confirmed: what he sees is the copy itself again');
   assert.equal(client.state.players[1].cash, TUNE.startCash - BUILD.crate.cost);
 });
 

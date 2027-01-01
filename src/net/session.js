@@ -19,14 +19,20 @@
 //     one causes no jump on screen.
 //   - How far behind a client runs adapts to its link (0.4): close behind on a steady link, further
 //     back after the stream has run dry and stopped the picture (see BUFFER below).
+//   - A joined player sees his own building work at once (0.5.03): his page shows its copy of the
+//     game with the commands the host has not answered yet done on top (predict.js). The copy itself
+//     is only ever changed by what the host sends, so a command the host refuses needs no undoing.
 //   - A host whose page is hidden says so ('away'), since a browser then runs its timer only about
 //     once a second and everyone else's game moves in jerks until it comes back.
 //
 // Both kinds of session offer the same interface to the user interface:
-//   session.state        the current game state (null on a client until it has joined)
+//   session.state        the current game state (null on a client until it has joined; on a client,
+//                        with his own building work on top before the host has confirmed it)
 //   session.me           this player's id
 //   session.isHost
-//   session.send(cmd)    issue a command (see applyCommand in src/sim/commands.js)
+//   session.send(cmd)    issue a command (see applyCommand in src/sim/commands.js). The host gets
+//                        the answer back; a client gets what his own copy of the rules says to
+//                        building work (0.5.03; the host decides), and nothing for the rest
 //   session.on(type, fn) listen for messages; returns a function that stops listening
 //   session.drainFx()    simulation events since the last call, for effects and sounds
 //   session.alpha()      0..1 progress between ticks, for smooth drawing
@@ -41,7 +47,8 @@
 //   'review'  {stars, text, kind}      a customer review toast
 //   'report'  {wave, bonus, rows, employee, deb, totals}  end-of-wave performance review
 //   'players' {text}                   someone joined or left
-//   'nope'    {why, cmd}               your command was refused
+//   'nope'    {why, cmd, undone}       your command was refused (undone, 0.5.03: a client had
+//                                      already been shown it done, and it has just been taken back)
 //   'cursor'  {pid, x, y}              where another player is pointing, in tiles
 //   'chat'    {pid, name, color, text} a chat line
 //   'closed'  {why}                    client only: lost the host ('lost'), or the host closed the
@@ -62,13 +69,15 @@
 // said them, so a line about the wave ending comes as the wave is seen to end.
 //
 // Messages between host and client (the transport turns each into JSON and cuts big ones up):
-//   client -> host  hello {name, dev, ping: 1} · cmd {c, k} · chat {text} · cursor {x, y} · sync {} (send me a copy)
+//   client -> host  hello {name, dev, ping: 1} · cmd {c, k, need} · chat {text} · cursor {x, y} · sync {} (send me a copy)
 //                   ping {k} (0.5.02: are you there? every LINK.pingMs)
 //                   (dev: the browser's device id, src/net/device.js; k: a number counting up,
-//                   which the host's answer repeats)
-//   host -> client  welcome {me, n, s} · adv {n, h, c: [[n, pid, cmd], ...]} · snap {n, s}
-//                   at {n, m} (a message to show at step n) · nope {why, cmd, k} · cursor · chat
-//                   players · closed {why} · ack {k} (a command was applied) · pong {k}
+//                   which the host's answer repeats; need, 0.5.03: the k of earlier commands whose
+//                   new buildings this one is about: refused ('gone') if one of those was)
+//   host -> client  welcome {me, n, s} · adv {n, h, c: [[n, pid, cmd, k], ...]} · snap {n, s}
+//                   at {n, m} (a message to show at step n) · nope {why, cmd, k, n} · cursor · chat
+//                   players · closed {why} · ack {k, n} (a command was applied) · pong {k}
+//                   (n in nope and ack, 0.5.03: the step the host was at)
 //                   (the link is ordered, so an answer for k answers everything sent before it)
 //                   away {on} (the host's page is hidden, or back: sent when it changes, and to a
 //                   player who joins while it is hidden)
@@ -78,6 +87,7 @@
 import { createGame, addPlayer, findPlace, setPlayerOnline, applyCommand, step, TICK_HZ, SPEEDS, STOCK_TRACKS, fillBack } from '../sim/index.js';
 import { deviceKey } from './device.js';
 import { versionText } from '../version.js';
+import { Predictor, isPredicted } from './predict.js';
 
 const TICK_MS = 1000 / TICK_HZ;
 /**
@@ -179,6 +189,9 @@ const HOST_MAX_STEPS = Math.ceil(MAX_FRAME_MS * Math.max(...SPEEDS) / (1000 / TI
  *  120 with 3x the top speed, and grows with the top speed so a client at 5x has the same
  *  headroom (a frame up to about 0.4 s long, at double pace while catching up). */
 const MAX_STEPS = Math.ceil(120 * Math.max(...SPEEDS) / 3);
+/** Host: how many of a client's latest refused commands it remembers (see `need`), and the most a
+ *  command may name. Far more than anyone gives in the moment before he hears of a refusal. */
+const REFUSED_MAX = 256, NEED_MAX = 64;
 /** Chat: the longest line, and how many lines one player may send in a short while. */
 const CHAT_MAX = 200, CHAT_BURST = 6, CHAT_WINDOW_MS = 8000;
 
@@ -494,7 +507,8 @@ export class HostSession extends Session {
     this.conns = new Map();
     /** Simulation steps run by this session. Clients count the same way. */
     this._n = 0;
-    /** Commands applied since the last advance message, as [step, player, command]. */
+    /** Commands applied since the last advance message, as [step, player, command, k] (k: the
+     *  number a client gave it, 0.5.03; left out for the host's own). */
     this._log = [];
     this._sinceAdv = 0;
     /** The step of the last advance message, and of the last full copy sent to everyone. */
@@ -504,6 +518,8 @@ export class HostSession extends Session {
     this._copyN = new Map();
     /** @type {Set<Object>} connections that have asked for a full copy */
     this._asked = new Set();
+    /** (0.5.03) @type {WeakMap<Object, Set<number>>} connection -> its latest refused commands (k) */
+    this._refused = new WeakMap();
     /** @type {Map<number, number[]>} player id -> when his recent chat lines were sent */
     this._chatTimes = new Map();
     /** True while this host's page is hidden (see watchVisibility). */
@@ -846,9 +862,15 @@ export class HostSession extends Session {
     // (The number a client gives its command or ping, which the answer repeats; 0.5.02.)
     const k = Number.isInteger(m.k) ? m.k : undefined;
     if (m.t === 'cmd') {
-      const r = this._apply(pid, m.c);
-      if (!r.ok) conn.send({ t: 'nope', why: r.why, cmd: m.c, k });
-      else if (k !== undefined && this.conns.has(conn)) conn.send({ t: 'ack', k });
+      // (0.5.03) He sees his building work before it is confirmed, so he may already have sold or
+      // turned a building the host has just refused him. On that tile there may now be another
+      // player's: a command that needs a refused one is refused with it.
+      const gone = this._needsRefused(conn, m.need);
+      const r = gone ? { ok: false, why: 'gone' } : this._apply(pid, m.c, k);
+      if (!r.ok) {
+        if (k !== undefined) this._noteRefused(conn, k);
+        conn.send({ t: 'nope', why: r.why, cmd: m.c, k, n: this._n });
+      } else if (k !== undefined && this.conns.has(conn)) conn.send({ t: 'ack', k, n: this._n });
     } else if (m.t === 'ping') {
       conn.send({ t: 'pong', k });
     } else if (m.t === 'sync') {
@@ -861,6 +883,18 @@ export class HostSession extends Session {
       this.emit('cursor', msg);
       for (const c of this.conns.keys()) if (c !== conn) c.send(msg);
     }
+  }
+
+  _noteRefused(conn, k) {
+    let set = this._refused.get(conn);
+    if (!set) this._refused.set(conn, set = new Set());
+    set.add(k);
+    if (set.size > REFUSED_MAX) set.delete(set.values().next().value);
+  }
+
+  _needsRefused(conn, need) {
+    const set = this._refused.get(conn);
+    return !!set && Array.isArray(need) && need.slice(0, NEED_MAX).some((k) => set.has(k));
   }
 
   /** Turns a page away before it has a place: tells it why, and closes the link a moment later. */
@@ -889,7 +923,7 @@ export class HostSession extends Session {
     this._direct([{ e: 'quit', by: pid }]);
   }
 
-  _apply(pid, cmd) {
+  _apply(pid, cmd, k = undefined) {
     const ev = [];
     let mine = cmd;
     try { if (cmd && typeof cmd === 'object') mine = copy(cmd); } catch { mine = null; }
@@ -897,7 +931,7 @@ export class HostSession extends Session {
     // Clients replay what the host did. A refused command changes nothing, except that refusing
     // a rebuild can tidy away rubble that has been built over (giving back any money held for
     // it), so that one goes too.
-    if (r.ok || (mine && mine.c === 'rebuild')) this._log.push([this._n, pid, copy(mine)]);
+    if (r.ok || (mine && mine.c === 'rebuild')) this._log.push(k === undefined ? [this._n, pid, copy(mine)] : [this._n, pid, copy(mine), k]);
     if (!r.ok && pid === this.me) this.emit('nope', { why: r.why, cmd });
     // (0.5.02) A kick: the player is already marked away (the clients replay the command); his page
     // is told and his link closed.
@@ -952,6 +986,12 @@ export class ClientSession extends Session {
     super();
     this.isHost = false;
     this.conn = conn;
+    /** (0.5.03) His building work the host has not answered yet, and what he sees with it done. */
+    this._pred = new Predictor();
+    /** Refusals of work he has been shown, as the host's messages: each is acted on when this copy
+     *  has played the step it was refused at, so his building goes at the moment the one that was
+     *  there first comes. */
+    this._nopes = [];
     /** Steps this copy has run, counted the host's way, and the furthest the host has told of. */
     this._n = 0;
     this._top = 0;
@@ -1007,7 +1047,10 @@ export class ClientSession extends Session {
     conn.onclose = () => {
       // Everything the host managed to send is real: play it all, so that a player who takes
       // over as host starts from the freshest copy there is.
-      if (this.state) this._catchUp();
+      if (this._auth) this._catchUp();
+      // (Work the host never answered is not part of the game: a player who takes over as host
+      // must not start from it.)
+      this._forget();
       // (Not when the host has already said why, or this page closed it.)
       if (this.ended) return;
       this.ended = 'lost';
@@ -1020,6 +1063,26 @@ export class ClientSession extends Session {
     if (again) hello.again = 1;
     conn.send(hello);
   }
+
+  /**
+   * What the player sees (0.5.03): this page's copy of the host's game (`_auth`), with his own
+   * unanswered building work on top while there is any. Everything that keeps the copy in step with
+   * the host uses `_auth`.
+   */
+  get state() { return (this._pred && this._pred.view) || this._auth; }
+  set state(s) {
+    this._auth = s;
+    if (this._pred) this._pred.touch();
+  }
+
+  /** Drops the work the host has not answered: what is shown is the copy of the host's game. */
+  _forget() {
+    this._pred.clear();
+    this._nopes = [];
+  }
+
+  /** How many of this player's commands are shown before the host has answered (for tests). */
+  get unconfirmed() { return this._pred.size; }
 
   /**
    * (0.5.02) Whether this page slept a moment ago: a gap of LINK.sleepGapMs between two updates
@@ -1041,6 +1104,7 @@ export class ClientSession extends Session {
    */
   abandon() {
     if (!this.ended) this.ended = 'stale';
+    this._forget();
     this.stop();
     this.conn.onmessage = () => {};
   }
@@ -1068,11 +1132,24 @@ export class ClientSession extends Session {
   send(cmd) {
     const k = ++this._k;
     if (cmd && cmd.c === 'ready') this.wantReady = cmd.on !== false;
-    this.conn.send({ t: 'cmd', c: cmd, k });
+    // (0.5.03) Building work is shown at once, if the rules allow it on what he sees; the host's
+    // answer settles it (_run for a yes, _refusals for a no).
+    const msg = { t: 'cmd', c: cmd, k };
+    let tried = null;
+    if (isPredicted(cmd) && this._auth && !this.ended && !this.stale) {
+      tried = this._pred.add(this._auth, this._n, this.me, k, cmd);
+      if (tried.need.length) msg.need = tried.need.slice(-NEED_MAX);
+    }
+    this.conn.send(msg);
     // A lobby action (a Ready press above all) has to be seen to work, or the page says it is not
     // connected: the owner's player tapped Ready and nothing happened.
     const lim = this.state && this.state.phase === 'lobby' ? LINK.confirmLobbyMs : LINK.confirmMs;
     this._wait.set(k, { age: 0, lim: lim * this.slack, cmd: true });
+    if (!tried) return undefined;
+    // (A rebuild says how many wrecks went back and how many wait, which the host may count
+    // otherwise: its events come with the answer.)
+    if (cmd.c !== 'rebuild') this._fx(tried.ev);
+    return tried.r;
   }
 
   /** Asks the host for an answer (LINK.confirmMs): sent every LINK.pingMs, and by the page when it
@@ -1087,6 +1164,7 @@ export class ClientSession extends Session {
   /** Ends this session from this side: the link is closed, and nothing more is said about it. */
   close(why = 'left') {
     if (!this.ended) this.ended = why;
+    this._forget();
     this.stop();
     this.conn.close();
   }
@@ -1115,6 +1193,7 @@ export class ClientSession extends Session {
       w.age += run;
       if (w.age > w.lim) {
         this.stale = 'confirm';
+        this._forget(); // (none of it may ever have arrived)
         this.emit('stale', { why: 'confirm' });
         return;
       }
@@ -1136,9 +1215,9 @@ export class ClientSession extends Session {
     const real = this._clockFn();
     if (this._lastReal !== null && real - this._lastReal > LINK.sleepGapMs) this._wokeReal = real;
     this._lastReal = real;
-    if (!this.state) return;
+    if (!this._auth) return;
     this._watchLink(dt);
-    const speed = this.state.speed || 1;
+    const speed = this._auth.speed || 1;
     // Stay a few steps behind the host (this._want, which adapts: BUFFER): enough to ride out a
     // late message without stopping. Run a little slower when closer than that and faster when
     // further, so the gap settles there by itself without visible jumps, also when the aim moves.
@@ -1163,6 +1242,8 @@ export class ClientSession extends Session {
       steps++;
     }
     this._buffer(dry, dt);
+    this._refusals();
+    this._pred.sync(this._auth, this._n, this.me);
     if (this._askedAt >= 0 && this._n - this._askedAt > 10 * TICK_HZ * speed) {
       this._askedAt = -1; // no answer: ask again
       this._ask();
@@ -1175,7 +1256,7 @@ export class ClientSession extends Session {
    * not seen); each stop aims further back, and a long calm spell one step closer.
    */
   _buffer(dry, dt) {
-    if (dry && !this.hostAway && !this.state.pause) {
+    if (dry && !this.hostAway && !this._auth.pause) {
       const was = this._dryMs;
       this._dryMs += dt;
       if (was <= BUFFER.dryMs && this._dryMs > BUFFER.dryMs) {
@@ -1224,7 +1305,7 @@ export class ClientSession extends Session {
       }
       if (!mayStep) return false;
       this._n++;
-      this._fx(step(this.state));
+      this._fx(step(this._auth));
       this._release();
       return true;
     }
@@ -1236,18 +1317,39 @@ export class ClientSession extends Session {
     this._release(true);
   }
 
-  /** Applies one command the host applied, at the same step. */
-  _run([, pid, cmd]) {
+  /**
+   * Applies one command the host applied, at the same step. One of this player's own that he has
+   * been shown already (0.5.03) leaves the waiting list as it becomes part of the game here, and its
+   * events are not sent a second time.
+   */
+  _run([, pid, cmd, k]) {
     const ev = [];
-    applyCommand(this.state, pid, cmd, ev);
-    this._fx(ev);
+    applyCommand(this._auth, pid, cmd, ev);
+    this._pred.touch();
+    const shown = pid === this.me && k !== undefined && this._pred.take(k);
+    if (!shown || cmd.c === 'rebuild') this._fx(ev);
+  }
+
+  /**
+   * Takes back the work the host refused (0.5.03), once this copy has played the step it was refused
+   * at, and says so ('nope'). Work that depended on a refused command goes without a word of its own
+   * ('gone'). Also lets go of anything the host confirmed for a step this copy is past: it can only
+   * have come in with a full copy.
+   */
+  _refusals() {
+    while (this._nopes.length && !(this._nopes[0].n >= this._n)) {
+      const m = this._nopes.shift();
+      const shown = this._pred.take(m.k);
+      if (m.why !== 'gone') this.emit('nope', shown ? { ...m, undone: true } : m);
+    }
+    for (const e of this._pred.list.filter((x) => x.at < this._n)) this._pred.take(e.k);
   }
 
   /** Compares this copy with the host's at the end of an advance message. */
   _check(m) {
     if (m.h === undefined || this._askedAt >= 0) return;
     this.stats.checks++;
-    if (checksum(this.state) === m.h) return;
+    if (checksum(this._auth) === m.h) return;
     this.stats.mismatches++;
     this._ask();
   }
@@ -1264,8 +1366,9 @@ export class ClientSession extends Session {
     if (m.n !== this._n) this.stats.jumps++;
     this.stats.copies++;
     this.state = m.s;
-    fillBack(this.state); // (see the constructor of HostSession)
+    fillBack(this._auth); // (see the constructor of HostSession)
     this._n = m.n;
+    for (const k of m.mine || []) this._pred.take(k);
     this._askedAt = -1;
     this._release();
   }
@@ -1295,8 +1398,9 @@ export class ClientSession extends Session {
         this.hostVersion = m.ver;
         this._answers = !!m.ack;
         this.me = m.me;
+        this._forget();
         this.state = m.s;
-        fillBack(this.state); // (see the constructor of HostSession)
+        fillBack(this._auth); // (see the constructor of HostSession)
         this._n = this._top = m.n | 0;
         this._q = [];
         this._lag = 0;
@@ -1308,8 +1412,9 @@ export class ClientSession extends Session {
         // whatever of the old game is still waiting to be played or shown is thrown away.
         if (!this.state || !m.s) break;
         this.me = m.me;
+        this._forget();
         this.state = m.s;
-        fillBack(this.state);
+        fillBack(this._auth);
         this._n = this._top = this._floor = m.n | 0;
         this._q = [];
         this._later = [];
@@ -1329,7 +1434,15 @@ export class ClientSession extends Session {
         if (!this.state || m.n < this._floor) break;
         // Far behind (a tab that was hidden, a slow device): skip straight to this copy rather
         // than replay everything before it.
-        if (m.n - this._n > JUMP_SECS * TICK_HZ * (this.state.speed || 1)) this._q = [];
+        if (m.n - this._n > JUMP_SECS * TICK_HZ * (this._auth.speed || 1)) {
+          // (His own commands among what is skipped are in the copy: they stop waiting with it.)
+          m.mine = [];
+          for (const q of this._q) {
+            if (q.mine) m.mine.push(...q.mine);
+            for (const [, pid, , k] of (q.c || []).slice(q.i || 0)) if (pid === this.me && k !== undefined) m.mine.push(k);
+          }
+          this._q = [];
+        }
         this._q.push(m);
         this._top = Math.max(this._top, m.n);
         break;
@@ -1344,17 +1457,25 @@ export class ClientSession extends Session {
         if (this.ended) break;
         this.ended = typeof m.why === 'string' ? m.why : 'lost';
         if (this.ended === 'version') this.hostVersion = typeof m.ver === 'string' ? m.ver : null;
+        this._forget();
         this.emit('closed', { why: this.ended, host: this.hostVersion ?? null, mine: this.version });
         this.stop();
         this.conn.close();
         break;
-      case 'ack':
+      case 'ack': {
+        this._answered(m.k);
+        const e = this._pred.list.find((x) => x.k === m.k);
+        if (e && Number.isInteger(m.n)) e.at = m.n;
+        break;
+      }
       case 'pong':
         this._answered(m.k);
         break;
       case 'nope':
         this._answered(m.k);
-        this.emit('nope', m);
+        // (0.5.03: work he has been shown is taken back in its turn, _refusals; the rest at once.)
+        if (this._pred.list.some((x) => x.k === m.k)) this._nopes.push(m);
+        else if (m.why !== 'gone') this.emit('nope', m);
         break;
       case 'away':
         // The host's page was hidden, or is back. Stops meanwhile are its timer's, not the link's.

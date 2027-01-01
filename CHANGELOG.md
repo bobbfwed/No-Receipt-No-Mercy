@@ -6,6 +6,14 @@ This file lists every version of No Receipt, No Mercy, newest first, with the da
 
 The shop floor and The Back stop getting in each other's way: security takes its supplies straight off belts running under it, and supplies get better by being combined and copied.
 
+### 0.5.03 - 31 December 2026
+
+**What a joined player builds shows at once, instead of after a moment's wait for the host.**
+
+- Building, belts, turning, selling, wire, reinforcing, upgrades and rebuilding now show the moment a joined player does them, however far away the host is. The host still decides.
+- When two players build on the same spot at the same time, the one whose building reached the host first keeps it. The other building disappears, its full price is back in that player's cash, and DEB tells him why.
+- Turning or selling a building that lost its spot this way never affects the other player's building there.
+
 ### 0.5.02 - 20 December 2026
 
 **A player who drops out and comes back gets his own place and money back, and phones use less battery.**

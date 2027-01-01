@@ -251,7 +251,7 @@ export function startGame(session, {
   session.on('nope', (m) => {
     if (replaying) return;
     // (Some commands have refusals of their own: a wire walling the dads in, 0.4. nopeKey picks.)
-    deb.nope(m.why, nopeLine(nopeKey(m.why, m.cmd), myName()));
+    deb.nope(m.why, nopeLine(nopeKey(m.why, m.cmd, m.undone), myName()));
     const now = performance.now();
     if (now - lastBuzz > 400) { lastBuzz = now; playSound('nope'); }
   });

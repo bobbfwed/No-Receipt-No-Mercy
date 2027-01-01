@@ -23,7 +23,7 @@ Building the first playable version. `PLAN.md` lists only what is still open: qu
 - Plain JavaScript ES modules. No build step, no packages, no framework. Canvas for the game, plain DOM and CSS for the interface. Node 24 for tests and tools only.
 - Key folders:
   - `src/sim/` - the rules. Pure and deterministic: no DOM, no network, no clock, no `Math.random()`. All tuning numbers are in `src/sim/constants.js`.
-  - `src/net/` - host and client sessions, and the transports that link browsers.
+  - `src/net/` - host and client sessions, and the transports that link browsers. A joined player is shown his building work before the host has confirmed it (`predict.js`).
   - `src/content/` - every joke, and the director that chooses them.
   - `src/render/` - canvas drawing. `src/ui/`, `src/main.js`, `index.html`, `src/style.css` - menu and interface.
   - `test/` - tests. `tools/` - dev server, screenshot script, balance bots.
